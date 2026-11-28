@@ -27,7 +27,7 @@ import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} fro
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261110-rayleigh-audit';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
 import {chartWorkbook} from './chart-export.js';
-import {pinnedChartFigure} from './pinned-charts.js?v=20261128-wave-direction';
+import {pinnedChartFigure} from './pinned-charts.js?v=20261128-cone-freestream';
 import {probeBody} from './body-probe.js?v=20261110-simple-examples';
 import {comparisonHTML} from './channel-comparison.js?v=20261120-wall-methods';
 import {fittedInspectionHTML,fittedPointHTML,selectedFittedPoint,fittedExportRows} from './channel-moc-shocks-tables.js';
@@ -53,7 +53,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261109-wedge-cone';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261128-shock-cone-axes';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-wave-direction';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-cone-freestream';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
 const coneBookPreset={
@@ -1939,10 +1939,11 @@ function knownRayleighData(mode,group){
 function updateDuctImageNote(){
  const image=$('ductImageNote'),r=current.result;
  image.hidden=!['rayleigh','fanno'].includes(current.id)||!r.longitudinal?.length;
+ image.classList.toggle('fanno-system-note',r.fullSystem===true);
  if(image.hidden)return;
  image.textContent=r.heatedFriction?r.profileNote
   :r.fannoRayleigh?`${r.stageNames[0]} flow from section 1 to 2, followed by ${r.stageNames[1]} flow from section 2 to 3.`
-  :r.fullSystem?'Isentropic nozzle; constant friction factor and hydraulic diameter in the duct. Normal shocks are shown at their computed position.'
+  :r.fullSystem?'Isentropic nozzle flow except at shocks. Constant duct friction factor and hydraulic diameter.'
   :current.id==='rayleigh'?rayleighDistributionNote:fannoDistributionNote;
 }
 

@@ -35,18 +35,6 @@ const directedArrow=(x,y,length,angle,color='#344e61')=>{
  const dx=Math.cos(angle),dy=-Math.sin(angle),ex=x+length*dx,ey=y+length*dy;
  return `<g data-flow-angle="${deg(angle)}">${line(x,y,ex,ey,color,1.8)}${poly([[ex,ey],[ex-7*dx-3*dy,ey-7*dy+3*dx],[ex-7*dx+3*dy,ey-7*dy-3*dx]],color)}</g>`;
 };
-function coneFlowArrows({history,thetaCone,beta},{x,y,length}){
- const middle=(thetaCone+beta)/2;
- const state=history.reduce((a,b)=>Math.abs(b.theta-middle)<Math.abs(a.theta-middle)?b:a);
- const angle=state.theta+Math.atan2(state.vt,state.vr);
- const wallClearance=Math.min(Math.sin(state.theta-thetaCone),Math.sin(beta-state.theta))/Math.cos(state.theta);
- return [.59,.82].map(fraction=>{
-  const dx=length*fraction;
-  const span=Math.min(26,1.6*dx*wallClearance,length-dx);
-  if(span<12)return '';
-  return [1,-1].map(side=>flowArrow(x+dx,y-side*dx*Math.tan(state.theta),span,side*angle)).join('');
- }).join('');
-}
 function jetFlowArrow({theta,tail},[x,y],side,width,top,bottom){
  const boundarySlope=Math.tan(theta),waveSlope=Math.tan(tail);
  const slope=side*(boundarySlope+waveSlope)/2;
@@ -278,7 +266,7 @@ if(s.comparison){
   meta='Angles to scale · local construction · reflections and mixing absent';
  }
  else if(s.kind==='coneDetached'){inner+=txt(320,135,'Detached shock · no attached solution','#17212b',18,'middle')+txt(320,175,`θc,max = ${fmt(s.limits.thetaMaxDeg,6)}°`,'#17212b',16,'middle');label='Attached-shock limit exceeded';meta='Detached flow field is not computed';}
- else if(s.kind==='cone'){let {x,y,length:L}=coneGeometry(s),b=s.beta,c=s.thetaCone;let h=s.history,vals=fieldValues(s,'cone',quantity),lo=inputs.bodyRange?.min??Math.min(...vals),hi=inputs.bodyRange?.max??Math.max(...vals),norm=v=>hi-lo<1e-14?.5:(v-lo)/(hi-lo);field={quantity,label:quantityLabel(quantity,'cone'),min:lo,max:hi,units:quantity==='mach'?'M':quantity==='pressure'?'p/p∞':quantity==='temperature'?'T/T∞':'ρ/ρ∞'};for(let i=0;i<h.length-1;i++){let a=h[i],d=h[i+1],v=vals[i];for(let sign of [-1,1])inner+=poly([[x,y],[x+L,y+sign*L*Math.tan(a.theta)],[x+L,y+sign*L*Math.tan(d.theta)]],(inputs.bodyRange?cornerContourColor:contourColor)(norm(v)));}inner+=poly([[x,y],[x+L,y-L*Math.tan(c)],[x+L,y+L*Math.tan(c)]],'#d7d9d5','#56636b',1.5);for(let sign of [-1,1])inner+=line(x,y,x+L,y+sign*L*Math.tan(b),'#000000',2);inner+=directedArrow(24,145,70,0)+directedArrow(24,184,70,0)+coneFlowArrows(s,{x,y,length:L})+coneAnnotations(s,inputs,{txt,line,fmt});label=`Taylor–Maccoll analytical field · ${field.label}`;meta='Conical similarity · meridional plane · no CFD';}
+ else if(s.kind==='cone'){let {x,y,length:L}=coneGeometry(s),b=s.beta,c=s.thetaCone;let h=s.history,vals=fieldValues(s,'cone',quantity),lo=inputs.bodyRange?.min??Math.min(...vals),hi=inputs.bodyRange?.max??Math.max(...vals),norm=v=>hi-lo<1e-14?.5:(v-lo)/(hi-lo);field={quantity,label:quantityLabel(quantity,'cone'),min:lo,max:hi,units:quantity==='mach'?'M':quantity==='pressure'?'p/p∞':quantity==='temperature'?'T/T∞':'ρ/ρ∞'};for(let i=0;i<h.length-1;i++){let a=h[i],d=h[i+1],v=vals[i];for(let sign of [-1,1])inner+=poly([[x,y],[x+L,y+sign*L*Math.tan(a.theta)],[x+L,y+sign*L*Math.tan(d.theta)]],(inputs.bodyRange?cornerContourColor:contourColor)(norm(v)));}inner+=poly([[x,y],[x+L,y-L*Math.tan(c)],[x+L,y+L*Math.tan(c)]],'#d7d9d5','#56636b',1.5);for(let sign of [-1,1])inner+=line(x,y,x+L,y+sign*L*Math.tan(b),'#000000',2);inner+=directedArrow(24,145,70,0)+directedArrow(24,184,70,0)+coneAnnotations(s,inputs,{txt,line,fmt});label=`Taylor–Maccoll analytical field · ${field.label}`;meta='Conical similarity · meridional plane · no CFD';}
  else if(s.kind==='linearizedTube'){
   const left=-(inputs.finiteDriverLength??4),right=inputs.finiteDrivenLength??6,time=s.end/2;
   const X=x=>35+(x-left)/(right-left)*570;

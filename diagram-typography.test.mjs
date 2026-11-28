@@ -34,11 +34,9 @@ test('Coefficient subscripts display in HTML and SVG without rewriting nozzle ab
  assert.match(svg,/>Pressure coefficient C<tspan baseline-shift="sub" font-size="75%">p<\/tspan>/);
  assert.equal(uniformDiagramText(svg),svg);
 });
-test('Cone gas direction mirrors the solved meridional field and MOC shows axial flow',()=>{
+test('Cone flow arrows are confined to the freestream and MOC shows axial flow',()=>{
  const cone=calculate('cone',defaults('cone')),moc=calculate('nozzle-design',defaults('nozzle-design'));
  const angles=(d)=>[...sceneSVG(d.scene,d.inputs).svg.matchAll(/data-flow-angle="([^"]+)"/g)].map(m=>Number(m[1]));
- const [upper,lower]=angles(cone).filter(a=>a!==0);
- assert.ok(upper>0);
- assert.equal(lower,-upper);
+ assert.deepEqual(angles(cone),[0,0]);
  assert.deepEqual(angles(moc),[0,0,0]);
 });
