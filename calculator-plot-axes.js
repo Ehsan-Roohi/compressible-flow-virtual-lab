@@ -1,5 +1,14 @@
 export const parameterAxis='calculator-parameter';
 export const coneFreestreamAxis='cone-freestream-mach';
+export const coneAngleAxis='cone-half-angle';
+export const obliqueMachAxis='oblique-upstream-mach';
+
+export function calculatorAxisFamily(axis){
+ if(axis===coneFreestreamAxis||axis?.startsWith('cone-sweep-'))return 'cone-mach';
+ if(axis===coneAngleAxis||axis?.startsWith('cone-angle-sweep-'))return 'cone-angle';
+ if(axis===obliqueMachAxis||axis?.startsWith('oblique-mach-sweep-'))return 'oblique-mach';
+ return 'profile';
+}
 
 export function calculatorXAxisOptions(plots){
  const original=plots[0];

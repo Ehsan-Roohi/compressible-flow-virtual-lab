@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculate, defaults, inputDefinitions} from './labs.js';
-import {calculatorModes, shockCalculatorLabs, obliqueInputs, conicalInputs, conicalMachPlots} from './appendix-calculator.js';
-import {calculatorXAxisOptions,calculatorPlotsOnAxis,parameterAxis} from './calculator-plot-axes.js';
+import {calculatorModes, shockCalculatorLabs, obliqueInputs, conicalInputs, conicalMachPlots, conicalAnglePlots} from './appendix-calculator.js';
+import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,obliqueMachAxis,coneAngleAxis,coneFreestreamAxis} from './calculator-plot-axes.js';
 import {makeCaseLink,readCaseLink} from './case-link.js';
 import {chartSVG} from './graphics.js';
 import {plotOptions} from './plot-options.js';
@@ -265,7 +265,44 @@ test('the conical freestream Mach sweep solves weak attached cases at a fixed co
   const {relations}=run(calculatorModes.conical,{M,calculatorConeAngle:20}).result;
   near(waveAngle,relations.waveAngle);
   near(surfacePressure[12][1],relations.pcp1);
+  near(plots.find(p=>p.key==='cone-sweep-ucu1').chart.series[0].points[12][1],
+    relations.surfaceMach/M*Math.sqrt(relations.TcT1));
+  near(plots.find(p=>p.key==='cone-sweep-p02p01').chart.series[0].points[12][1],relations.p02p01);
   assert.deepEqual(conicalMachPlots(65,1.4),[]);
+});
+
+test('oblique upstream Mach plots vary M₁ at fixed deflection and preserve both shock branches',()=>{
+  const d=run(calculatorModes.oblique,{M:2,calculatorTurn:10});
+  const plots=d.result.upstreamMachPlots;
+  assert.equal(calculatorXAxisOptions(plots)[0].label,'Upstream Mach number M₁');
+  const beta=plots.find(p=>p.key.endsWith('-beta'));
+  const normal=plots.find(p=>p.key.endsWith('-M1n'));
+  assert.deepEqual(beta.chart.series.map(s=>s.name),['Weak shock','Strong shock']);
+  for(const [i,series] of beta.chart.series.entries()){
+    assert.ok(series.points[0][0]>1);
+    for(const [j,[M,angle]] of series.points.entries())
+      near(normal.chart.series[i].points[j][1],M*Math.sin(angle*Math.PI/180));
+  }
+  near(beta.chart.series[0].points.find(([m])=>m===2)[1],39.3139318);
+  const inverse=calculatorPlotsOnAxis(plots,beta.key).find(p=>p.key===parameterAxis);
+  assert.equal(inverse.chart.ylabel,'Upstream Mach number M₁');
+});
+
+test('the cone half-angle sweep uses Taylor–Maccoll wall angles at fixed freestream Mach',()=>{
+  const M=2,gamma=1.4,plots=conicalAnglePlots(M,gamma);
+  assert.equal(calculatorXAxisOptions(plots)[0].label,'Cone half-angle θ꜀ (°)');
+  const beta=plots.find(p=>p.key.endsWith('-waveAngle')).chart.series[0].points;
+  const surface=plots.find(p=>p.key.endsWith('-surfaceMach')).chart.series[0].points;
+  assert.deepEqual(surface[0],[0,M]);
+  assert.ok(beta.every(([angle],i)=>i===0||angle>beta[i-1][0]));
+  const [theta,betaValue]=beta[30];
+  const {relations}=run(calculatorModes.conical,{M,calculatorConeAngle:theta}).result;
+  near(betaValue,relations.waveAngle);
+  near(surface[30][1],relations.surfaceMach);
+  for(const [key,family] of [[obliqueMachAxis,'oblique-mach'],[coneAngleAxis,'cone-angle'],
+    [coneFreestreamAxis,'cone-mach'],['cone-angle-sweep-waveAngle','cone-angle']]){
+    assert.equal(calculatorAxisFamily(key),family);
+  }
 });
 
 test('shared calculator links round-trip both chart axes and accept legacy links',()=>{

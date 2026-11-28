@@ -119,6 +119,12 @@ const shockPlotProperties=[
   ['p0','Stagnation pressure ratio p₀₂/p₀₁','p₀₂/p₀₁'],
   ['M2','Downstream Mach number M₂','M₂'],
 ];
+const obliquePlotProperties=[
+  ['beta','Shock angle β','β (°)'],...shockPlotProperties,
+  ['M1n','Upstream normal Mach number M₁ₙ','M₁ₙ'],
+  ['M2n','Downstream normal Mach number M₂ₙ','M₂ₙ'],
+];
+const obliqueBranches=[['Weak shock','weak'],['Strong shock','strong']];
 
 function machPlots(mode,m,evaluate,properties){
   const {min,max}=calculatorMachRange(mode);
@@ -144,14 +150,35 @@ function obliqueShockPlots(M,g,limit){
       return {theta:deg(theta),beta:deg(beta),...jump,M1n,M2n:jump.M2,M2:jump.M2/Math.sin(beta-theta)};
     })};
   });
-  return [
-    ['beta','Shock angle β','β (°)'],...shockPlotProperties,
-    ['M1n','Upstream normal Mach number M₁ₙ','M₁ₙ'],['M2n','Downstream normal Mach number M₂ₙ','M₂ₙ'],
-  ]
+  return obliquePlotProperties
     .map(([key,label,ylabel])=>({
       key:'appendix-oblique-'+key,label,chart:{title:label,xlabel:'Flow deflection angle θ (°)',ylabel,
         series:samples.map(({name,states})=>({name,points:states.map(s=>[s.theta,s[key]])}))},
     }));
+}
+
+function obliqueMachPlots(M,g,theta){
+  const {min,max}=calculatorMachRange(calculatorModes.oblique);
+  const margin=m=>shockLimit(m,g).theta-theta;
+  if(margin(max)<=0)return [];
+  const lower=margin(min)>=0?min:bisect(margin,min,max).value;
+  const start=lower===min?min:lower+Math.min(1e-6,(max-lower)/10);
+  const upper=Math.min(max,Math.max(5,M*1.15,lower*1.2));
+  const mach=Array.from(new Set([...linspace(start,upper,101),...(M>=start?[M]:[])]))
+    .sort((a,b)=>a-b);
+  const samples=obliqueBranches.map(([name,branch])=>({
+    name,values:mach.map(m=>{
+      const shock=obliqueShock(m,theta,g,branch);
+      const M1n=Math.max(1,m*Math.sin(shock.beta));
+      return {...shock,beta:deg(shock.beta),M1n,M2n:shock.M2*Math.sin(shock.beta-theta)};
+    }),
+  }));
+  return obliquePlotProperties.map(([key,label,ylabel])=>({
+    key:'oblique-mach-sweep-'+key,label,
+    note:`Weak and strong attached shock solutions at fixed flow deflection θ = ${Number(deg(theta).toFixed(4))}°.`,
+    chart:{title:label,xlabel:'Upstream Mach number M₁',ylabel,zeroBaseline:false,
+      series:samples.map(({name,values})=>({name,points:mach.map((m,i)=>[m,values[i][key]])}))},
+  }));
 }
 
 function obliqueJumpFromInput(M,g,x,limit){
@@ -188,6 +215,7 @@ function shockCalculator(inlet,g,R,oblique){
     const limit=shockLimit(M,g);
     plots=obliqueShockPlots(M,g,limit);
     const solved=obliqueJumpFromInput(M,g,oblique,limit);
+    result.upstreamMachPlots=obliqueMachPlots(M,g,solved.theta);
     jump=solved.jump;
     sections.push(section('Flow deflection',[
       row('Flow deflection angle θ',deg(solved.theta),'°'),row('Maximum attached deflection θmax',deg(limit.theta),'°'),
@@ -316,6 +344,40 @@ function conicalProfilePlots(solution,inlet,relations){
   });
 }
 
+const conicalSweepProperties=[
+  ['waveAngle','Shock angle β','β (°)'],
+  ['shockTurn','Flow deflection across shock δ','δ (°)'],
+  ['postShockMach','Mach number behind shock M₂','M₂'],
+  ['surfaceMach','Surface Mach number M꜀','M꜀'],
+  ['p2p1','Static pressure ratio behind shock p₂/p₁','p₂/p₁'],
+  ['T2T1','Static temperature ratio behind shock T₂/T₁','T₂/T₁'],
+  ['rho2rho1','Density ratio behind shock ρ₂/ρ₁','ρ₂/ρ₁'],
+  ['p02p01','Stagnation pressure ratio behind shock p₀₂/p₀₁','p₀₂/p₀₁'],
+  ['pcp1','Surface static pressure ratio p꜀/p₁','p꜀/p₁'],
+  ['TcT1','Surface static temperature ratio T꜀/T₁','T꜀/T₁'],
+  ['rhocRho1','Surface density ratio ρ꜀/ρ₁','ρ꜀/ρ₁'],
+  ['p0cp01','Surface stagnation pressure ratio p₀꜀/p₀₁','p₀꜀/p₀₁'],
+  ['u2u1','Flow speed ratio behind shock u₂/u₁','u₂/u₁'],
+  ['ucu1','Surface flow speed ratio u꜀/u₁','u꜀/u₁'],
+  ['a2a1','Speed of sound ratio behind shock a₂/a₁','a₂/a₁'],
+  ['aca1','Surface speed of sound ratio a꜀/a₁','a꜀/a₁'],
+];
+
+function conicalSweepState(solution,M,g){
+  const r=conicalRelations(solution,M,g);
+  const a2a1=Math.sqrt(r.T2T1),aca1=Math.sqrt(r.TcT1);
+  return {...r,a2a1,aca1,u2u1:r.postShockMach/M*a2a1,ucu1:r.surfaceMach/M*aca1};
+}
+
+function conicalSweepPlots(prefix,xlabel,note,segments){
+  if(!segments.length)return [];
+  return conicalSweepProperties.map(([key,label,ylabel])=>({
+    key:prefix+key,label,note,
+    chart:{title:label,xlabel,ylabel,zeroBaseline:false,
+      series:segments.map(samples=>({name:label,points:samples.map(([x,r])=>[x,r[key]])}))},
+  }));
+}
+
 export function conicalMachPlots(thetaCone,g){
   const {min,max}=calculatorMachRange(calculatorModes.conical);
   const attachmentMargin=M=>coneAttachmentLimit(M,g).thetaMax-rad(thetaCone);
@@ -340,33 +402,33 @@ export function conicalMachPlots(thetaCone,g){
         if(!['cone-singularity','nonconverged','unbracketed'].includes(error.code))throw error;
       }
     }
-    if(solved)segment.push([M,conicalRelations(solved,M,g)]);
+    if(solved)segment.push([M,conicalSweepState(solved,M,g)]);
     else{
       if(segment.length>1)segments.push(segment);
       segment=[];
     }
   }
   if(segment.length>1)segments.push(segment);
-  if(!segments.length)return [];
-  const properties=[
-    ['waveAngle','Shock angle β','β (°)'],
-    ['shockTurn','Flow deflection across shock δ','δ (°)'],
-    ['postShockMach','Mach number behind shock M₂','M₂'],
-    ['surfaceMach','Surface Mach number M꜀','M꜀'],
-    ['p2p1','Pressure ratio behind shock p₂/p₁','p₂/p₁'],
-    ['T2T1','Temperature ratio behind shock T₂/T₁','T₂/T₁'],
-    ['rho2rho1','Density ratio behind shock ρ₂/ρ₁','ρ₂/ρ₁'],
-    ['pcp1','Surface pressure ratio p꜀/p₁','p꜀/p₁'],
-    ['TcT1','Surface temperature ratio T꜀/T₁','T꜀/T₁'],
-    ['rhocRho1','Surface density ratio ρ꜀/ρ₁','ρ꜀/ρ₁'],
-    ['p0cp01','Stagnation pressure ratio p₀꜀/p₀₁','p₀꜀/p₀₁'],
-  ];
-  return properties.map(([key,label,ylabel])=>({
-    key:'cone-sweep-'+key,label,
-    note:`Weak attached shocks for a fixed cone half-angle of ${Number(thetaCone.toFixed(3))}° and γ = ${g}.`,
-    chart:{title:label,xlabel:'Freestream Mach number M₁',ylabel,zeroBaseline:false,
-      series:segments.map(samples=>({name:label,points:samples.map(([M,r])=>[M,r[key]])}))},
-  }));
+  return conicalSweepPlots('cone-sweep-','Freestream Mach number M₁',
+    `Weak attached shocks for a fixed cone half-angle of ${Number(thetaCone.toFixed(3))}° and γ = ${g}.`,segments);
+}
+
+export function conicalAnglePlots(M,g){
+  const mu=Math.asin(1/M),{betaAtLimit}=coneAttachmentLimit(M,g);
+  // Integrate along the weak branch, using the cone half-angle at the wall event.
+  const samples=linspace(.01,1,65).map(fraction=>{
+    const beta=mu+(betaAtLimit-mu)*fraction**2;
+    const solution=coneFromShock(M,beta,g,{step:.001,tolerance:1e-11});
+    return [solution.thetaConeDeg,conicalSweepState(solution,M,g)];
+  });
+  // At zero cone angle the attached shock degenerates to a Mach wave.
+  samples.unshift([0,{
+    waveAngle:deg(mu),shockTurn:0,postShockMach:M,surfaceMach:M,
+    p2p1:1,T2T1:1,rho2rho1:1,p02p01:1,pcp1:1,TcT1:1,rhocRho1:1,p0cp01:1,
+    u2u1:1,ucu1:1,a2a1:1,aca1:1,
+  }]);
+  return conicalSweepPlots('cone-angle-sweep-','Cone half-angle θ꜀ (°)',
+    `Weak attached shocks at fixed freestream Mach number M₁ = ${M} and γ = ${g}.`,[samples]);
 }
 
 function conicalCalculator(inlet,g,R,x){

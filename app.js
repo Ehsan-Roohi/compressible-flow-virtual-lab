@@ -1,6 +1,6 @@
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
-import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs} from './appendix-calculator.js?v=20261128-duct-station-labels';
-import {calculatorXAxisOptions,calculatorPlotsOnAxis,parameterAxis,coneFreestreamAxis} from './calculator-plot-axes.js?v=20261128-calculator-axis-labels';
+import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs} from './appendix-calculator.js?v=20261128-shock-cone-axes';
+import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,coneFreestreamAxis,coneAngleAxis,obliqueMachAxis} from './calculator-plot-axes.js?v=20261128-shock-cone-axes';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
 import {createUnitView} from './unit-system.js?v=20261128-lab-axes';
 import {groupTubeResults} from './tube-result-groups.js?v=20261121-tube-grouped-results';
@@ -52,7 +52,7 @@ import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261109-wedge-cone';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261128-duct-station-labels';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261128-shock-cone-axes';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-duct-station-labels';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -222,11 +222,11 @@ let nextChartPin=1,pinnedFigure;
 const calculatorXSelections=new Map(),calculatorYSelections=new Map();
 const experimentXSelections=new Map();
 let activeExperimentXAxis;
-let calculatorPlotFamily='',coneSweepState;
+let calculatorPlotFamily='';
+const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
-const isConeSweepAxis=key=>key===coneFreestreamAxis||key?.startsWith('cone-sweep-');
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261128-duct-station-labels',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261128-shock-cone-axes',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -371,7 +371,7 @@ function openLab(){
   if(id==='foundations'){
    const mode=inputs.calculatorMode??calculatorModes.isentropic;
    calculatorXSelections.set(mode,shared.plotX??parameterAxis);
-   calculatorYSelections.set(mode+(isConeSweepAxis(shared.plotX)?'-sweep':''),shared.plot);
+   calculatorYSelections.set(mode+':'+calculatorAxisFamily(shared.plotX),shared.plot);
   }
   else if(shared.plotX)experimentXSelections.set(id,shared.plotX);
   else experimentXSelections.delete(id);
@@ -1239,38 +1239,61 @@ function currentPlotTime(){
 }
 function calculatorChartView(original){
  const mode=calculatorMode(current),xSelect=$('plotXAxis');
- const axes=calculatorXAxisOptions(original);
  const selected=calculatorXSelections.get(mode);
- const angle=current.result.relations?.coneAngle??(current.inputs.calculatorConeGiven===conicalInputs.cone?current.inputs.calculatorConeAngle:null);
- const canSweep=mode===calculatorModes.conical&&angle>0&&angle<70;
+ const cone=mode===calculatorModes.conical;
+ const angle=cone?(current.result.relations?.coneAngle??(current.inputs.calculatorConeGiven===conicalInputs.cone?current.inputs.calculatorConeAngle:null)):null;
  const gamma=current.gas.gamma;
- const thetaCone=canSweep?Number(angle.toFixed(7)):null;
- const key=`${thetaCone}:${gamma}`;
- const sweep=canSweep&&coneSweepState?.key===key?coneSweepState:null;
- if(canSweep){
-  axes.push({key:coneFreestreamAxis,label:'Freestream Mach number M₁'});
-  if(sweep?.plots)axes.push(...calculatorXAxisOptions(sweep.plots).slice(1));
+ const families=[];
+ if(original.length)families.push({
+  name:'profile',key:parameterAxis,label:cone?'Local profile at the current cone':'Flow deflection at fixed M₁',plots:original,
+ });
+ if(mode===calculatorModes.oblique&&current.result.upstreamMachPlots?.length)families.push({
+  name:'oblique-mach',key:obliqueMachAxis,axisLabel:'Upstream Mach number M₁',label:'Vary M₁ at fixed flow deflection',
+  plots:current.result.upstreamMachPlots,
+ });
+ if(cone){
+  if(angle>0&&angle<70)families.push(conePlotFamily(
+   'cone-mach',coneFreestreamAxis,'Freestream Mach number M₁','Vary M₁ at fixed cone half-angle',
+   {thetaCone:Number(angle.toFixed(7)),gamma},
+  ));
+  families.push(conePlotFamily(
+   'cone-angle',coneAngleAxis,'Cone half-angle θ꜀ (°)','Vary cone half-angle at fixed M₁',
+   {mach:current.inputs.M,gamma},
+  ));
  }
- const useSweep=canSweep&&(isConeSweepAxis(selected)||!original.length);
- const fallback=useSweep?coneFreestreamAxis:parameterAxis;
- const axis=axes.some(option=>option.key===selected)?selected:fallback;
- xSelect.replaceChildren(...axes.map(option=>new Option(option.label,option.key)));
+ const family=families.find(f=>f.name===calculatorAxisFamily(selected))??families[0];
+ if(!family){xSelect.replaceChildren();return {plots:[],showAxis:false};}
+ const axesFor=f=>f.axisLabel?[{key:f.key,label:f.axisLabel},...calculatorXAxisOptions(f.plots).slice(1)]:
+  calculatorXAxisOptions(f.plots);
+ xSelect.replaceChildren(...families.map(f=>{
+  const options=axesFor(f).map(({label,key})=>new Option(label,key));
+  if(families.length===1)return options;
+  const group=document.createElement('optgroup');
+  group.label=f.label;group.append(...options);
+  return [group];
+ }).flat());
+ const axis=axesFor(family).some(option=>option.key===selected)?selected:family.key;
  xSelect.value=axis;
- calculatorPlotFamily=mode+(useSweep?'-sweep':'');
- if(!useSweep)return {plots:calculatorPlotsOnAxis(original,axis),showAxis:axes.length>0};
- if(!sweep){
-  coneSweepState={key};
-  worker.postMessage({coneSweep:key,thetaCone,gamma});
+ calculatorPlotFamily=mode+':'+family.name;
+ if(family.request&&!family.state){
+  coneSweeps.set(family.name,{key:family.request.coneSweep});
+  worker.postMessage(family.request);
  }
- const note=sweep?.error?'The freestream Mach sweep could not be calculated for this cone.':
-  sweep?.plots?'No weak attached-shock solutions were found over the calculator Mach range.':
-   'Computing the freestream Mach sweep…';
- const plots=calculatorPlotsOnAxis(sweep?.plots??[],axis);
- return {plots,showAxis:true,note};
+ const note=family.state?.error?'The conical sweep could not be calculated for these inputs.':
+  family.state?.plots?'No weak attached-shock curves are available over this range.':
+  'Computing the conical sweep…';
+ return {plots:calculatorPlotsOnAxis(family.plots,axis),showAxis:true,note};
+}
+function conePlotFamily(name,key,axisLabel,label,inputs){
+ const coneSweep=name+':'+Object.values(inputs).join(':');
+ const request={coneSweep,...inputs};
+ const stored=coneSweeps.get(name),state=stored?.key===coneSweep?stored:null;
+ return {name,key,axisLabel,label,request,state,plots:state?.plots??[]};
 }
 function receiveConeSweep(data){
- if(data.coneSweep!==coneSweepState?.key)return;
- coneSweepState={key:data.coneSweep,plots:data.plots,error:data.error};
+ const name=data.coneSweep.split(':')[0];
+ if(data.coneSweep!==coneSweeps.get(name)?.key)return;
+ coneSweeps.set(name,{key:data.coneSweep,plots:data.plots,error:data.error});
  if(current?.id==='foundations'&&calculatorMode(current)===calculatorModes.conical)updatePlotChoices();
 }
 function experimentChartView(original){

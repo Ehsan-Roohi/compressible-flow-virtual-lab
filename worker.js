@@ -1,13 +1,16 @@
-import {calculate} from './labs.js?v=20261128-duct-station-labels';
-import {conicalMachPlots} from './appendix-calculator.js?v=20261128-duct-station-labels';
+import {calculate} from './labs.js?v=20261128-shock-cone-axes';
+import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261128-shock-cone-axes';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261124-expanded-airfoil-bank';
 
 // Coalesce queued slider changes and discard superseded online lookups.
 let solveTimer, latestRequest;
 self.onmessage=({data})=>{
  if(data.coneSweep){
-  const {coneSweep,thetaCone,gamma}=data;
-  try{self.postMessage({coneSweep,plots:conicalMachPlots(thetaCone,gamma)});}
+  const {coneSweep,thetaCone,mach,gamma}=data;
+  try{
+   const plots=mach===undefined?conicalMachPlots(thetaCone,gamma):conicalAnglePlots(mach,gamma);
+   self.postMessage({coneSweep,plots});
+  }
   catch(error){self.postMessage({coneSweep,error:error.message});}
   return;
  }
