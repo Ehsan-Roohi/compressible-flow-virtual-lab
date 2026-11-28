@@ -212,24 +212,40 @@ test('shock input menus show only the numeric field relevant to the selected rel
 });
 
 test('each calculator can plot its compatible properties against a selected horizontal axis',()=>{
+  const defaultXAxis={
+    [calculatorModes.isentropic]:'Mach number M',
+    [calculatorModes.normal]:'Upstream Mach number M₁',
+    [calculatorModes.rayleigh]:'Mach number M',
+    [calculatorModes.fanno]:'Mach number M',
+    [calculatorModes.oblique]:'Flow deflection angle θ (°)',
+    [calculatorModes.expansion]:'Mach number M',
+    [calculatorModes.conical]:'Polar angle from cone axis θ (°)',
+  };
   for(const mode of Object.values(calculatorModes)){
     const plots=plotOptions(run(mode,{M:2}));
     const axes=calculatorXAxisOptions(plots);
-    assert.equal(axes[0].key,parameterAxis);
+    assert.deepEqual(axes[0],{key:parameterAxis,label:defaultXAxis[mode]});
+    assert.ok(plots.every(({chart})=>chart.xlabel===defaultXAxis[mode]),mode);
     assert.ok(axes.length>2,mode);
     assert.equal(calculatorPlotsOnAxis(plots,parameterAxis),plots);
-    for(const {key} of axes.slice(1)){
+    for(const {key,label} of axes.slice(1)){
+      assert.equal(label,plots.find(plot=>plot.key===key).label);
       const choices=calculatorPlotsOnAxis(plots,key);
-      assert.ok(choices.some(p=>p.key===parameterAxis));
+      const parameter=choices.find(p=>p.key===parameterAxis);
+      assert.equal(parameter?.label,defaultXAxis[mode]);
+      assert.equal(parameter?.chart.ylabel,defaultXAxis[mode]);
       assert.ok(choices.every(p=>p.key!==key));
       for(const {chart} of choices)assert.doesNotMatch(chartSVG(chart).svg,/NaN|Infinity|undefined/);
     }
   }
   const oblique=plotOptions(run(calculatorModes.oblique,{M:2}));
+  assert.equal(oblique.find(p=>p.key==='appendix-oblique-beta').label,'Shock angle β');
+  assert.equal(calculatorPlotsOnAxis(oblique,'appendix-oblique-M1n').find(p=>p.key==='appendix-oblique-beta').label,'Shock angle β');
   const normals=calculatorPlotsOnAxis(oblique,'appendix-oblique-beta').find(p=>p.key==='appendix-oblique-M1n');
   assert.deepEqual(normals.chart.series.map(s=>s.name),['Weak shock','Strong shock']);
   for(const s of normals.chart.series)for(const [beta,M1n] of s.points)near(M1n,2*Math.sin(beta*Math.PI/180));
   const cone=plotOptions(run(calculatorModes.conical,{M:4.08}));
+  assert.equal(cone.find(p=>p.key==='appendix-conical-M').label,'Local Mach number M');
   const pressure=calculatorPlotsOnAxis(cone,'appendix-conical-M').find(p=>p.key==='appendix-conical-p');
   const {axis}=chartSVG(pressure.chart);
   assert.ok(axis.xmin>axis.xmax);
@@ -238,6 +254,7 @@ test('each calculator can plot its compatible properties against a selected hori
 
 test('the conical freestream Mach sweep solves weak attached cases at a fixed cone angle',()=>{
   const plots=conicalMachPlots(20,1.4);
+  assert.equal(calculatorXAxisOptions(plots)[0].label,'Freestream Mach number M₁');
   const beta=plots.find(p=>p.key==='cone-sweep-waveAngle').chart.series[0].points;
   const surfacePressure=plots.find(p=>p.key==='cone-sweep-pcp1').chart.series[0].points;
   assert.ok(beta[0][0]>1.2&&beta.at(-1)[0]===10);

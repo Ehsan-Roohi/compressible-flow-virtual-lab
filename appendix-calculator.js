@@ -122,12 +122,13 @@ const shockPlotProperties=[
 
 function machPlots(mode,m,evaluate,properties){
   const {min,max}=calculatorMachRange(mode);
+  const xlabel=mode===calculatorModes.normal?'Upstream Mach number M₁':'Mach number M';
   const lower=mode===calculatorModes.rayleigh||mode===calculatorModes.fanno ? .05 : min;
   const xs=Array.from(new Set([...linspace(Math.max(min,lower),
     Math.min(max,Math.max(4,m*1.15)),101),m,1])).filter(x=>x>=min&&x<=max).sort((a,b)=>a-b);
   const samples=xs.map(x=>[x,evaluate(x)]);
   return properties.map(([key,label,ylabel])=>({
-    key:`appendix-${mode}-${key}`,label,chart:{title:label,xlabel:'Inlet Mach number M',ylabel,
+    key:`appendix-${mode}-${key}`,label,chart:{title:label,xlabel,ylabel,
       series:[{name:label,points:samples.map(([x,values])=>[x,values[key]])}]},
   }));
 }
@@ -144,11 +145,11 @@ function obliqueShockPlots(M,g,limit){
     })};
   });
   return [
-    ['beta','Oblique shock angle vs flow deflection','Shock angle β (°)'],...shockPlotProperties,
+    ['beta','Shock angle β','β (°)'],...shockPlotProperties,
     ['M1n','Upstream normal Mach number M₁ₙ','M₁ₙ'],['M2n','Downstream normal Mach number M₂ₙ','M₂ₙ'],
   ]
     .map(([key,label,ylabel])=>({
-      key:'appendix-oblique-'+key,label,chart:{title:label,xlabel:'Deflection angle θ (°)',ylabel,
+      key:'appendix-oblique-'+key,label,chart:{title:label,xlabel:'Flow deflection angle θ (°)',ylabel,
         series:samples.map(({name,states})=>({name,points:states.map(s=>[s.theta,s[key]])}))},
     }));
 }
@@ -291,7 +292,7 @@ function conicalProfilePlots(solution,inlet,relations){
       deflection:deg(s.theta+Math.atan2(s.vt,s.vr))};
   });
   const properties=[
-    ['M','Mach number M','M'],
+    ['M','Local Mach number M','M'],
     ['p','Static pressure ratio p/p₁','p/p₁'],
     ['T','Static temperature ratio T/T₁','T/T₁'],
     ['rho','Density ratio ρ/ρ₁','ρ/ρ₁'],
@@ -299,7 +300,7 @@ function conicalProfilePlots(solution,inlet,relations){
     ['T0','Stagnation temperature ratio T₀/T₀₁','T₀/T₀₁'],
     ['uRatio','Flow speed ratio u/u₁','u/u₁'],
     ['aRatio','Speed of sound ratio a/a₁','a/a₁'],
-    ['deflection','Flow angle from axis δ','δ (°)'],
+    ['deflection','Local flow angle from cone axis δ','δ (°)'],
   ];
   return properties.map(([key,label,ylabel])=>{
     const points=profile.map(s=>[deg(s.theta),s[key]]);
