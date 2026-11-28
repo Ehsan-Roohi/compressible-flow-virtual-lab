@@ -219,7 +219,7 @@ let pendingCustomChannel=false,pendingLegacyCorner=null;
 let displayedChart=null,chartChoices=[],plotSelection={};
 const chartPins=[];
 let nextChartPin=1,pinnedFigure;
-const calculatorXSelections=new Map(),calculatorYSelections=new Map();
+const calculatorSetupSelections=new Map(),calculatorXSelections=new Map(),calculatorYSelections=new Map();
 const experimentXSelections=new Map();
 let activeExperimentXAxis;
 let calculatorPlotFamily='';
@@ -370,8 +370,11 @@ function openLab(){
   if(shared.plotX&&(id==='airfoil'||id==='cone'))surfacePlotsEnabled.add(id);
   if(id==='foundations'){
    const mode=inputs.calculatorMode??calculatorModes.isentropic;
-   calculatorXSelections.set(mode,shared.plotX??parameterAxis);
-   calculatorYSelections.set(mode+':'+calculatorAxisFamily(shared.plotX),shared.plot);
+   const setup=calculatorAxisFamily(shared.plotX);
+   const family=mode+':'+setup;
+   calculatorSetupSelections.set(mode,setup);
+   calculatorXSelections.set(family,shared.plotX??parameterAxis);
+   calculatorYSelections.set(family,shared.plot);
   }
   else if(shared.plotX)experimentXSelections.set(id,shared.plotX);
   else experimentXSelections.delete(id);
@@ -903,7 +906,7 @@ function solve({stream=false}={}){
  stopAnimation();worker.postMessage({request,id,inputs});
 }
 
-worker.onmessage=({data})=>{if(data.coneSweep){receiveConeSweep(data);return;}if(data.request!==request)return;solvePending=false;if(!data.ok){current=null;$('gasResultSummary').hidden=true;$('airfoilWavePanel').hidden=true;$('airfoilPanel').hidden=true;$('results').closest('.results').hidden=false;stopSweep();syncSweep();$('sweepState').textContent='No accepted state for these inputs.';$('status').textContent=data.code==='boundary-preview-limit'?'Preview unavailable':data.code==='detached'?'Detached':'Check inputs';$('status').className='status error';$('notice').hidden=false;$('notice').textContent=data.error;if(id==='collision'&&data.code==='geometry-limit'){const link=document.createElement('button');link.type='button';link.className='text-btn';link.textContent='Open Custom wall / Channel';link.style.display='block';link.style.marginTop='12px';link.onclick=()=>{pendingCustomChannel=true;location.hash='wall';};$('notice').appendChild(link);}$('scene').innerHTML='<div class="error-display">No field is displayed for these inputs.<br>The selected physical model has no accepted solution.</div>';$('waveKey').hidden=true;$('results').innerHTML='';renderShockDetails([]);$('fieldControls').hidden=true;$('fieldLabel').textContent='No accepted flow field';$('sceneMeta').textContent='';$('chart').innerHTML='';$('legend').textContent='';$('plotQuantity').innerHTML='';for(const key of ['plotXAxis','plotXAxisLabel','plotQuantity','plotYAxisLabel','chartActions'])$(key).hidden=true;$('plotNote').textContent='';return;}current=data.data;const bookResult=chapter6BookResult(current);if(bookResult){current.chapter6Book=bookResult;current.rows.push(...(bookResult.rows??[]));}if(id==='fanno'&&inputs.fannoInterfaceVersion===2&&current.result.fullSystem){if(current.result.ductLengths?.[0]?.value>0)inputs.ductLength=current.result.geometry.ductLength;if(inputs.fannoCondition===fannoConditions[5]||inputs.fannoSystemSolve===fannoSolves[2]){inputs.lambda=current.result.lambda;inputs.frictionInput='Dimensionless';}if(inputs.fannoSystemSolve===fannoSolves[1])inputs.reservoirP0=current.result.supplyPressure/1000;}if(!openedSharedCase){try{localStorage.setItem('gdvl-inputs-'+id+(id==='balances'?'-cv2':''),JSON.stringify(inputs));}catch{}}renderResult();syncSweep();continueSweep();};
+worker.onmessage=({data})=>{if(data.coneSweep){receiveConeSweep(data);return;}if(data.request!==request)return;solvePending=false;if(!data.ok){current=null;$('gasResultSummary').hidden=true;$('airfoilWavePanel').hidden=true;$('airfoilPanel').hidden=true;$('results').closest('.results').hidden=false;stopSweep();syncSweep();$('sweepState').textContent='No accepted state for these inputs.';$('status').textContent=data.code==='boundary-preview-limit'?'Preview unavailable':data.code==='detached'?'Detached':'Check inputs';$('status').className='status error';$('notice').hidden=false;$('notice').textContent=data.error;if(id==='collision'&&data.code==='geometry-limit'){const link=document.createElement('button');link.type='button';link.className='text-btn';link.textContent='Open Custom wall / Channel';link.style.display='block';link.style.marginTop='12px';link.onclick=()=>{pendingCustomChannel=true;location.hash='wall';};$('notice').appendChild(link);}$('scene').innerHTML='<div class="error-display">No field is displayed for these inputs.<br>The selected physical model has no accepted solution.</div>';$('waveKey').hidden=true;$('results').innerHTML='';renderShockDetails([]);$('fieldControls').hidden=true;$('fieldLabel').textContent='No accepted flow field';$('sceneMeta').textContent='';$('chart').innerHTML='';$('legend').textContent='';$('plotQuantity').innerHTML='';for(const key of ['plotSetupControls','plotXAxis','plotXAxisLabel','plotQuantity','plotYAxisLabel','chartActions'])$(key).hidden=true;$('plotNote').textContent='';return;}current=data.data;const bookResult=chapter6BookResult(current);if(bookResult){current.chapter6Book=bookResult;current.rows.push(...(bookResult.rows??[]));}if(id==='fanno'&&inputs.fannoInterfaceVersion===2&&current.result.fullSystem){if(current.result.ductLengths?.[0]?.value>0)inputs.ductLength=current.result.geometry.ductLength;if(inputs.fannoCondition===fannoConditions[5]||inputs.fannoSystemSolve===fannoSolves[2]){inputs.lambda=current.result.lambda;inputs.frictionInput='Dimensionless';}if(inputs.fannoSystemSolve===fannoSolves[1])inputs.reservoirP0=current.result.supplyPressure/1000;}if(!openedSharedCase){try{localStorage.setItem('gdvl-inputs-'+id+(id==='balances'?'-cv2':''),JSON.stringify(inputs));}catch{}}renderResult();syncSweep();continueSweep();};
 worker.onerror=()=>{solvePending=false;stopSweep();syncSweep();$('status').textContent='Worker error';$('notice').hidden=false;$('notice').textContent='The calculation worker could not start. Serve this folder over HTTP(S) with module support.';};
 function renderShockDetails(groups=[]){const box=$('shockResults');if(!groups.length){box.hidden=true;box.innerHTML='';return;}const compact=id==='collision';box.hidden=false;box.innerHTML=`<h3>${compact?'WAVE ANGLES & ENTROPY':'SHOCK STATES · ONE-SIDED VALUES'}</h3>${groups.map(g=>`<section class="shock-state"><h4>${g.title}</h4>${compact?'':`<p>${g.location}</p><div class="shock-table-wrap"><table><thead><tr><th>Parameter</th><th>Before</th><th>After</th><th>After / before</th></tr></thead><tbody>${g.rows.map(r=>`<tr><th>${r.label}</th><td>${measure(r.before,r.unit)}</td><td>${measure(r.after,r.unit)}</td><td>${fmt(r.ratio)}</td></tr>`).join('')}</tbody></table></div>`}<dl>${g.extra.map(e=>`<div><dt>${e.label}</dt><dd>${measure(e.value,e.unit)}</dd></div>`).join('')}</dl></section>`).join('')}`;addDataExport(box,'shocks',()=>({
   shocks:groups.flatMap(g=>[
@@ -1238,8 +1241,8 @@ function currentPlotTime(){
  return fraction*(r.end??r.catchTime??1);
 }
 function calculatorChartView(original){
- const mode=calculatorMode(current),xSelect=$('plotXAxis');
- const selected=calculatorXSelections.get(mode);
+ const mode=calculatorMode(current),xSelect=$('plotXAxis'),setupSelect=$('plotSetup');
+ const selectedSetup=calculatorSetupSelections.get(mode);
  const cone=mode===calculatorModes.conical;
  const angle=cone?(current.result.relations?.coneAngle??(current.inputs.calculatorConeGiven===conicalInputs.cone?current.inputs.calculatorConeAngle:null)):null;
  const gamma=current.gas.gamma;
@@ -1261,20 +1264,21 @@ function calculatorChartView(original){
    {mach:current.inputs.M,gamma},
   ));
  }
- const family=families.find(f=>f.name===calculatorAxisFamily(selected))??families[0];
- if(!family){xSelect.replaceChildren();return {plots:[],showAxis:false};}
- const axesFor=f=>f.axisLabel?[{key:f.key,label:f.axisLabel},...calculatorXAxisOptions(f.plots).slice(1)]:
-  calculatorXAxisOptions(f.plots);
- xSelect.replaceChildren(...families.map(f=>{
-  const options=axesFor(f).map(({label,key})=>new Option(label,key));
-  if(families.length===1)return options;
-  const group=document.createElement('optgroup');
-  group.label=f.label;group.append(...options);
-  return [group];
- }).flat());
- const axis=axesFor(family).some(option=>option.key===selected)?selected:family.key;
- xSelect.value=axis;
+ const family=families.find(f=>f.name===selectedSetup)??families[0];
+ if(!family){
+  xSelect.replaceChildren();
+  setupSelect.replaceChildren();
+  return {plots:[],showAxis:false};
+ }
  calculatorPlotFamily=mode+':'+family.name;
+ setupSelect.replaceChildren(...families.map(({label,name})=>new Option(label,name)));
+ setupSelect.value=family.name;
+ const originalAxes=calculatorXAxisOptions(family.plots);
+ const axes=family.axisLabel?[{key:family.key,label:family.axisLabel},...originalAxes.slice(1)]:originalAxes;
+ const selected=calculatorXSelections.get(calculatorPlotFamily);
+ const axis=axes.some(option=>option.key===selected)?selected:family.key;
+ xSelect.replaceChildren(...axes.map(({label,key})=>new Option(label,key)));
+ xSelect.value=axis;
  if(family.request&&!family.state){
   coneSweeps.set(family.name,{key:family.request.coneSweep});
   worker.postMessage(family.request);
@@ -1282,7 +1286,7 @@ function calculatorChartView(original){
  const note=family.state?.error?'The conical sweep could not be calculated for these inputs.':
   family.state?.plots?'No weak attached-shock curves are available over this range.':
   'Computing the conical sweep…';
- return {plots:calculatorPlotsOnAxis(family.plots,axis),showAxis:true,note};
+ return {plots:calculatorPlotsOnAxis(family.plots,axis),showAxis:true,showSetup:families.length>1,note};
 }
 function conePlotFamily(name,key,axisLabel,label,inputs){
  const coneSweep=name+':'+Object.values(inputs).join(':');
@@ -1320,6 +1324,7 @@ function updatePlotChoices(){
  chartChoices=view.plots.map(unitView.plot);
  const select=$('plotQuantity'),label=$('plotYAxisLabel'),xSelect=$('plotXAxis');
  const showAxis=view.showAxis;
+ $('plotSetupControls').hidden=!view.showSetup;
  xSelect.hidden=$('plotXAxisLabel').hidden=!showAxis;
  xSelect.parentElement.classList.toggle('chart-axes',showAxis);
  label.textContent='Vertical axis (Y)';
@@ -1400,9 +1405,14 @@ $('unsteadyProfileTime').oninput=()=>{
  if(current?.result.finiteTube){stopAnimation();showFiniteTime();}
  else renderSelectedPlot();
 };
+$('plotSetup').onchange=event=>{
+ if(current?.id!=='foundations')return;
+ calculatorSetupSelections.set(calculatorMode(current),event.target.value);
+ updatePlotChoices();
+};
 $('plotXAxis').onchange=event=>{
  if(!current)return;
- if(id==='foundations')calculatorXSelections.set(calculatorMode(current),event.target.value);
+ if(id==='foundations')calculatorXSelections.set(calculatorPlotFamily,event.target.value);
  else experimentXSelections.set(id,event.target.value);
  updatePlotChoices();
 };

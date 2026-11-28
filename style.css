@@ -199,6 +199,9 @@ main{max-width:none;margin:0;padding:0 clamp(8px,1.2vw,16px) 12px;min-width:0}
 .chart-axes #plotYAxisLabel,.chart-axes #plotQuantity{grid-column:2}
 .chart-axes :is(#plotXAxisLabel,#plotYAxisLabel){grid-row:1}
 .chart-axes :is(#plotXAxis,#plotQuantity){grid-row:2}
+#plotSetupControls{grid-column:1/-1;grid-row:1;margin-bottom:8px}
+.chart-axes:has(#plotSetupControls:not([hidden])) :is(#plotXAxisLabel,#plotYAxisLabel){grid-row:2}
+.chart-axes:has(#plotSetupControls:not([hidden])) :is(#plotXAxis,#plotQuantity){grid-row:3}
 .chart-axes :is(#plotNote,#unsteadyProfileTimeLabel,#expandNozzleWallLabel){grid-column:1/-1}
 .chart-axes #chartPlay{justify-self:start}
 #surfacePlotToggle{justify-self:start}
@@ -228,7 +231,7 @@ main{max-width:none;margin:0;padding:0 clamp(8px,1.2vw,16px) 12px;min-width:0}
 body{font-family:Georgia,"Times New Roman",serif}
 .lab-header h1{font-size:34px}
 .lab-header p{font-size:17px}
-.input-top label,.field-controls>label,.plot-controls>label{font-size:14px}
+.input-top label,.field-controls>label,.plot-controls>label,#plotSetupControls>label{font-size:14px}
 .result-label{font-size:14px}
 .result-value,.isentropic-grid dd{font-size:20px}
 .result-value small{font-family:inherit}
