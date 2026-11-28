@@ -1,3 +1,4 @@
+import {axialFlowArrow} from './flow-arrows.js';
 import {contourColor} from './contour-raster.js?v=20261117-closed-piston';
 import {gas, positive, requireValue} from './numerics.js';
 import {normalShock,state} from './physics.js';
@@ -579,10 +580,19 @@ export function finiteTubeDrawing(r,time){
  const motionCaption=r.sinusoidal?pistonShockMarks(r,frame.time,X,arrows):'';
  const leftOpen=r.endPreview?.left==='Open end',rightOpen=r.endPreview?.right==='Open end';
  const tubeOutline=r.endPreview?`M${leftOpen?gasX:40} 92H600 M${leftOpen?gasX:40} 197H600${leftOpen?'':' M40 92V197'}${rightOpen?'':' M600 92V197'}`:'M40 92H600V197H40Z';
+ // The velocity arrows sit inside the tube. Wave-direction markers stay above it.
+ const gasArrows=analytical
+  ?axialFlowArrow(X(r.incident.tail*frame.time),contactX,167,r.incident.u)
+   +axialFlowArrow(contactX,shockX,167,r.incident.u)
+  :[.14,.32,.5,.68,.86].map(fraction=>{
+   const x=gasX+fraction*(600-gasX);
+   const u=frame.velocity[Math.floor(fraction*frame.velocity.length)];
+   return axialFlowArrow(x-18,x+18,167,u);
+  }).join('');
  const cells=analytical?initialTubePressure(r,frame.time,X,color):`<defs><linearGradient id="finitePressure">${stops}</linearGradient></defs><rect x="${gasX}" y="92" width="${600-gasX}" height="105" fill="url(#finitePressure)"/>`;
  return {label:'Numerical pressure field',meta:r.endPreview?'Before open-end interaction':'Closed walls',svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250" role="img" aria-label="Pressure distribution in the tube">
  <text x="320" y="35" text-anchor="middle">Pressure field · t = ${(frame.time*1000).toFixed(2)} ms</text>
- ${cells}${expansion}${expansionBoundaryMarks(boundaries)}${motionCaption}${overlay}${waveDirectionArrows(arrows)}${r.sample==null?'':tubeSampleMark(X(r.sample),92,197)}<path d="${tubeOutline}" fill="none" stroke="#20394a" stroke-width="3"/>
+ ${cells}${expansion}${expansionBoundaryMarks(boundaries)}${motionCaption}${overlay}${gasArrows}${waveDirectionArrows(arrows)}${r.sample==null?'':tubeSampleMark(X(r.sample),92,197)}<path d="${tubeOutline}" fill="none" stroke="#20394a" stroke-width="3"/>
  ${r.movingPiston?(leftOpen?'':`<path d="M${gasX} 88V202" stroke="#20394a" stroke-width="5"/>`):`<path data-contact-surface="" d="M${contactX} 92V197" stroke="#fff" stroke-width="1.5" stroke-dasharray="8 5"/>`}
  <text x="${gasX}" y="226" text-anchor="${gasX>420?'end':'start'}">${leftOpen?'Open end':r.movingPiston?'Piston':'Driver wall'}</text><text x="600" y="226" text-anchor="end">${rightOpen?'Open end':r.closedValve?'Closed valve':r.movingPiston?'Fixed wall':'Driven wall'}</text>
  </svg>`};

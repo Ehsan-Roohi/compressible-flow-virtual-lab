@@ -23,11 +23,11 @@ import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=202611
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs} from './fanno-system.js?v=20261119-fanno-system-relations';
 import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
-import {uniformDiagramText,backPressureHTML} from './diagram-typography.js?v=20261119-latin-back-pressure';
+import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} from './diagram-typography.js?v=20261128-coefficients';
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261110-rayleigh-audit';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
 import {chartWorkbook} from './chart-export.js';
-import {pinnedChartFigure} from './pinned-charts.js?v=20261128-shared-y-scale';
+import {pinnedChartFigure} from './pinned-charts.js?v=20261128-coefficients';
 import {probeBody} from './body-probe.js?v=20261110-simple-examples';
 import {comparisonHTML} from './channel-comparison.js?v=20261120-wall-methods';
 import {fittedInspectionHTML,fittedPointHTML,selectedFittedPoint,fittedExportRows} from './channel-moc-shocks-tables.js';
@@ -53,7 +53,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261109-wedge-cone';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261128-shock-cone-axes';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-duct-station-labels';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-flow-arrows';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
 const coneBookPreset={
@@ -158,6 +158,7 @@ unitSelector.onchange=()=>{
  renderInputs();
  if(current)renderResult();
 };
+const setCoefficientText=(element,text)=>{element.innerHTML=coefficientHTML(String(text).replaceAll('&','&amp;').replaceAll('<','&lt;'));};
 const displayValue=(number,unit,digits)=>fmt(unitView.value(number,unit),digits);
 const measure=(number,unit,digits)=>`${displayValue(number,unit,digits)} ${unitView.label(unit)}`;
 const fieldNumber=(number,field)=>unitView.label(field.unit)===field.unit
@@ -350,7 +351,7 @@ function openLab(){
  if(id==='wall')inputs.channelSolver=channelSolverName(openedSharedCase?inputs.channelSolver:wallSolver??inputs.channelSolver);
  const l=labs[id],chapter=chapters.find(x=>x[0]===l.chapter);
  $('labTitle').textContent=l.chapter===6?'Supersonic Wave Lab':l.title;
- $('description').textContent=l.description;$('model').textContent=l.model;$('limitations').textContent=l.limitations;
+ $('description').textContent=l.description;$('model').textContent=l.model;setCoefficientText($('limitations'),l.limitations);
  const hideTabs=l.chapter===6||chapter[3].length<2;
  $('labTabs').setAttribute('aria-label','Experiments');
  $('labTabs').hidden=hideTabs;
@@ -702,7 +703,7 @@ function renderInputs(){
  .filter(f=>f.key!=='plotProperty'&&!(id==='fanno'&&f.key==='fannoUnknown'&&inputs.fannoCondition===fannoConditions[0])&&!(id==='collision'&&f.key==='interactionType')&&(!['gamma','R'].includes(f.key)||!f.readOnly));
  if(shockTube)fields.sort((a,b)=>tubeInputOrder.indexOf(a.key)-tubeInputOrder.indexOf(b.key));
  if(id==='collision')fields.sort((a,b)=>Number(b.key==='interactionType')-Number(a.key==='interactionType'));
- $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}><div class="input-top"><label for="value-${x.key}">${x.label}</label><span class="unit">${backPressureHTML(unitView.label(x.unit??''))}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${x.optionLabels?.[v]??v}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${x.label} ${unitView.label(x.unit)}" required></div>${x.slider===false?'':`<input id="range-${x.key}" type="range" ${x.readOnly?'disabled':''} min="${fieldLimit(x.sliderMin??x.min,x)}" max="${fieldLimit(x.sliderMax??x.max,x)}" step="${x.step==='any'?x.step:fieldLimit(x.step,x)}" value="${fieldNumber(inputs[x.key],x)}" aria-label="${x.label} slider"><div class="range-labels"><span>${fieldLimit(x.sliderMin??x.min,x)}</span><span>${fieldLimit(x.sliderMax??x.max,x)}</span></div>`}`}</div>`).join('');
+ $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}><div class="input-top"><label for="value-${x.key}">${coefficientHTML(x.label)}</label><span class="unit">${backPressureHTML(coefficientHTML(unitView.label(x.unit??'')))}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${x.label} ${unitView.label(x.unit)}" required></div>${x.slider===false?'':`<input id="range-${x.key}" type="range" ${x.readOnly?'disabled':''} min="${fieldLimit(x.sliderMin??x.min,x)}" max="${fieldLimit(x.sliderMax??x.max,x)}" step="${x.step==='any'?x.step:fieldLimit(x.step,x)}" value="${fieldNumber(inputs[x.key],x)}" aria-label="${x.label} slider"><div class="range-labels"><span>${fieldLimit(x.sliderMin??x.min,x)}</span><span>${fieldLimit(x.sliderMax??x.max,x)}</span></div>`}`}</div>`).join('');
  const nozzleViewGroup=$('inputs').querySelector('#value-nozzleView')?.closest('.input-group');
  nozzleViewControl.hidden=!nozzleViewGroup;
  if(nozzleViewGroup)nozzleViewControl.append(nozzleViewGroup);
@@ -1146,7 +1147,7 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
  $('status').textContent=d.result.endPreview?'Preview':['heat-limit','length-limit','cooling-limit'].includes(d.result.status)?'Limit exceeded':d.result.status==='sonic-limit'?'Sonic limit':d.result.status==='detached'?'Detached shock':d.result.status==='unsupported'?'Model limit':d.result.status==='partial'?'Local solution':d.result.tracking&&d.result.tracking.hasFanApproximation?'Mixed solution':'Solved';$('status').className='status'+(['heat-limit','length-limit','cooling-limit','detached','unsupported'].includes(d.result.status)?' error':'');if(d.result.external&&!d.result.external.outlet){$('status').textContent=d.result.external.status==='no-flow'?'No flow':'Model limit';$('status').className=d.result.external.status==='no-flow'?'status':'status error';}$('notice').hidden=matchingView||!d.notice;$('notice').textContent=d.result.tracking&&d.notice?'Event-driven solution: '+d.notice:d.notice??'';if(matchingView){$('status').textContent='Matched reference';$('status').className='status';$('model').textContent='Uniform final-stream matching · schematic reference';}renderIsentropicRelations(d);renderTrackingPanel(d);renderRegionTable(d);renderFlowRelations(d);renderAirfoilPanel(d,coefficientsOnly);const sidebar=resultSidebarRows(d);const slip=opposingShockSlipRows(d);
  const results=sidebar.filter(r=>(!slip.length||r.label!=='Signed slip-line angle φ')&&(d.result.ductSystem||!['rayleigh','fanno'].includes(d.id)||['Maximum heat to sonic state','Remaining heat to sonic state','Required duct length','Maximum duct length','Friction length','Available sonic friction length','Required friction parameter','Maximum friction parameter (sonic exit)','Inlet Mach number','Static-temperature ratio','Static-pressure ratio','Heat transfer','Total-pressure ratio','Entropy change'].includes(r.label))&&(d.id!=='normal'||['Pressure ratio','Temperature ratio','Density ratio','Total-pressure recovery','Entropy increase'].includes(r.label))&&!['airfoil','foundations'].includes(d.id)&&!d.result.tracking&&!r.panel&&!(d.id==='collision'&&r.label!=='Signed slip-line angle φ')&&!(d.id==='cone'&&['Conical shock angle β','Recovered cone angle','Surface Mach','Surface pressure','Surface temperature'].includes(r.label)));
  if(slip.length)results.unshift(...slip);
- const renderRow=r=>`<div class="result-row"${d.id==='cone'&&coneLimitHelp.has(r.label)?` title="${coneLimitHelp.get(r.label)}"`:''}><span class="result-label">${r.label}</span><span class="result-value">${displayValue(r.value,r.unit)}<small>${backPressureHTML(unitView.label(r.unit))}</small></span></div>`;
+ const renderRow=r=>`<div class="result-row"${d.id==='cone'&&coneLimitHelp.has(r.label)?` title="${coneLimitHelp.get(r.label)}"`:''}><span class="result-label">${coefficientHTML(r.label)}</span><span class="result-value">${displayValue(r.value,r.unit)}<small>${backPressureHTML(coefficientHTML(unitView.label(r.unit)))}</small></span></div>`;
  $('tubePlotResults').hidden=true;
  if(d.id==='tube'){
   const grouped=groupTubeResults(results);
@@ -1178,7 +1179,7 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
   $('results').insertAdjacentHTML('afterbegin',
    renderRow({label:'Minimum incompressible pressure coefficient',value:cp,unit:'Cp,0 min'})+
    renderRow({label:`Minimum location · ${side==='both'?'both surfaces':side+' surface'}`,value:x,unit:'x/c'})+
-   `<p class="control-hint"><a href="${source.url}" target="_blank" rel="noopener">${source.label}</a>${kind==='published'?` · <a href="${source.dataUrl}" target="_blank" rel="noopener">Pressure data</a>`:''}<br>${detail}</p>`);
+   `<p class="control-hint"><a href="${source.url}" target="_blank" rel="noopener">${source.label}</a>${kind==='published'?` · <a href="${source.dataUrl}" target="_blank" rel="noopener">Pressure data</a>`:''}<br>${coefficientHTML(detail)}</p>`);
  }
  renderShockDetails(d.result.tracking||coefficientsOnly||!$('airfoilWavePanel').hidden?[]:d.shockDetails);renderBalanceDetails();displayMeasuredTable($('trackingEventPanel'));displayMeasuredTable($('regionTable'));displayMeasuredTable($('airfoilPanel'));displayMeasuredTable($('airfoilWavePanel'));displayMeasurements($('notice'),$('trackingEventPanel'),$('regionTable'),$('flowRelationsPanel'),$('airfoilPanel'),$('airfoilWavePanel'),$('shockResults'));renderOutputExports();$('exportJson').disabled=false;$('exportCsv').disabled=false;$('pin').disabled=!!d.result.endPreview;$('exportSvg').disabled=!d.scene;if(d.scene)renderScene();updatePlotChoices();renderCompare();}
 function renderWaveKey(result){
@@ -1186,7 +1187,7 @@ function renderWaveKey(result){
  key.hidden=!result.finiteTube;
  if(key.hidden)return;
  const contact=result.movingPiston?'':' Dashed white line: contact surface.';
- const text='Solid dark line: shock front. White dots: edges of an expansion fan.'+contact+' Arrows show the direction of wave travel.';
+ const text='Solid dark line: shock front. White dots: edges of an expansion fan.'+contact+' Arrows above the tube show wave travel. Arrows inside show gas motion.';
  if(key.textContent!==text)key.textContent=text;
 }
 
@@ -1195,7 +1196,7 @@ function renderScene(){if(!current?.scene)return;
  $('nozzleMocCharacteristicsLabel').hidden=!nozzleDesign;
  if(!nozzleDesign&&(/-ratio$/.test(fieldQuantity)||fieldQuantity==='flow-angle'))fieldQuantity='pressure';
  const drawingInputs=nozzleDesign?{...(current.inputs??inputs),showNozzleCharacteristics:$('nozzleMocCharacteristics').checked}:current.inputs??inputs;
- if(current.result.tracking){if(current.inspectTrackingEvent)current.scene={kind:'wall',...current.result,inspectEvent:true};else if(current.result.finalStreamMatch)current.scene={kind:'shockFanReference',...current.result.finalStreamMatch};else current.scene={kind:'wall',...current.result};}updateDuctNotes();let view=current.result.finiteTube?finiteTubeFlowView(current.result,current.inputs??inputs,currentPlotTime()):sceneSVG(current.scene,drawingInputs,sceneTime,fieldQuantity);$('animate').hidden=!['nozzle','tube'].includes(current.id)||!!current.result.twoStagePiston||!!current.result.valveClosure||!!current.result.acoustic;if(current.result.finiteTube&&!animation)$('animate').textContent='▶ Play';$('scene').classList.toggle('method-comparison',!!(current.result.comparison||current.result.bodyComparison));$('scene').innerHTML=view.svg;displayMeasurements($('scene'));renderWaveKey(current.result);$('scene').dataset.kind=current.scene.kind;if(fieldQuantity==='schlieren'&&view.field?.quantity!=='schlieren')fieldQuantity=view.field?.quantity??'pressure';bindFieldProbe(view);$('fieldLabel').textContent=view.label;$('sceneMeta').textContent=view.meta;$('sceneTitle').textContent=current.scene.kind==='nozzleJet'&&['matched','no-flow'].includes(current.scene.status)?current.result.regime:['jet','nozzleJet'].includes(current.scene.kind)?current.scene.title:current.result.simpleCorner?(current.result.cornerKind==='oblique'?'Compression ramp · oblique shock':'Expansion corner · Prandtl–Meyer fan'):current.scene.kind==='cone'?'Cone · axisymmetric flow':current.result.bodyLab?(current.result.bodyComparison?'Wedge vs cone':'Wedge · flow at incidence'):current.result.comparison?'Shock–Expansion vs MOC':current.id==='wall'&&current.result.tracking?'Wave propagation and reflections':current.id==='wall'&&current.result.interaction?'Wave interaction and slip line':current.id==='wall'&&current.result.moc?'Characteristic field':current.id==='airfoil'?'Surface pressure coefficient':current.scene.kind==='coneDetached'?'Detached shock':current.id==='balances'?'Control volume · endpoint states':current.id==='nozzle'?current.result.regime:['oblique','expansion'].includes(current.id)?(inputs.cornerView==='Analytical contours'?'Analytical contours':'Flow schematic'):'Analytical field';const tools=$('fieldControls');tools.hidden=!view.field||current.id==='normal'||(['rayleigh','fanno'].includes(current.id)&&!current.result.longitudinal?.length);$('sceneTitle').hidden=true;$('fieldLabel').parentElement.hidden=true;$('fieldLabel').textContent='';$('sceneMeta').textContent='';if(view.field){$('fieldControls').querySelector('.field-scale').style.display=view.field.showScale===false?'none':'';fieldQuantity=view.field.quantity;for(const o of $('fieldQuantity').options)o.hidden=!view.field.options.includes(o.value);$('fieldQuantity').value=fieldQuantity;$('fieldQuantity').querySelector('[value="cp"]').textContent=current.id==='airfoil'?'Pressure coefficient Cp':'Surface pressure coefficient Cp';$('fieldMin').textContent=`${measure(view.field.min,view.field.units,4)}`;$('fieldMax').textContent=`${measure(view.field.max,view.field.units,4)}`;$('fieldControls').querySelector('.field-ramp').style.background=view.field.palette?`linear-gradient(to right,${view.field.palette.join(',')})`:'';$('fieldScaleLabel').textContent=`${view.field.label} · ${view.field.note}`;}}
+ if(current.result.tracking){if(current.inspectTrackingEvent)current.scene={kind:'wall',...current.result,inspectEvent:true};else if(current.result.finalStreamMatch)current.scene={kind:'shockFanReference',...current.result.finalStreamMatch};else current.scene={kind:'wall',...current.result};}updateDuctNotes();let view=current.result.finiteTube?finiteTubeFlowView(current.result,current.inputs??inputs,currentPlotTime()):sceneSVG(current.scene,drawingInputs,sceneTime,fieldQuantity);$('animate').hidden=!['nozzle','tube'].includes(current.id)||!!current.result.twoStagePiston||!!current.result.valveClosure||!!current.result.acoustic;if(current.result.finiteTube&&!animation)$('animate').textContent='▶ Play';$('scene').classList.toggle('method-comparison',!!(current.result.comparison||current.result.bodyComparison));$('scene').innerHTML=view.svg;displayMeasurements($('scene'));renderWaveKey(current.result);$('scene').dataset.kind=current.scene.kind;if(fieldQuantity==='schlieren'&&view.field?.quantity!=='schlieren')fieldQuantity=view.field?.quantity??'pressure';bindFieldProbe(view);$('fieldLabel').textContent=view.label;$('sceneMeta').textContent=view.meta;$('sceneTitle').textContent=current.scene.kind==='nozzleJet'&&['matched','no-flow'].includes(current.scene.status)?current.result.regime:['jet','nozzleJet'].includes(current.scene.kind)?current.scene.title:current.result.simpleCorner?(current.result.cornerKind==='oblique'?'Compression ramp · oblique shock':'Expansion corner · Prandtl–Meyer fan'):current.scene.kind==='cone'?'Cone · axisymmetric flow':current.result.bodyLab?(current.result.bodyComparison?'Wedge vs cone':'Wedge · flow at incidence'):current.result.comparison?'Shock–Expansion vs MOC':current.id==='wall'&&current.result.tracking?'Wave propagation and reflections':current.id==='wall'&&current.result.interaction?'Wave interaction and slip line':current.id==='wall'&&current.result.moc?'Characteristic field':current.id==='airfoil'?'Surface pressure coefficient':current.scene.kind==='coneDetached'?'Detached shock':current.id==='balances'?'Control volume · endpoint states':current.id==='nozzle'?current.result.regime:['oblique','expansion'].includes(current.id)?(inputs.cornerView==='Analytical contours'?'Analytical contours':'Flow schematic'):'Analytical field';const tools=$('fieldControls');tools.hidden=!view.field||current.id==='normal'||(['rayleigh','fanno'].includes(current.id)&&!current.result.longitudinal?.length);$('sceneTitle').hidden=true;$('fieldLabel').parentElement.hidden=true;$('fieldLabel').textContent='';$('sceneMeta').textContent='';if(view.field){$('fieldControls').querySelector('.field-scale').style.display=view.field.showScale===false?'none':'';fieldQuantity=view.field.quantity;for(const o of $('fieldQuantity').options)o.hidden=!view.field.options.includes(o.value);$('fieldQuantity').value=fieldQuantity;$('fieldQuantity').querySelector('[value="cp"]').textContent=current.id==='airfoil'?'Pressure coefficient Cₚ':'Surface pressure coefficient Cₚ';setCoefficientText($('fieldMin'),measure(view.field.min,view.field.units,4));setCoefficientText($('fieldMax'),measure(view.field.max,view.field.units,4));$('fieldControls').querySelector('.field-ramp').style.background=view.field.palette?`linear-gradient(to right,${view.field.palette.join(',')})`:'';setCoefficientText($('fieldScaleLabel'),`${view.field.label} · ${view.field.note}`);}}
 function bindFieldProbe(view){
  const box=$('fieldProbe'),scene=$('scene'),svg=scene.querySelector('svg');box.hidden=true;scene.onpointermove=null;scene.onpointerdown=null;scene.onpointerleave=null;if(fieldQuantity==='schlieren')return;
  if(view.probe&&svg){
@@ -1220,7 +1221,7 @@ function bindFieldProbe(view){
  }
  if((current?.scene.kind==='airfoil'||current?.scene.wallReflection||current?.scene.ramjet||current?.scene.tracking||current?.scene.moc?.fitted)&&svg){
   const hide=()=>box.hidden=true;
-  const inspect=e=>{const matrix=svg.getScreenCTM();if(!matrix)return hide();const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(matrix.inverse()),v=(current.scene.kind==='airfoil'?probeAirfoilField:current.scene.wallReflection?probeWedgeWall:current.scene.ramjet?probeInlet:current.scene.moc?.fitted?probeFittedMOC:probeTracking)(current.scene,q.x,q.y);if(!v)return hide();box.innerHTML=current.scene.kind==='airfoil'?`<strong>${v.region==='Expansion fan'?'Expansion fan':'Region '+v.region}</strong>`:'';box.innerHTML+=`<strong>${current.scene.kind==='airfoil'?(v.approximate?'Schematic overlap state · interactions neglected':'Local analytical flow state'):`x = ${measure(v.x,'m',5)} · y = ${measure(v.y,'m',5)}`}</strong><dl>${[...(current.scene.kind==='airfoil'?[['Cp',(v.p-current.result.freestream.p)/current.result.q]]:[]),['Mach M',v.M],['p (kPa)',v.p/1000],['T (K)',v.T],['ρ (kg/m³)',v.rho],['u (m/s)',v.u],['θ (°)',v.theta*180/Math.PI]].map(displayProbe).map(([label,value])=>`<div><dt>${label}</dt><dd>${fmt(value,6)}</dd></div>`).join('')}</dl>`;box.hidden=false;const bounds=box.getBoundingClientRect();box.style.left=Math.max(8,Math.min(innerWidth-bounds.width-8,e.clientX+16))+'px';box.style.top=Math.max(8,Math.min(innerHeight-bounds.height-8,e.clientY+16))+'px';};scene.onpointermove=inspect;scene.onpointerdown=inspect;scene.onpointerleave=hide;return;
+  const inspect=e=>{const matrix=svg.getScreenCTM();if(!matrix)return hide();const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(matrix.inverse()),v=(current.scene.kind==='airfoil'?probeAirfoilField:current.scene.wallReflection?probeWedgeWall:current.scene.ramjet?probeInlet:current.scene.moc?.fitted?probeFittedMOC:probeTracking)(current.scene,q.x,q.y);if(!v)return hide();box.innerHTML=current.scene.kind==='airfoil'?`<strong>${v.region==='Expansion fan'?'Expansion fan':'Region '+v.region}</strong>`:'';box.innerHTML+=`<strong>${current.scene.kind==='airfoil'?(v.approximate?'Schematic overlap state · interactions neglected':'Local analytical flow state'):`x = ${measure(v.x,'m',5)} · y = ${measure(v.y,'m',5)}`}</strong><dl>${[...(current.scene.kind==='airfoil'?[['Cp',(v.p-current.result.freestream.p)/current.result.q]]:[]),['Mach M',v.M],['p (kPa)',v.p/1000],['T (K)',v.T],['ρ (kg/m³)',v.rho],['u (m/s)',v.u],['θ (°)',v.theta*180/Math.PI]].map(displayProbe).map(([label,value])=>`<div><dt>${coefficientHTML(label)}</dt><dd>${fmt(value,6)}</dd></div>`).join('')}</dl>`;box.hidden=false;const bounds=box.getBoundingClientRect();box.style.left=Math.max(8,Math.min(innerWidth-bounds.width-8,e.clientX+16))+'px';box.style.top=Math.max(8,Math.min(innerHeight-bounds.height-8,e.clientY+16))+'px';};scene.onpointermove=inspect;scene.onpointerdown=inspect;scene.onpointerleave=hide;return;
  }
  if(!['cone','wedge','bodyCompare'].includes(current?.scene.kind)||!svg)return;
  const hide=()=>{box.hidden=true;$('fieldProbePoint')?.setAttribute('visibility','hidden');};
@@ -1339,7 +1340,7 @@ function updatePlotChoices(){
   $('chartActions').hidden=true;displayedChart=null;
   return;
  }
- select.replaceChildren(...chartChoices.map(o=>new Option(o.chart.heatmap?`${o.chart.ylabel} · ${o.label}`:o.label,o.key)));
+ select.replaceChildren(...chartChoices.map(o=>new Option(coefficientText(o.chart.heatmap?`${o.chart.ylabel} · ${o.label}`:o.label),o.key)));
  const preferred=isCalculator?calculatorYSelections.get(calculatorPlotFamily):plotSelection[id];
  plotSelection[id]=chartChoices.find(o=>o.key===preferred)?.key??chartChoices[0].key;
  select.value=plotSelection[id];
@@ -1371,14 +1372,14 @@ function renderSelectedPlot(){
  }
  displayedChart=option.chart;
  const chart=chartSVG(displayedChart);
- $('chartTitle').textContent=displayedChart.title;
+ setCoefficientText($('chartTitle'),displayedChart.title);
  $('chart').innerHTML=chart.svg;$('legend').innerHTML=chart.legend;
  $('chartActions').hidden=!chart.svg;
  $('chartExports').querySelector('[data-format="xlsx"]').hidden=!!displayedChart.heatmap;
- $('plotNote').textContent=option.note??'';
+ setCoefficientText($('plotNote'),option.note??'');
  if(option.formula){
   const formula=document.createElement('div');
-  formula.className='plot-formula';formula.textContent=option.formula;
+  formula.className='plot-formula';setCoefficientText(formula,option.formula);
   $('plotNote').append(formula);
  }
  bindProbe(chart.axis);updateDuctNotes();updateFiniteTimeCursor();
@@ -1434,7 +1435,7 @@ function bindProbe(a,root=$('chart'),data=displayedChart){
  const hide=()=>{box.hidden=true;local('cursorLine')?.setAttribute('opacity','0');local('cursorPoint')?.setAttribute('opacity','0');};
  const inspect=e=>{
   const matrix=svg.getScreenCTM();if(!matrix)return hide();const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(matrix.inverse()),v=nearestChartPoint(data,a,q.x,q.y);if(!v)return hide();
-  box.textContent=(data.series.length>1?v.name+'\n':'')+`${data.xlabel}: ${fmt(v.x,6)}\n${data.ylabel}: ${fmt(v.y,6)}`;box.hidden=false;
+  setCoefficientText(box,(data.series.length>1?v.name+'\n':'')+`${data.xlabel}: ${fmt(v.x,6)}\n${data.ylabel}: ${fmt(v.y,6)}`);box.hidden=false;
   const bounds=box.getBoundingClientRect();box.style.left=Math.max(8,Math.min(innerWidth-bounds.width-8,e.clientX+15))+'px';box.style.top=Math.max(8,Math.min(innerHeight-bounds.height-8,e.clientY+15))+'px';
   const line=local('cursorLine');line.setAttribute('x1',v.cx);line.setAttribute('x2',v.cx);line.setAttribute('opacity','1');const dot=local('cursorPoint');dot.setAttribute('cx',v.cx);dot.setAttribute('cy',v.cy);dot.setAttribute('opacity','1');
  };
@@ -1569,7 +1570,7 @@ function loadNozzleExample(selection){
 $('reset').onclick=()=>{if(id==='nozzle'){loadNozzleExample(inputs);return;}stopSweep();clearTimeout(timer);sweepPositioned=false;sweepFinished=false;inputs=defaults(id,inputs);renderInputs();solve();};
 $('pin').onclick=()=>{if(!current||current.result.endPreview)return;pinned={id,inputs:{...inputs},rows:current.rows.map(x=>({...x}))};try{localStorage.setItem('gdvl-pinned',JSON.stringify(pinned));}catch{}renderCompare();};
 try{pinned=JSON.parse(localStorage.getItem('gdvl-pinned'));}catch{}
-function renderCompare(){let box=$('comparison');if(!current||!pinned||pinned.id!==id){box.hidden=true;return;}box.hidden=false;box.innerHTML='<b>Pinned / current</b><table><tr><th>Property</th><th>Pinned</th><th>Current</th></tr>'+current.rows.map((r,i)=>`<tr><td>${r.label}</td><td>${displayValue(pinned.rows.find(v=>v.label===r.label&&v.unit===r.unit)?.value,r.unit)}</td><td>${displayValue(r.value,r.unit)} ${unitView.label(r.unit)}</td></tr>`).join('')+'</table><button class="text-btn" id="clearPin">Clear comparison</button>';addDisplayedExports(box,'comparison');$('clearPin').onclick=()=>{pinned=null;try{localStorage.removeItem('gdvl-pinned');}catch{}renderCompare();};}
+function renderCompare(){let box=$('comparison');if(!current||!pinned||pinned.id!==id){box.hidden=true;return;}box.hidden=false;box.innerHTML='<b>Pinned / current</b><table><tr><th>Property</th><th>Pinned</th><th>Current</th></tr>'+current.rows.map((r,i)=>`<tr><td>${coefficientHTML(r.label)}</td><td>${displayValue(pinned.rows.find(v=>v.label===r.label&&v.unit===r.unit)?.value,r.unit)}</td><td>${displayValue(r.value,r.unit)} ${coefficientHTML(unitView.label(r.unit))}</td></tr>`).join('')+'</table><button class="text-btn" id="clearPin">Clear comparison</button>';addDisplayedExports(box,'comparison');$('clearPin').onclick=()=>{pinned=null;try{localStorage.removeItem('gdvl-pinned');}catch{}renderCompare();};}
 function syncChartPlay(){
  const button=$('chartPlay');
  button.hidden=!current?.result.finiteTube;
@@ -1758,7 +1759,7 @@ function renderPinnedCharts(){
  $('pinnedChartTitle').textContent=`Pinned charts (${chartPins.length})`;
  const entries=chartPins.map(pin=>{
   const item=document.createElement('li'),label=document.createElement('span'),remove=document.createElement('button');
-  label.textContent=`Pin ${pin.number} · ${pin.label} · ${pin.chart.title}`;
+  setCoefficientText(label,`Pin ${pin.number} · ${pin.label} · ${pin.chart.title}`);
   remove.type='button';remove.className='text-btn';remove.textContent='Remove';
   remove.dataset.pin=pin.number;remove.setAttribute('aria-label',`Remove pin ${pin.number}`);
   item.append(label,remove);

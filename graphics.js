@@ -1,22 +1,23 @@
 import {schlierenOutline} from './schlieren.js?v=20261118-schlieren-outline';
-import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261125-boundary-preview';
+import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261128-flow-arrows';
 import {contourColor as rasterColor,contourRamp as ramp,contourRasterURL} from './contour-raster.js?v=20261117-closed-piston';
-import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=20261125-nozzle-contour-probe';
+import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=20261128-flow-arrows';
 import {valveClosureDrawing} from './valve-closure.js';
-import {pistonShocksDrawing} from './piston-shocks.js?v=20261121-piston-menu';
+import {pistonShocksDrawing} from './piston-shocks.js?v=20261128-flow-arrows';
 import {multiRampDrawing} from './multi-ramp-inlet.js?v=20261120-region-numbers';
 import {shockFanDrawing} from './shock-fan-example.js?v=20261120-example-sequence';
 import {wedgeWallDrawing} from './wedge-wall.js?v=20261114-region-markers';
 import {ramjetInletDrawing} from './ramjet-inlet-graphics.js?v=20261120-region-numbers';
 import {fannoSystemDrawing} from './fanno-system-graphics.js?v=20261128-duct-station-labels';
 import {ductContourDrawing} from './duct-contours.js?v=20261128-duct-station-labels';
-import {uniformDiagramText,backPressureHTML} from './diagram-typography.js?v=20261119-latin-back-pressure';
+import {uniformDiagramText,backPressureHTML,coefficientHTML} from './diagram-typography.js?v=20261128-coefficients';
 import {ductSystemSVG,rayleighBoundarySVG} from './duct-system-graphics.js?v=20261114-region-markers';
 import {coneAnnotations} from './cone-annotations.js?v=20261119-cone-clean-diagram';
 import {wedgeDrawing} from './wedge-graphics.js?v=20261126-wedge-labels';
 import {trackingDrawing,trackingCoordinates} from './wave-tracker-graphics.js?v=20261120-region-numbers';
 import {wallDrawing} from './wave-wall-graphics.js?v=20261120-wall-methods';
 import {airfoilDrawing} from './airfoil-graphics.js?v=20261121-airfoil-local-field';
+import {flowArrow,axialFlowArrow} from './flow-arrows.js';
 import {coneGeometry} from './cone-probe.js?v=20261110-cone-conditions';
 import {diagramFontFamily,diagramFontStyle} from './diagram-font.js?v=20261109-wedge-cone';
 import {cornerDrawing,cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261120-compression-regions';
@@ -34,6 +35,27 @@ const directedArrow=(x,y,length,angle,color='#344e61')=>{
  const dx=Math.cos(angle),dy=-Math.sin(angle),ex=x+length*dx,ey=y+length*dy;
  return `<g data-flow-angle="${deg(angle)}">${line(x,y,ex,ey,color,1.8)}${poly([[ex,ey],[ex-7*dx-3*dy,ey-7*dy+3*dx],[ex-7*dx+3*dy,ey-7*dy-3*dx]],color)}</g>`;
 };
+function coneFlowArrows({history,thetaCone,beta},{x,y,length}){
+ const middle=(thetaCone+beta)/2;
+ const state=history.reduce((a,b)=>Math.abs(b.theta-middle)<Math.abs(a.theta-middle)?b:a);
+ const angle=state.theta+Math.atan2(state.vt,state.vr);
+ const wallClearance=Math.min(Math.sin(state.theta-thetaCone),Math.sin(beta-state.theta))/Math.cos(state.theta);
+ return [.59,.82].map(fraction=>{
+  const dx=length*fraction;
+  const span=Math.min(26,1.6*dx*wallClearance,length-dx);
+  if(span<12)return '';
+  return [1,-1].map(side=>flowArrow(x+dx,y-side*dx*Math.tan(state.theta),span,side*angle)).join('');
+ }).join('');
+}
+function jetFlowArrow({theta,tail},[x,y],side,width,top,bottom){
+ const boundarySlope=Math.tan(theta),waveSlope=Math.tan(tail);
+ const slope=side*(boundarySlope+waveSlope)/2;
+ const verticalRoom=slope>0?bottom-y:y-top;
+ const dx=.7*Math.min(width,verticalRoom/Math.abs(slope));
+ const clearance=dx*(boundarySlope-waveSlope)*Math.min(Math.cos(theta),Math.cos(tail))/2;
+ const length=Math.min(26,dx,1.6*clearance);
+ return length>=12?flowArrow(x+dx,y+dx*slope,length,-side*theta):'';
+}
 const incidenceGlyph=(alpha,x=32,y=115,length=68,color='#344e61')=>{
  const arc=linspace(0,alpha,20).map(a=>[x+25*Math.cos(a),y-25*Math.sin(a)]);
  return `<g data-incidence="${deg(alpha)}">${line(x,y,x+length,y,color,1,'4 3')}${directedArrow(x,y,length,alpha,color)}<polyline points="${arc.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="1.2"/>${txt(x,y-28,`α = ${fmt(deg(alpha),4)}°`,'#17212b',14)}</g>`;
@@ -208,7 +230,9 @@ if(s.comparison){
      for(let i=0;i<s.samples.length-1;i++){const u=s.samples[i],v=s.samples[i+1],phi=z=>z.theta-Math.asin(1/z.M),c=color((f.read(u)+f.read(v))/2);inner+=poly([o,ray(phi(u)),ray(phi(v))],c,c,.3);}
      for(let i=0;i<s.samples.length;i+=8){const z=s.samples[i];inner+=line(...o,...ray(z.theta-Math.asin(1/z.M)),'#4a8d7d',.7);}
     }else if(s.status==='shock')inner+=line(...o,...ray(-s.beta),'#000000',2);
+    if(wave)inner+=jetFlowArrow(s,o,sign,L,65,235);
    }
+   if(!wave)inner+=axialFlowArrow(xe,end,cy,s.outlet.u);
    inner+='</g>';
    for(const sign of [-1,1])inner+=line(xe,cy+sign*he,end,cy+sign*(he+bend),'#57858a',1.4,'4 3');
   }
@@ -243,6 +267,7 @@ if(s.comparison){
   if(resolved)inner+=line(...o,...boundary,'#5b8082',1.7,'5 4');
   if(s.status==='shock')inner+=line(...o,...ray(-s.beta),'#000000',2.5);
   if(s.status==='expansion'){inner+=line(...o,...ray(s.head),'#387f71',1.2)+line(...o,...ray(s.tail),'#387f71',1.2);}
+  if(resolved)inner+=s.status==='matched'?axialFlowArrow(120,615,190,s.outlet.u):jetFlowArrow(s,o,-1,515,86,236);
   if(s.inlet.M>0)inner+=arrow(34,195,43);
   inner+='</g>';
   inner+=txt(28,22,'LOCAL UPPER LIP · PLANAR JET',undefined,10)+txt(28,45,`EXIT  M = ${fmt(s.inlet.M)} · p = ${fmt(s.inlet.p/1000)} kPa`,undefined,10)+txt(610,67,`pₐ = ${fmt(s.inlet.p*s.ratio/1000)} kPa`,'#4b5563',9,'end');
@@ -253,7 +278,7 @@ if(s.comparison){
   meta='Angles to scale · local construction · reflections and mixing absent';
  }
  else if(s.kind==='coneDetached'){inner+=txt(320,135,'Detached shock · no attached solution','#17212b',18,'middle')+txt(320,175,`θc,max = ${fmt(s.limits.thetaMaxDeg,6)}°`,'#17212b',16,'middle');label='Attached-shock limit exceeded';meta='Detached flow field is not computed';}
- else if(s.kind==='cone'){let {x,y,length:L}=coneGeometry(s),b=s.beta,c=s.thetaCone;let h=s.history,vals=fieldValues(s,'cone',quantity),lo=inputs.bodyRange?.min??Math.min(...vals),hi=inputs.bodyRange?.max??Math.max(...vals),norm=v=>hi-lo<1e-14?.5:(v-lo)/(hi-lo);field={quantity,label:quantityLabel(quantity,'cone'),min:lo,max:hi,units:quantity==='mach'?'M':quantity==='pressure'?'p/p∞':quantity==='temperature'?'T/T∞':'ρ/ρ∞'};for(let i=0;i<h.length-1;i++){let a=h[i],d=h[i+1],v=vals[i];for(let sign of [-1,1])inner+=poly([[x,y],[x+L,y+sign*L*Math.tan(a.theta)],[x+L,y+sign*L*Math.tan(d.theta)]],(inputs.bodyRange?cornerContourColor:contourColor)(norm(v)));}inner+=poly([[x,y],[x+L,y-L*Math.tan(c)],[x+L,y+L*Math.tan(c)]],'#d7d9d5','#56636b',1.5);for(let sign of [-1,1])inner+=line(x,y,x+L,y+sign*L*Math.tan(b),'#000000',2);inner+=directedArrow(24,145,70,0)+directedArrow(24,184,70,0)+coneAnnotations(s,inputs,{txt,line,fmt});label=`Taylor–Maccoll analytical field · ${field.label}`;meta='Conical similarity · meridional plane · no CFD';}
+ else if(s.kind==='cone'){let {x,y,length:L}=coneGeometry(s),b=s.beta,c=s.thetaCone;let h=s.history,vals=fieldValues(s,'cone',quantity),lo=inputs.bodyRange?.min??Math.min(...vals),hi=inputs.bodyRange?.max??Math.max(...vals),norm=v=>hi-lo<1e-14?.5:(v-lo)/(hi-lo);field={quantity,label:quantityLabel(quantity,'cone'),min:lo,max:hi,units:quantity==='mach'?'M':quantity==='pressure'?'p/p∞':quantity==='temperature'?'T/T∞':'ρ/ρ∞'};for(let i=0;i<h.length-1;i++){let a=h[i],d=h[i+1],v=vals[i];for(let sign of [-1,1])inner+=poly([[x,y],[x+L,y+sign*L*Math.tan(a.theta)],[x+L,y+sign*L*Math.tan(d.theta)]],(inputs.bodyRange?cornerContourColor:contourColor)(norm(v)));}inner+=poly([[x,y],[x+L,y-L*Math.tan(c)],[x+L,y+L*Math.tan(c)]],'#d7d9d5','#56636b',1.5);for(let sign of [-1,1])inner+=line(x,y,x+L,y+sign*L*Math.tan(b),'#000000',2);inner+=directedArrow(24,145,70,0)+directedArrow(24,184,70,0)+coneFlowArrows(s,{x,y,length:L})+coneAnnotations(s,inputs,{txt,line,fmt});label=`Taylor–Maccoll analytical field · ${field.label}`;meta='Conical similarity · meridional plane · no CFD';}
  else if(s.kind==='linearizedTube'){
   const left=-(inputs.finiteDriverLength??4),right=inputs.finiteDrivenLength??6,time=s.end/2;
   const X=x=>35+(x-left)/(right-left)*570;
@@ -264,6 +289,7 @@ if(s.comparison){
   for(let i=0;i<3;i++){
    const a=X(boundaries[i]),b=X(boundaries[i+1]),mid=(a+b)/2,ink=i===1?'#17212b':'#ffffff';
    inner+=poly([[a,103],[b,103],[b,205],[a,205]],color(pressures[i]));
+   inner+=axialFlowArrow(a,b,190,i===1?s.velocity:inputs.tubeInitialVelocity);
    if(b-a>77)inner+=txt(mid,150,labels[i],ink,14,'middle')+txt(mid,176,`${fmt(pressures[i]/1000,6)} kPa`,ink,13,'middle');
   }
   for(const x of boundaries.slice(1,-1))inner+=line(X(x),92,X(x),216,'#29394b',1.7,'5 4');
@@ -273,6 +299,9 @@ if(s.comparison){
  }
  else if(s.kind==='tube'){const head=s.head*time,tail=s.tail*time,contact=s.contact*time,shock=s.shockSpeed*time;const xmin=s.closedBounds?.[0]??Math.min(-1,head*1.1),xmax=s.closedBounds?.[1]??Math.max(1.8,shock*1.1),X=x=>35+(x-xmin)/(xmax-xmin)*570;
   inner+=poly([[35,92],[X(head),92],[X(head),213],[35,213]],shade(inputs.p4*1000));for(let i=0;i<50;i++){let a=head+(tail-head)*i/50,b=head+(tail-head)*(i+1)/50,xi=(a+b)/(2*time)-(s.initialVelocity??0),sound=2*s.a4/(inputs.gamma+1)-(inputs.gamma-1)*xi/(inputs.gamma+1),pressure=inputs.p4*1000*(sound/s.a4)**(2*inputs.gamma/(inputs.gamma-1));inner+=poly([[X(a),92],[X(b),92],[X(b),213],[X(a),213]],shade(pressure)).replace('<polygon ','<polygon data-expansion-band ');}inner+=poly([[X(tail),92],[X(shock),92],[X(shock),213],[X(tail),213]],shade(s.p))+poly([[X(shock),92],[605,92],[605,213],[X(shock),213]],shade(inputs.p1*1000));for(let [x,name,col,dash] of [[head,'head','#7a9a80',''],[tail,'tail','#7a9a80',''],[contact,'contact','#62858e','5 4'],[shock,'shock','#000000','']]){inner+=line(X(x),83,X(x),223,col,1.5,dash)+txt(X(x),name==='contact'?250:69,name,col,9,'middle');}inner+=line(35,92,605,92,'#819783',2)+line(35,213,605,213,'#819783',2)+txt(320,34,`t = ${fmt(time*1000,3)} ms · before wall reflection`,undefined,11,'middle')+txt(320,162,`u₂ = u₃ = ${fmt(s.u)} m/s`,'#ffffff',14,'middle')+txt(35,281,`x = ${fmt(xmin)} m`,undefined,9)+txt(605,281,`x = ${fmt(xmax)} m`,undefined,9,'end');if(s.closedBounds)inner+=line(35,92,35,213,'#20394a',2)+line(605,92,605,213,'#20394a',2);
+  const u0=s.initialVelocity??0;
+  for(const [left,right,u] of [[xmin,head,u0],[tail,contact,s.u],[contact,shock,s.u],[shock,xmax,u0]])
+   inner+=axialFlowArrow(Math.max(35,X(left)),Math.min(605,X(right)),190,u);
   if(s.sample!=null)inner+=tubeSampleMark(X(s.sample),92,213);
   label='Analytical similarity field · pressure shading';meta='Expansion fan + uniform regions';}
  else if(s.kind==='wall'){const view=(s.tracking?trackingDrawing:wallDrawing)(s,{txt,line,poly,fmt,quantity,range:inputs.comparisonRange,showOutgoingWaves:/^6[-–](?:[1-9]|1[0-5]|P1[ab])$/.test(inputs.bookExample??''),showCharacteristics:inputs.mocLines!=='Hidden'});inner+=view.inner;label=view.label;meta=view.meta;field=view.field;densityCells=view.densityCells;}
@@ -404,7 +433,7 @@ function renderChartSVG(c){
  const timeCursor=c.heatmap?.transposed
   ? `x1="${timeX}" x2="${timeX}" y1="${T}" y2="${H-B}"`
   : `x1="${L}" x2="${W-R}" y1="${timeY}" y2="${timeY}"`;
- return {svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.title)}"><title>${esc(c.title)}</title>${diagramFontStyle}${inner}<line id="cursorLine" x1="0" y1="${T}" x2="0" y2="${H-B}" stroke="#8caa8d" stroke-dasharray="3 3" opacity="0"/><circle id="cursorPoint" r="4" fill="#17212b" stroke="#fff" stroke-width="1.5" opacity="0" pointer-events="none"/>${c.heatmap?`<line id="finiteTimeCursor" ${timeCursor} stroke="#29394b" stroke-width="1.2" opacity=".8"/>`:''}<rect id="chartHit" x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent"/></svg>`,legend:c.series.map((s,i)=>s.hideLegend?'':`<span>${showLineKeys?`<svg width="26" height="10" aria-hidden="true"><line x1="0" x2="26" y1="5" y2="5" stroke="${s.legendColor??s.color??colors[i%colors.length]}" stroke-width="2" stroke-dasharray="${s.dash??''}"/></svg>`:`<i style="background:${s.legendColor??s.color??colors[i%colors.length]}"></i>`}${backPressureHTML(esc(s.name))}</span>`).join(''),axis:{xmin,xmax,ymin,ymax,L,R,W,H,T,B}};
+ return {svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.title)}"><title>${esc(c.title)}</title>${diagramFontStyle}${inner}<line id="cursorLine" x1="0" y1="${T}" x2="0" y2="${H-B}" stroke="#8caa8d" stroke-dasharray="3 3" opacity="0"/><circle id="cursorPoint" r="4" fill="#17212b" stroke="#fff" stroke-width="1.5" opacity="0" pointer-events="none"/>${c.heatmap?`<line id="finiteTimeCursor" ${timeCursor} stroke="#29394b" stroke-width="1.2" opacity=".8"/>`:''}<rect id="chartHit" x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent"/></svg>`,legend:c.series.map((s,i)=>s.hideLegend?'':`<span>${showLineKeys?`<svg width="26" height="10" aria-hidden="true"><line x1="0" x2="26" y1="5" y2="5" stroke="${s.legendColor??s.color??colors[i%colors.length]}" stroke-width="2" stroke-dasharray="${s.dash??''}"/></svg>`:`<i style="background:${s.legendColor??s.color??colors[i%colors.length]}"></i>`}${backPressureHTML(coefficientHTML(esc(s.name)))}</span>`).join(''),axis:{xmin,xmax,ymin,ymax,L,R,W,H,T,B}};
 }
 
 export function sceneSVG(scene,inputs,time=.001,quantity='pressure'){

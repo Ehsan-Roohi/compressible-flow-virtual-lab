@@ -1,3 +1,4 @@
+import {axialFlowArrow} from './flow-arrows.js';
 import {isentropic,deg} from './physics.js';
 import {contourColor,contourRamp} from './contour-raster.js?v=20261117-closed-piston';
 
@@ -174,6 +175,8 @@ export function nozzleMocDrawing(design,gamma=1.4,quantity='mach',showCharacteri
   </g>`:''}
   ${frame(x0,1)}${frame(x1,last.y)}
   <line x1="${x0-12}" y1="${cy}" x2="${x1+12}" y2="${cy}" stroke="#637a73" stroke-dasharray="5 4"/>
+  <g clip-path="url(#${clipId})">${[0,1,2].map(i=>
+   axialFlowArrow(x0+(x1-x0)*i/3,x0+(x1-x0)*(i+1)/3,cy,1)).join('')}</g>
   <g fill="none" stroke="#17383b" stroke-width="2.5" stroke-linejoin="round">
    <polyline points="${outline(1)}"/><polyline points="${outline(-1)}"/>
   </g>
