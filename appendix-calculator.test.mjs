@@ -214,7 +214,7 @@ test('shock input menus show only the numeric field relevant to the selected rel
 test('each calculator can plot its compatible properties against a selected horizontal axis',()=>{
   const defaultXAxis={
     [calculatorModes.isentropic]:'Mach number M',
-    [calculatorModes.normal]:'Upstream Mach number M₁',
+    [calculatorModes.normal]:'M₁',
     [calculatorModes.rayleigh]:'Mach number M',
     [calculatorModes.fanno]:'Mach number M',
     [calculatorModes.oblique]:'Flow deflection angle θ (°)',
@@ -238,6 +238,9 @@ test('each calculator can plot its compatible properties against a selected hori
       for(const {chart} of choices)assert.doesNotMatch(chartSVG(chart).svg,/NaN|Infinity|undefined/);
     }
   }
+  const normal=plotOptions(run(calculatorModes.normal,{M:2}));
+  assert.equal(normal.find(p=>p.key.endsWith('-M2')).label,'M₂');
+  assert.equal(calculatorXAxisOptions(normal).find(p=>p.key.endsWith('-M2')).label,'M₂');
   const oblique=plotOptions(run(calculatorModes.oblique,{M:2}));
   assert.equal(oblique.find(p=>p.key==='appendix-oblique-beta').label,'Shock angle β');
   assert.equal(calculatorPlotsOnAxis(oblique,'appendix-oblique-M1n').find(p=>p.key==='appendix-oblique-beta').label,'Shock angle β');

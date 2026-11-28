@@ -1,5 +1,5 @@
 import {rayleigh,fanno} from './physics.js';
-export const rayleighDistributionNote='Assumes uniform heat transfer along the heated duct: equal heat added or removed per metre. Temperature need not be uniform.';
+export const rayleighDistributionNote='Uniform heat transfer per unit duct length.';
 export const fannoDistributionNote='Assumes constant friction factor and hydraulic diameter along the duct. Values are uniform across each section (1D model).';
 export function ductProfile(id,result,inputs){
  if(!result.s2)return null;
@@ -22,7 +22,7 @@ export function ductStationText({x,y,state,index,anchor,background,station=index
  const dark=(luminance??1)<.179;
  const fill=dark?'#fff':'#111';
  const line=(baseline,value)=>`<text x="${x}" y="${baseline}" text-anchor="${anchor}" font-size="16" fill="${fill}">${value}</text>`;
- return `<g data-duct-station="${station}">${line(y,`M${index} = ${fmt(state.M)}`)}${line(y+17,`p${index} = ${fmt(state.p/1000)} kPa`)}</g>`;
+ return `<g data-duct-station="${station}">${line(y,`M${index} = ${fmt(state.M)}`)}${line(y+17,`p${index} = ${fmt(state.p/1000)} kPa`)}${line(y+34,`T${index} = ${fmt(state.T)} K`)}</g>`;
 }
 export function ductContourDrawing(s,inputs,quantity='pressure'){
  if(!['rayleigh','fanno'].includes(s.process))return null;
@@ -53,7 +53,8 @@ export function ductContourDrawing(s,inputs,quantity='pressure'){
  const compactFanno=!combined&&!isRayleigh&&!hasEntry;
  const compactStations=isRayleigh||compactFanno||combined;
  const top=combined||heated?35:isRayleigh?(showEntryAreaRatio||shock!=null?16:hasEntry?40:64):compactFanno?(shock==null?67:16):0;
- const height=compactStations?(rayNozzle?280:271)-top:390;
+ const height=compactStations?(rayNozzle?298:271)-top:390;
+ let outletHalfHeight=55;
  body+=`<path d="M${left} 105H${filledEnd}V215H${left}Z" fill="url(#ductContour)" data-duct-contour="${key}"/>`+wall(`M${left} 105H${ductEnd}M${left} 215H${ductEnd}`);
  if(rayNozzle){
   const post=r.stations.find(z=>z.name==='After shock').state;
@@ -61,6 +62,7 @@ export function ductContourDrawing(s,inputs,quantity='pressure'){
   // Area varies continuously from the duct area to the sonic throat area.
   const g=inputs.gamma??1.4,areaMach=M=>1/M*(2/(g+1)*(1+(g-1)*M*M/2))**((g+1)/(2*(g-1)));
   const nozzlePoints=[{x:nozzleStart,h:55,state:post},...points.filter(z=>z.x>shock).map(z=>({x:X(z.x),h:55*areaMach(z.state.M)/areaMach(post.M),state:z.state}))];
+  outletHalfHeight=nozzlePoints.at(-1).h;
   const exitStops=[{x:shock,state:post},...points.filter(z=>z.x>shock)].map(z=>`<stop offset="${100*(z.x-shock)/(1-shock)}%" stop-color="${tint(z.state)}"/>`).join('');
   body+=`<defs><linearGradient id="exitContour" gradientUnits="userSpaceOnUse" x1="${nozzleStart}" x2="${right}">${exitStops}</linearGradient></defs><path d="M${nozzlePoints.map(z=>`${z.x} ${160-z.h}`).join('L')}L${[...nozzlePoints].reverse().map(z=>`${z.x} ${160+z.h}`).join('L')}Z" fill="url(#exitContour)"/>`;
   body+=wall('M'+nozzlePoints.map(z=>`${z.x} ${160-z.h}`).join('L')+'M'+nozzlePoints.map(z=>`${z.x} ${160+z.h}`).join('L'));
@@ -117,19 +119,20 @@ export function ductContourDrawing(s,inputs,quantity='pressure'){
   }
  }else body+=arrow(30);
  if(showEntryAreaRatio)body+=text(400,34,`Isentropic entry · Ain/Aref = ${fmt(r.entryAreaRatio)}`,'middle');
- body+=`<path ${!isRayleigh?'data-fanno-station-line="inlet" ':''}d="M${left} 97V223" stroke="#81999b" stroke-dasharray="4 4"/>`;
- if(!isRayleigh)body+=`<path data-fanno-station-line="outlet" d="M${right} 105V223" stroke="#637b80" stroke-dasharray="4 4"/>`;
+ body+=`<path ${isRayleigh?'data-rayleigh-station-line':'data-fanno-station-line'}="inlet" d="M${left} 97V223" stroke="#81999b" stroke-dasharray="4 4"/>`;
+ const outletSection=heated?filledEnd:right;
+ body+=`<path ${isRayleigh?'data-rayleigh-station-line':'data-fanno-station-line'}="outlet" d="M${outletSection} ${160-outletHalfHeight}V${rayNozzle?273:223}" stroke="#637b80" stroke-dasharray="4 4"/>`;
  if(shock!==null&&shock!==undefined)body+=`<path data-shock="true" d="M${X(shock)} 105V215" stroke="#111" stroke-width="2.5"/>`+text(Math.max(210,Math.min(600,X(shock))),34,shock===0?'Normal shock · nozzle exit / duct inlet':shock===1?'Normal shock · duct exit':'Normal shock · in duct','middle');
- for(const x of [.12,.38,.62,.88])if(!heated||x<r.endFraction)body+=arrow(X(x));
+ for(const x of [.12,.38,.62,.88])if(!heated||x<r.endFraction)body+=arrow(X(x),151);
  const inletLabel=initial?'Adjusted inlet':isRayleigh?'Inlet':'Duct inlet';
  const outletLabel=heated?r.stations.at(-1).name:initial?'Sonic outlet':rayNozzle?'Nozzle outlet':isRayleigh?'Outlet':'Duct exit';
  const inletX=left+7,outletX=(heated?filledEnd:right)-7;
  if(heated&&!r.s2)
   body+=`<path data-duct-limit="true" d="M${filledEnd} 97V224" stroke="#833f26" stroke-dasharray="4 4"/>`;
- body+=ductStationText({x:inletX,y:187,state:a,index:'₁',anchor:'start',background:tint(a)});
- if(combined)body+=ductStationText({x:X(.5)+8,y:187,state:r.junction,index:'₂',anchor:'start',background:tint(r.junction),station:'junction'});
- if(!heated||r.endFraction>.32)body+=ductStationText({x:outletX,y:rayNozzle?234:187,state:b,index:combined?'₃':'₂',anchor:'end',background:rayNozzle?null:tint(b)});
- body+=text(left,238,inletLabel)+text(heated&&!r.s2?Math.max(left+160,filledEnd):right,rayNozzle?273:238,outletLabel,'end');
+ body+=ductStationText({x:inletX,y:176,state:a,index:'₁',anchor:'start',background:tint(a)});
+ if(combined)body+=ductStationText({x:X(.5)+8,y:176,state:r.junction,index:'₂',anchor:'start',background:tint(r.junction),station:'junction'});
+ if(!heated||r.endFraction>.32)body+=ductStationText({x:outletX,y:rayNozzle?232:176,state:b,index:combined?'₃':'₂',anchor:'end',background:rayNozzle?null:tint(b)});
+ body+=text(left,238,inletLabel)+text(heated&&!r.s2?Math.max(left+160,filledEnd):right,rayNozzle?290:238,outletLabel,'end');
  if(combined)body+=text(X(.5),238,'Junction','middle');
  else if(!rayNozzle){
   const axisY=compactStations?246:322;
@@ -137,7 +140,7 @@ export function ductContourDrawing(s,inputs,quantity='pressure'){
   for(const x of [0,.5,1])body+=`<path d="M${X(x)} ${axisY-4}V${axisY+4}" stroke="#91a3a1"/>`+text(X(x),compactStations?265:348,`x/L = ${x}`,x===0?'start':x===1?'end':'middle');
  }
  const diagramName=heated?'Duct with heat transfer and wall friction':combined?'Fanno and Rayleigh sections':`${s.process} system`;
- const description=heated?r.profileNote:combined?`${r.stageNames[0]} flow from section 1 to 2, followed by ${r.stageNames[1]} flow from section 2 to 3.`:rayNozzle?'Heat transfer in the straight duct; isentropic exit nozzle.':isRayleigh?'Uniform heat transfer: equal heat added/removed per metre of heated duct.':'Constant friction factor and hydraulic diameter.';
+ const description=heated?r.profileNote:combined?`${r.stageNames[0]} flow from section 1 to 2, followed by ${r.stageNames[1]} flow from section 2 to 3.`:rayNozzle?'Heat transfer in the straight duct; isentropic exit nozzle.':isRayleigh?rayleighDistributionNote:'Constant friction factor and hydraulic diameter.';
  if(!compactStations)body+=text(400,377,description,'middle',12);
  return {svg:`<svg xmlns="http://www.w3.org/2000/svg" ${heated?'data-heated-friction-duct="true" ':combined?'data-fanno-rayleigh="true" ':isRayleigh?'data-rayleigh-contour="true" ':compactFanno?'data-fanno-contour="true" ':''}viewBox="0 ${top} 800 ${height}" role="img" aria-label="${diagramName}: ${hasEntry?(initial?'initial reference and open intake, ':rayReservoir?'open intake, ':ref?'upstream, ':'reservoir and inlet nozzle, '):'upstream flow, '}constant-area duct${rayNozzle?', shock in duct and converging exit nozzle':''}"><desc>${description}</desc><title>${combined?diagramName:s.process} longitudinal ${prop.label.toLowerCase()} contour</title>${body}</svg>`,label:'One-dimensional longitudinal '+prop.label.toLowerCase(),meta:'',field:{quantity:key,options:Object.keys(ductProperties),label:prop.label,units:prop.units,min,max,palette:ductPalette,note:heated?r.profileNote:combined?'Schematic section lengths':s.process==='rayleigh'?'Uniform heat transfer per unit heated length · section-uniform 1D field':'Constant friction factor and hydraulic diameter · section-uniform 1D field'}};
 }

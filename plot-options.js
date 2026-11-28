@@ -8,7 +8,7 @@ import {annotateTurningRegions} from './turning-region-markers.js?v=20261120-fou
 import {pressureTurningPlot} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {ramjetPlots} from './ramjet-inlet.js?v=20261114-region-markers';
 import {ductTemperatureEntropyPlot} from './duct-entropy.js?v=20261124-heated-friction-duct';
-import {ductLongitudinalPlots} from './duct-contours.js?v=20261112-duct-contours';
+import {ductLongitudinalPlots} from './duct-contours.js?v=20261128-duct-station-labels';
 import {bodyPlots} from './wedge-cone.js?v=20261114-region-markers';
 import {comparisonPlots} from './channel-comparison.js?v=20261120-wall-methods';
 import {trackingPlots} from './wave-tracker.js?v=20261109-wedge-cone';
@@ -67,7 +67,7 @@ function basePlotOptions(d,time=.001){
   options.forEach(o=>o.note='Static inlet temperature and pressure are held fixed. Sonic reference uses the same stagnation state. Angle curves start at M ≥ 1; M = 0 is excluded from the area-ratio curve.');
  }else if(id==='normal'){
   const a=state(x.M1,x.T1,x.p1*1000,g,R),samples=linspace(1,Math.max(5,x.M1*1.1)).map(m=>{const n=normalShock(m,g);return [m,{...n,b:state(n.M2,x.T1*n.T,x.p1*1000*n.p,g,R)}];});
-  family('normal-','Upstream Mach M₁',samples,[['M','Downstream Mach','M₂',s=>s.M2],['p','Pressure ratio','p₂/p₁',s=>s.p],['rho','Density ratio','ρ₂/ρ₁',s=>s.rho],['T','Temperature ratio','T₂/T₁',s=>s.T],['p0','Stagnation-pressure recovery','p₀₂/p₀₁',s=>s.p0],['u','Speed ratio','u₂/u₁',s=>s.u],['dsR','Normalized entropy increase','Δs/R',s=>s.ds_R],['u1','Upstream speed','u₁ (m/s)',s=>s.b.u/s.u],['ds','Entropy increase','Δs (J/(kg·K))',s=>R*s.ds_R],['p2','Downstream pressure','p₂ (kPa)',s=>s.b.p/1000],['T2','Downstream temperature','T₂ (K)',s=>s.b.T],['rho2','Downstream density','ρ₂ (kg/m³)',s=>s.b.rho],['u2','Downstream speed','u₂ (m/s)',s=>s.b.u],['p02','Downstream stagnation pressure','p₀₂ (kPa)',s=>s.b.p0/1000],['T02','Stagnation temperature','T₀ (K)',s=>s.b.T0]]);
+  family('normal-','M₁',samples,[['M','M₂','M₂',s=>s.M2],['p','Pressure ratio','p₂/p₁',s=>s.p],['rho','Density ratio','ρ₂/ρ₁',s=>s.rho],['T','Temperature ratio','T₂/T₁',s=>s.T],['p0','Stagnation-pressure recovery','p₀₂/p₀₁',s=>s.p0],['u','Speed ratio','u₂/u₁',s=>s.u],['dsR','Normalized entropy increase','Δs/R',s=>s.ds_R],['u1','Upstream speed','u₁ (m/s)',s=>s.b.u/s.u],['ds','Entropy increase','Δs (J/(kg·K))',s=>R*s.ds_R],['p2','Downstream pressure','p₂ (kPa)',s=>s.b.p/1000],['T2','Downstream temperature','T₂ (K)',s=>s.b.T],['rho2','Downstream density','ρ₂ (kg/m³)',s=>s.b.rho],['u2','Downstream speed','u₂ (m/s)',s=>s.b.u],['p02','Downstream stagnation pressure','p₀₂ (kPa)',s=>s.b.p0/1000],['T02','Stagnation temperature','T₀ (K)',s=>s.b.T0]]);
  }else if(id==='rayleigh'||id==='fanno'){
   const fn=id==='rayleigh'?rayleighRatios:fannoRatios,ms=[...new Set([...linspace(.12,Math.max(4,x.M1*1.1,(r.s2?.M??0)*1.1)),r.s1.M,...(r.s2?[r.s2.M]:[])])].sort((a,b)=>a-b),samples=ms.map(m=>[m,{...fn(m,g),...(id==='fanno'?{T0:1}:{})}]);
   family(id+'-','Mach number M',samples,[['p','Static pressure ratio','p/p*',s=>s.p],['T','Static temperature ratio','T/T*',s=>s.T],['rho','Density ratio','ρ/ρ*',s=>s.rho],['u','Speed ratio','u/u*',s=>s.u],['T0','Stagnation-temperature ratio','T₀/T₀*',s=>s.T0],['p0','Stagnation-pressure ratio','p₀/p₀*',s=>s.p0]]);

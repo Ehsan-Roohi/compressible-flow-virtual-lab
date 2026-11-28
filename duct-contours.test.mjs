@@ -8,8 +8,33 @@ test('Rayleigh contour samples follow uniform cumulative heat, conserve mass and
 test('Fanno contour samples use cumulative friction length and fixed stagnation temperature',()=>{
  for(const M of [.4,2]){const d=run('fanno',{M1:M,lambda:.1}),r=d.result;for(const z of r.longitudinal){near(fannoRatios(r.s1.M).F-fannoRatios(z.state.M).F,.1*z.x);near(z.state.T0,r.s1.T0);near(z.state.rho*z.state.u,r.s1.rho*r.s1.u);}}
 });
-test('Each contour quantity uses actual accepted interior extrema and embeds the distribution assumption',()=>{
- for(const id of ['rayleigh','fanno']){const d=run(id);for(const q of ['pressure','mach','temperature','density','speed']){const view=sceneSVG(d.scene,d.inputs,.001,q);assert.equal(view.field.quantity,q);assert.match(view.svg,/data-duct-contour=/);assert.ok(view.field.min<=view.field.max);assert.doesNotMatch(view.svg,/NaN|Infinity|undefined/);assert.match(view.svg,id==='rayleigh'?/equal heat added\/removed per metre/:/Constant friction factor/);}}
+test('Duct contours show the correct properties beside their marked inlet and outlet sections',()=>{
+ for(const id of ['rayleigh','fanno']){
+  const d=run(id);
+  for(const q of ['pressure','mach','temperature','density','speed']){
+   const view=sceneSVG(d.scene,d.inputs,.001,q);
+   assert.equal(view.field.quantity,q);
+   assert.match(view.svg,/data-duct-contour=/);
+   assert.ok(view.field.min<=view.field.max);
+   assert.doesNotMatch(view.svg,/NaN|Infinity|undefined/);
+   assert.ok(view.svg.includes(id==='rayleigh'?rayleighDistributionNote:'Constant friction factor'));
+   for(const [station,index,expectedX,state] of [['inlet','₁',65,d.result.s1],['outlet','₂',735,d.result.s2]]){
+    assert.ok(view.svg.includes(`data-${id}-station-line="${station}" d="M${expectedX} `));
+    const group=view.svg.split(`data-duct-station="${station}"`)[1].split('</g>')[0];
+    const labels=[...group.matchAll(/<text[^>]*x="(\d+)" y="(\d+)"[^>]*>([^<]+)<\/text>/g)];
+    assert.equal(labels.length,3);
+    const [x1,y1]=labels[0].slice(1,3).map(Number);
+    const values=[state.M,state.p/1000,state.T];
+    for(const [i,[,x,y,text]] of labels.entries()){
+     assert.equal(Number(x),x1);
+     assert.equal(Number(y),y1+i*17);
+     assert.ok(text.startsWith(`${['M','p','T'][i]}${index} = `));
+     near(Number(text.split(' = ')[1].split(' ')[0]),values[i],5e-5);
+    }
+    assert.ok(Math.abs(x1-expectedX)<=8);
+   }
+  }
+ }
 });
 test('Longitudinal charts retain inlet/outlet markers and do not replace Mach-property curves',()=>{
  const d=run('rayleigh'),options=plotOptions(d),axial=options.find(o=>o.key==='rayleigh-axial-pressure');assert.equal(axial.note,rayleighDistributionNote);assert.match(axial.chart.xlabel,/x\/L/);assert.deepEqual(axial.chart.markers.map(m=>m.x),[0,1]);near(axial.chart.series[0].points.at(-1)[1],d.result.s2.p/1000);assert.ok(options.some(o=>o.chart.xlabel==='Mach number M'));

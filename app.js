@@ -1,5 +1,5 @@
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
-import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs} from './appendix-calculator.js?v=20261128-calculator-axis-labels';
+import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs} from './appendix-calculator.js?v=20261128-duct-station-labels';
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,parameterAxis,coneFreestreamAxis} from './calculator-plot-axes.js?v=20261128-calculator-axis-labels';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
 import {createUnitView} from './unit-system.js?v=20261128-lab-axes';
@@ -22,7 +22,7 @@ import {heatedFrictionMode,heatedFrictionExample,heatedFrictionPreset,heatedFric
 import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=20261124-fanno-inverse-ratios';
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs} from './fanno-system.js?v=20261119-fanno-system-relations';
-import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261113-rainbow-physical';
+import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
 import {uniformDiagramText,backPressureHTML} from './diagram-typography.js?v=20261119-latin-back-pressure';
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261110-rayleigh-audit';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
@@ -42,7 +42,7 @@ import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tab
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions} from './plot-options.js?v=20261128-lab-axes';
+import {plotOptions} from './plot-options.js?v=20261128-duct-station-labels';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261128-normal-shock-labels';
@@ -52,8 +52,8 @@ import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261109-wedge-cone';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261128-calculator-axis-labels';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-normal-shock-labels';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261128-duct-station-labels';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-duct-station-labels';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
 const coneBookPreset={
@@ -226,7 +226,7 @@ let calculatorPlotFamily='',coneSweepState;
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 const isConeSweepAxis=key=>key===coneFreestreamAxis||key?.startsWith('cone-sweep-');
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261128-calculator-axis-labels',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261128-duct-station-labels',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1701,7 +1701,7 @@ $('chartExports').onclick=event=>{
  const svg=$('chart').querySelector('svg').cloneNode(true);
  const {width,height:plotHeight}=svg.viewBox.baseVal;
  const heatNote=current?.id==='rayleigh'&&/x\/L/.test(displayedChart.xlabel);
- const height=plotHeight+displayedChart.series.length*22+42+(heatNote?40:0);
+ const height=plotHeight+displayedChart.series.length*22+42+(heatNote?22:0);
  svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
  svg.setAttribute('width',width);svg.setAttribute('height',height);
  const text=(value,y,size=11)=>{
@@ -1713,8 +1713,7 @@ $('chartExports').onclick=event=>{
  displayedChart.series.forEach((series,i)=>text(series.name,plotHeight+40+i*22));
  if(heatNote){
   const y=plotHeight+40+displayedChart.series.length*22;
-  text('Uniform heat transfer along the heated duct',y);
-  text('Heat transferred per unit length is constant. Temperature may vary.',y+16);
+  text(rayleighDistributionNote,y);
  }
  saveChartImage(button,name,format,{svg:uniformDiagramText(new XMLSerializer().serializeToString(svg)),width,height});
 };

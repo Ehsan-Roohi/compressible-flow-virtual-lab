@@ -122,7 +122,7 @@ const shockPlotProperties=[
 
 function machPlots(mode,m,evaluate,properties){
   const {min,max}=calculatorMachRange(mode);
-  const xlabel=mode===calculatorModes.normal?'Upstream Mach number M₁':'Mach number M';
+  const xlabel=mode===calculatorModes.normal?'M₁':'Mach number M';
   const lower=mode===calculatorModes.rayleigh||mode===calculatorModes.fanno ? .05 : min;
   const xs=Array.from(new Set([...linspace(Math.max(min,lower),
     Math.min(max,Math.max(4,m*1.15)),101),m,1])).filter(x=>x>=min&&x<=max).sort((a,b)=>a-b);
@@ -199,7 +199,8 @@ function shockCalculator(inlet,g,R,oblique){
     }
   }else{
     jump=normalShock(M,g);
-    plots=machPlots(calculatorModes.normal,M,m=>normalShock(m,g),shockPlotProperties);
+    plots=machPlots(calculatorModes.normal,M,m=>normalShock(m,g),
+      shockPlotProperties.map(([key,label,ylabel])=>[key,key==='M2'?ylabel:label,ylabel]));
   }
   const title=oblique?(jump.branch==='weak'?'Weak shock':'Strong shock'):'';
   const downstream=state(jump.M2,inlet.T*jump.T,inlet.p*jump.p,g,R);
