@@ -56,7 +56,7 @@ test('Changing Fanno modes discards incompatible inputs and keeps Example 5 acro
  assert.equal(next.bookExample,'5–5');
  const result=calculate('fanno',next);
  const options=plotOptions(result);
- assert.deepEqual(options.slice(0,-1),result.result.plots);
+ assert.deepEqual(options.slice(0,-1).map(({ductSetup,conditions,...plot})=>plot),result.result.plots);
  assert.equal(options.at(-1).key,'duct-temperature-entropy');
  const inverse=preset(fannoModeSelection(next,'fannoUnknown',fannoUnknowns[1]));
  assert.equal(inverse.bookExample,'');

@@ -27,7 +27,7 @@ import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} fro
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261110-rayleigh-audit';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
 import {chartWorkbook} from './chart-export.js';
-import {pinnedChartFigure} from './pinned-charts.js?v=20261128-coefficients';
+import {pinnedChartFigure} from './pinned-charts.js?v=20261128-wave-direction';
 import {probeBody} from './body-probe.js?v=20261110-simple-examples';
 import {comparisonHTML} from './channel-comparison.js?v=20261120-wall-methods';
 import {fittedInspectionHTML,fittedPointHTML,selectedFittedPoint,fittedExportRows} from './channel-moc-shocks-tables.js';
@@ -42,7 +42,7 @@ import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tab
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions} from './plot-options.js?v=20261128-duct-station-labels';
+import {plotOptions,ductPlotSetups} from './plot-options.js?v=20261128-duct-chart-setup';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261128-normal-shock-labels';
@@ -53,7 +53,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261109-wedge-cone';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261128-shock-cone-axes';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-flow-arrows';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-wave-direction';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
 const coneBookPreset={
@@ -173,7 +173,9 @@ function flowPlots(result,time){
  const plots=plotOptions(result,time,{
   expandNozzleWall:expandNozzleWall.checked,includeSurfacePlots:surfacePlotsEnabled.has(result.id),
  });
- return result.result.ductSystem?plots.map(plot=>({...plot,sampleFamily:'duct-system-profile'})):plots;
+ return result.result.ductSystem
+  ? plots.map(plot=>plot.ductSetup==='profile'?{...plot,sampleFamily:'duct-system-profile'}:plot)
+  : plots;
 }
 
 // Some analytical views render tables with the unit shared by the entire row.
@@ -898,7 +900,7 @@ function solve({stream=false}={}){
   $('chartActions').hidden=true;
   $('surfacePlotToggle').hidden=true;
   $('tubePlotResults').hidden=true;
-  for(const key of ['ductImageNote','ductChartNote','flowRelationsPanel','regionTablePanel','trackingEventPanel','calculatorTablePanel','gasResultSummary'])$(key).hidden=true;
+  for(const key of ['ductImageNote','flowRelationsPanel','regionTablePanel','trackingEventPanel','calculatorTablePanel','gasResultSummary'])$(key).hidden=true;
   $('status').textContent='Solving…';$('status').className='status';$('comparison').hidden=true;
   for(const key of ['exportJson','exportCsv','pin','exportSvg'])$(key).disabled=true;
   $('isentropicPanel').hidden=true;$('results').innerHTML='<div class="result-row"><span class="result-label">Computing a new state…</span></div>';
@@ -1187,7 +1189,7 @@ function renderWaveKey(result){
  key.hidden=!result.finiteTube;
  if(key.hidden)return;
  const contact=result.movingPiston?'':' Dashed white line: contact surface.';
- const text='Solid dark line: shock front. White dots: edges of an expansion fan.'+contact+' Arrows above the tube show wave travel. Arrows inside show gas motion.';
+ const text='Solid dark line: shock front. White dots: edges of an expansion fan.'+contact+' Arrows above the tube show wave travel.';
  if(key.textContent!==text)key.textContent=text;
 }
 
@@ -1196,7 +1198,7 @@ function renderScene(){if(!current?.scene)return;
  $('nozzleMocCharacteristicsLabel').hidden=!nozzleDesign;
  if(!nozzleDesign&&(/-ratio$/.test(fieldQuantity)||fieldQuantity==='flow-angle'))fieldQuantity='pressure';
  const drawingInputs=nozzleDesign?{...(current.inputs??inputs),showNozzleCharacteristics:$('nozzleMocCharacteristics').checked}:current.inputs??inputs;
- if(current.result.tracking){if(current.inspectTrackingEvent)current.scene={kind:'wall',...current.result,inspectEvent:true};else if(current.result.finalStreamMatch)current.scene={kind:'shockFanReference',...current.result.finalStreamMatch};else current.scene={kind:'wall',...current.result};}updateDuctNotes();let view=current.result.finiteTube?finiteTubeFlowView(current.result,current.inputs??inputs,currentPlotTime()):sceneSVG(current.scene,drawingInputs,sceneTime,fieldQuantity);$('animate').hidden=!['nozzle','tube'].includes(current.id)||!!current.result.twoStagePiston||!!current.result.valveClosure||!!current.result.acoustic;if(current.result.finiteTube&&!animation)$('animate').textContent='▶ Play';$('scene').classList.toggle('method-comparison',!!(current.result.comparison||current.result.bodyComparison));$('scene').innerHTML=view.svg;displayMeasurements($('scene'));renderWaveKey(current.result);$('scene').dataset.kind=current.scene.kind;if(fieldQuantity==='schlieren'&&view.field?.quantity!=='schlieren')fieldQuantity=view.field?.quantity??'pressure';bindFieldProbe(view);$('fieldLabel').textContent=view.label;$('sceneMeta').textContent=view.meta;$('sceneTitle').textContent=current.scene.kind==='nozzleJet'&&['matched','no-flow'].includes(current.scene.status)?current.result.regime:['jet','nozzleJet'].includes(current.scene.kind)?current.scene.title:current.result.simpleCorner?(current.result.cornerKind==='oblique'?'Compression ramp · oblique shock':'Expansion corner · Prandtl–Meyer fan'):current.scene.kind==='cone'?'Cone · axisymmetric flow':current.result.bodyLab?(current.result.bodyComparison?'Wedge vs cone':'Wedge · flow at incidence'):current.result.comparison?'Shock–Expansion vs MOC':current.id==='wall'&&current.result.tracking?'Wave propagation and reflections':current.id==='wall'&&current.result.interaction?'Wave interaction and slip line':current.id==='wall'&&current.result.moc?'Characteristic field':current.id==='airfoil'?'Surface pressure coefficient':current.scene.kind==='coneDetached'?'Detached shock':current.id==='balances'?'Control volume · endpoint states':current.id==='nozzle'?current.result.regime:['oblique','expansion'].includes(current.id)?(inputs.cornerView==='Analytical contours'?'Analytical contours':'Flow schematic'):'Analytical field';const tools=$('fieldControls');tools.hidden=!view.field||current.id==='normal'||(['rayleigh','fanno'].includes(current.id)&&!current.result.longitudinal?.length);$('sceneTitle').hidden=true;$('fieldLabel').parentElement.hidden=true;$('fieldLabel').textContent='';$('sceneMeta').textContent='';if(view.field){$('fieldControls').querySelector('.field-scale').style.display=view.field.showScale===false?'none':'';fieldQuantity=view.field.quantity;for(const o of $('fieldQuantity').options)o.hidden=!view.field.options.includes(o.value);$('fieldQuantity').value=fieldQuantity;$('fieldQuantity').querySelector('[value="cp"]').textContent=current.id==='airfoil'?'Pressure coefficient Cₚ':'Surface pressure coefficient Cₚ';setCoefficientText($('fieldMin'),measure(view.field.min,view.field.units,4));setCoefficientText($('fieldMax'),measure(view.field.max,view.field.units,4));$('fieldControls').querySelector('.field-ramp').style.background=view.field.palette?`linear-gradient(to right,${view.field.palette.join(',')})`:'';setCoefficientText($('fieldScaleLabel'),`${view.field.label} · ${view.field.note}`);}}
+ if(current.result.tracking){if(current.inspectTrackingEvent)current.scene={kind:'wall',...current.result,inspectEvent:true};else if(current.result.finalStreamMatch)current.scene={kind:'shockFanReference',...current.result.finalStreamMatch};else current.scene={kind:'wall',...current.result};}updateDuctImageNote();let view=current.result.finiteTube?finiteTubeFlowView(current.result,current.inputs??inputs,currentPlotTime()):sceneSVG(current.scene,drawingInputs,sceneTime,fieldQuantity);$('animate').hidden=!['nozzle','tube'].includes(current.id)||!!current.result.twoStagePiston||!!current.result.valveClosure||!!current.result.acoustic;if(current.result.finiteTube&&!animation)$('animate').textContent='▶ Play';$('scene').classList.toggle('method-comparison',!!(current.result.comparison||current.result.bodyComparison));$('scene').innerHTML=view.svg;displayMeasurements($('scene'));renderWaveKey(current.result);$('scene').dataset.kind=current.scene.kind;if(fieldQuantity==='schlieren'&&view.field?.quantity!=='schlieren')fieldQuantity=view.field?.quantity??'pressure';bindFieldProbe(view);$('fieldLabel').textContent=view.label;$('sceneMeta').textContent=view.meta;$('sceneTitle').textContent=current.scene.kind==='nozzleJet'&&['matched','no-flow'].includes(current.scene.status)?current.result.regime:['jet','nozzleJet'].includes(current.scene.kind)?current.scene.title:current.result.simpleCorner?(current.result.cornerKind==='oblique'?'Compression ramp · oblique shock':'Expansion corner · Prandtl–Meyer fan'):current.scene.kind==='cone'?'Cone · axisymmetric flow':current.result.bodyLab?(current.result.bodyComparison?'Wedge vs cone':'Wedge · flow at incidence'):current.result.comparison?'Shock–Expansion vs MOC':current.id==='wall'&&current.result.tracking?'Wave propagation and reflections':current.id==='wall'&&current.result.interaction?'Wave interaction and slip line':current.id==='wall'&&current.result.moc?'Characteristic field':current.id==='airfoil'?'Surface pressure coefficient':current.scene.kind==='coneDetached'?'Detached shock':current.id==='balances'?'Control volume · endpoint states':current.id==='nozzle'?current.result.regime:['oblique','expansion'].includes(current.id)?(inputs.cornerView==='Analytical contours'?'Analytical contours':'Flow schematic'):'Analytical field';const tools=$('fieldControls');tools.hidden=!view.field||current.id==='normal'||(['rayleigh','fanno'].includes(current.id)&&!current.result.longitudinal?.length);$('sceneTitle').hidden=true;$('fieldLabel').parentElement.hidden=true;$('fieldLabel').textContent='';$('sceneMeta').textContent='';if(view.field){$('fieldControls').querySelector('.field-scale').style.display=view.field.showScale===false?'none':'';fieldQuantity=view.field.quantity;for(const o of $('fieldQuantity').options)o.hidden=!view.field.options.includes(o.value);$('fieldQuantity').value=fieldQuantity;$('fieldQuantity').querySelector('[value="cp"]').textContent=current.id==='airfoil'?'Pressure coefficient Cₚ':'Surface pressure coefficient Cₚ';setCoefficientText($('fieldMin'),measure(view.field.min,view.field.units,4));setCoefficientText($('fieldMax'),measure(view.field.max,view.field.units,4));$('fieldControls').querySelector('.field-ramp').style.background=view.field.palette?`linear-gradient(to right,${view.field.palette.join(',')})`:'';setCoefficientText($('fieldScaleLabel'),`${view.field.label} · ${view.field.note}`);}}
 function bindFieldProbe(view){
  const box=$('fieldProbe'),scene=$('scene'),svg=scene.querySelector('svg');box.hidden=true;scene.onpointermove=null;scene.onpointerdown=null;scene.onpointerleave=null;if(fieldQuantity==='schlieren')return;
  if(view.probe&&svg){
@@ -1302,15 +1304,22 @@ function receiveConeSweep(data){
  if(current?.id==='foundations'&&calculatorMode(current)===calculatorModes.conical)updatePlotChoices();
 }
 function experimentChartView(original){
- const axes=experimentXAxisOptions(original);
  const preferred=original.find(o=>o.key===plotSelection[id])??original[0];
  const selected=experimentXSelections.get(id);
- activeExperimentXAxis=axes.some(o=>o.key===selected)?selected:preferred&&plotCoordinateAxis(preferred);
+ const setups=ductPlotSetups(original).map(setup=>({...setup,axes:experimentXAxisOptions(setup.plots)}));
+ const setup=setups.find(s=>s.axes.some(o=>o.key===selected))??setups.find(s=>s.plots.includes(preferred));
+ const plots=setup?.plots??original;
+ const axes=setup?.axes??experimentXAxisOptions(original);
+ const preferredPlot=plots.includes(preferred)?preferred:plots[0];
+ activeExperimentXAxis=axes.some(o=>o.key===selected)?selected:preferredPlot&&plotCoordinateAxis(preferredPlot);
+ const setupSelect=$('plotSetup');
+ setupSelect.replaceChildren(...setups.map(({key,label})=>new Option(label,key)));
+ if(setup)setupSelect.value=setup.key;
  const options=axes.map(({key,label})=>new Option(label.split(' · ').map(s=>unitView.axisLabel(s)).join(' · '),key));
  const xSelect=$('plotXAxis');
  xSelect.replaceChildren(...options);
  xSelect.value=activeExperimentXAxis??'';
- return {plots:experimentPlotsOnAxis(original,activeExperimentXAxis),showAxis:axes.length>0};
+ return {plots:experimentPlotsOnAxis(plots,activeExperimentXAxis),showAxis:axes.length>0,showSetup:setups.length>1};
 }
 function updatePlotChoices(){
  const isCalculator=current.id==='foundations';
@@ -1376,13 +1385,13 @@ function renderSelectedPlot(){
  $('chart').innerHTML=chart.svg;$('legend').innerHTML=chart.legend;
  $('chartActions').hidden=!chart.svg;
  $('chartExports').querySelector('[data-format="xlsx"]').hidden=!!displayedChart.heatmap;
- setCoefficientText($('plotNote'),option.note??'');
+ setCoefficientText($('plotNote'),[unitView.text(option.conditions),option.note].filter(Boolean).join(' '));
  if(option.formula){
   const formula=document.createElement('div');
   formula.className='plot-formula';setCoefficientText(formula,option.formula);
   $('plotNote').append(formula);
  }
- bindProbe(chart.axis);updateDuctNotes();updateFiniteTimeCursor();
+ bindProbe(chart.axis);updateFiniteTimeCursor();
 }
 function updateFiniteTimeCursor(){
  if(!current?.result.finiteTube)return;
@@ -1407,8 +1416,15 @@ $('unsteadyProfileTime').oninput=()=>{
  else renderSelectedPlot();
 };
 $('plotSetup').onchange=event=>{
- if(current?.id!=='foundations')return;
- calculatorSetupSelections.set(calculatorMode(current),event.target.value);
+ if(!current)return;
+ if(current.id==='foundations')calculatorSetupSelections.set(calculatorMode(current),event.target.value);
+ else{
+  const setup=ductPlotSetups(flowPlots(current,currentPlotTime())).find(s=>s.key===event.target.value);
+  if(!setup)return;
+  const first=setup.plots[0];
+  plotSelection[id]=first.key;
+  experimentXSelections.set(id,plotCoordinateAxis(first));
+ }
  updatePlotChoices();
 };
 $('plotXAxis').onchange=event=>{
@@ -1920,6 +1936,14 @@ function knownRayleighData(mode,group){
  return groups[group]??modes[mode];
 }
 
-function updateDuctNotes(){const valid=['rayleigh','fanno'].includes(current?.id)&&!!current?.result.longitudinal?.length;const image=$('ductImageNote'),chart=$('ductChartNote');image.hidden=!valid;image.textContent=valid?(current.result.heatedFriction?current.result.profileNote:current.result.fannoRayleigh?`${current.result.stageNames[0]} flow from section 1 to 2, followed by ${current.result.stageNames[1]} flow from section 2 to 3.`:current.result.fullSystem?'Isentropic nozzle; constant friction factor and hydraulic diameter in the duct. Normal shocks are shown at their computed position.':current.id==='rayleigh'?rayleighDistributionNote:fannoDistributionNote):'';const axial=valid&&/x\/L/.test(displayedChart?.xlabel??'');chart.hidden=!axial;chart.textContent=axial?image.textContent:'';$('plotNote').hidden=axial&&$('plotNote').textContent===image.textContent;}
+function updateDuctImageNote(){
+ const image=$('ductImageNote'),r=current.result;
+ image.hidden=!['rayleigh','fanno'].includes(current.id)||!r.longitudinal?.length;
+ if(image.hidden)return;
+ image.textContent=r.heatedFriction?r.profileNote
+  :r.fannoRayleigh?`${r.stageNames[0]} flow from section 1 to 2, followed by ${r.stageNames[1]} flow from section 2 to 3.`
+  :r.fullSystem?'Isentropic nozzle; constant friction factor and hydraulic diameter in the duct. Normal shocks are shown at their computed position.'
+  :current.id==='rayleigh'?rayleighDistributionNote:fannoDistributionNote;
+}
 
 

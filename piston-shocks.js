@@ -1,4 +1,3 @@
-import {axialFlowArrow} from './flow-arrows.js';
 import {normalShock,state,conservation} from './physics.js';
 import {gas,positive,requireValue} from './numerics.js';
 
@@ -61,7 +60,6 @@ export function pistonShocksDrawing(r){
  inner+='<path d="M55 88 H615 M55 188 H615" stroke="#17383b" stroke-width="3"/><rect x="66" y="78" width="19" height="120" fill="#576773"/><path d="M265 79 V197 M445 79 V197" stroke="#000" stroke-width="2"/>';
  inner+=text(175,119,'3',18)+text(355,119,'2',18)+text(530,119,'1',18);
  inner+=text(175,149,`u₃ = ${f(r.second.after.u)} m/s`)+text(355,149,`u₂ = ${f(r.first.after.u)} m/s`)+text(530,149,'u₁ = 0');
- inner+=axialFlowArrow(85,265,170,r.second.after.u)+axialFlowArrow(265,445,170,r.first.after.u);
  inner+=text(265,65,'Shock 2',13)+text(445,65,'Shock 1',13);
  for(const x of [300,480])inner+=`<path d="M${x} 48 h42" stroke="#17383b" stroke-width="1.5" marker-end="url(#pistonArrow)"/>`;
  inner+=text(95,222,'Piston',13)+text(320,252,`Speed changes at t = ${f(r.delay)} s`,13)+text(320,277,'Schematic · not to scale · no end-wall reflections',12);

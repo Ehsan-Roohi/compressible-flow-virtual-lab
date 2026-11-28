@@ -1,9 +1,9 @@
 import {schlierenOutline} from './schlieren.js?v=20261118-schlieren-outline';
-import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261128-flow-arrows';
+import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261125-boundary-preview';
 import {contourColor as rasterColor,contourRamp as ramp,contourRasterURL} from './contour-raster.js?v=20261117-closed-piston';
 import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=20261128-flow-arrows';
-import {valveClosureDrawing} from './valve-closure.js';
-import {pistonShocksDrawing} from './piston-shocks.js?v=20261128-flow-arrows';
+import {valveClosureDrawing} from './valve-closure.js?v=20261128-wave-direction';
+import {pistonShocksDrawing} from './piston-shocks.js?v=20261121-piston-menu';
 import {multiRampDrawing} from './multi-ramp-inlet.js?v=20261120-region-numbers';
 import {shockFanDrawing} from './shock-fan-example.js?v=20261120-example-sequence';
 import {wedgeWallDrawing} from './wedge-wall.js?v=20261114-region-markers';
@@ -289,7 +289,6 @@ if(s.comparison){
   for(let i=0;i<3;i++){
    const a=X(boundaries[i]),b=X(boundaries[i+1]),mid=(a+b)/2,ink=i===1?'#17212b':'#ffffff';
    inner+=poly([[a,103],[b,103],[b,205],[a,205]],color(pressures[i]));
-   inner+=axialFlowArrow(a,b,190,i===1?s.velocity:inputs.tubeInitialVelocity);
    if(b-a>77)inner+=txt(mid,150,labels[i],ink,14,'middle')+txt(mid,176,`${fmt(pressures[i]/1000,6)} kPa`,ink,13,'middle');
   }
   for(const x of boundaries.slice(1,-1))inner+=line(X(x),92,X(x),216,'#29394b',1.7,'5 4');
@@ -299,9 +298,6 @@ if(s.comparison){
  }
  else if(s.kind==='tube'){const head=s.head*time,tail=s.tail*time,contact=s.contact*time,shock=s.shockSpeed*time;const xmin=s.closedBounds?.[0]??Math.min(-1,head*1.1),xmax=s.closedBounds?.[1]??Math.max(1.8,shock*1.1),X=x=>35+(x-xmin)/(xmax-xmin)*570;
   inner+=poly([[35,92],[X(head),92],[X(head),213],[35,213]],shade(inputs.p4*1000));for(let i=0;i<50;i++){let a=head+(tail-head)*i/50,b=head+(tail-head)*(i+1)/50,xi=(a+b)/(2*time)-(s.initialVelocity??0),sound=2*s.a4/(inputs.gamma+1)-(inputs.gamma-1)*xi/(inputs.gamma+1),pressure=inputs.p4*1000*(sound/s.a4)**(2*inputs.gamma/(inputs.gamma-1));inner+=poly([[X(a),92],[X(b),92],[X(b),213],[X(a),213]],shade(pressure)).replace('<polygon ','<polygon data-expansion-band ');}inner+=poly([[X(tail),92],[X(shock),92],[X(shock),213],[X(tail),213]],shade(s.p))+poly([[X(shock),92],[605,92],[605,213],[X(shock),213]],shade(inputs.p1*1000));for(let [x,name,col,dash] of [[head,'head','#7a9a80',''],[tail,'tail','#7a9a80',''],[contact,'contact','#62858e','5 4'],[shock,'shock','#000000','']]){inner+=line(X(x),83,X(x),223,col,1.5,dash)+txt(X(x),name==='contact'?250:69,name,col,9,'middle');}inner+=line(35,92,605,92,'#819783',2)+line(35,213,605,213,'#819783',2)+txt(320,34,`t = ${fmt(time*1000,3)} ms · before wall reflection`,undefined,11,'middle')+txt(320,162,`u₂ = u₃ = ${fmt(s.u)} m/s`,'#ffffff',14,'middle')+txt(35,281,`x = ${fmt(xmin)} m`,undefined,9)+txt(605,281,`x = ${fmt(xmax)} m`,undefined,9,'end');if(s.closedBounds)inner+=line(35,92,35,213,'#20394a',2)+line(605,92,605,213,'#20394a',2);
-  const u0=s.initialVelocity??0;
-  for(const [left,right,u] of [[xmin,head,u0],[tail,contact,s.u],[contact,shock,s.u],[shock,xmax,u0]])
-   inner+=axialFlowArrow(Math.max(35,X(left)),Math.min(605,X(right)),190,u);
   if(s.sample!=null)inner+=tubeSampleMark(X(s.sample),92,213);
   label='Analytical similarity field · pressure shading';meta='Expansion fan + uniform regions';}
  else if(s.kind==='wall'){const view=(s.tracking?trackingDrawing:wallDrawing)(s,{txt,line,poly,fmt,quantity,range:inputs.comparisonRange,showOutgoingWaves:/^6[-–](?:[1-9]|1[0-5]|P1[ab])$/.test(inputs.bookExample??''),showCharacteristics:inputs.mocLines!=='Hidden'});inner+=view.inner;label=view.label;meta=view.meta;field=view.field;densityCells=view.densityCells;}

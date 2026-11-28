@@ -8,7 +8,7 @@ import {annotateTurningRegions} from './turning-region-markers.js?v=20261120-fou
 import {pressureTurningPlot} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {ramjetPlots} from './ramjet-inlet.js?v=20261114-region-markers';
 import {ductTemperatureEntropyPlot} from './duct-entropy.js?v=20261124-heated-friction-duct';
-import {ductLongitudinalPlots} from './duct-contours.js?v=20261128-duct-station-labels';
+import {ductLongitudinalPlots,rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
 import {bodyPlots} from './wedge-cone.js?v=20261114-region-markers';
 import {comparisonPlots} from './channel-comparison.js?v=20261120-wall-methods';
 import {trackingPlots} from './wave-tracker.js?v=20261109-wedge-cone';
@@ -69,14 +69,14 @@ function basePlotOptions(d,time=.001){
   const a=state(x.M1,x.T1,x.p1*1000,g,R),samples=linspace(1,Math.max(5,x.M1*1.1)).map(m=>{const n=normalShock(m,g);return [m,{...n,b:state(n.M2,x.T1*n.T,x.p1*1000*n.p,g,R)}];});
   family('normal-','M₁',samples,[['M','M₂','M₂',s=>s.M2],['p','Pressure ratio','p₂/p₁',s=>s.p],['rho','Density ratio','ρ₂/ρ₁',s=>s.rho],['T','Temperature ratio','T₂/T₁',s=>s.T],['p0','Stagnation-pressure recovery','p₀₂/p₀₁',s=>s.p0],['u','Speed ratio','u₂/u₁',s=>s.u],['dsR','Normalized entropy increase','Δs/R',s=>s.ds_R],['u1','Upstream speed','u₁ (m/s)',s=>s.b.u/s.u],['ds','Entropy increase','Δs (J/(kg·K))',s=>R*s.ds_R],['p2','Downstream pressure','p₂ (kPa)',s=>s.b.p/1000],['T2','Downstream temperature','T₂ (K)',s=>s.b.T],['rho2','Downstream density','ρ₂ (kg/m³)',s=>s.b.rho],['u2','Downstream speed','u₂ (m/s)',s=>s.b.u],['p02','Downstream stagnation pressure','p₀₂ (kPa)',s=>s.b.p0/1000],['T02','Stagnation temperature','T₀ (K)',s=>s.b.T0]]);
  }else if(id==='rayleigh'||id==='fanno'){
-  const fn=id==='rayleigh'?rayleighRatios:fannoRatios,ms=[...new Set([...linspace(.12,Math.max(4,x.M1*1.1,(r.s2?.M??0)*1.1)),r.s1.M,...(r.s2?[r.s2.M]:[])])].sort((a,b)=>a-b),samples=ms.map(m=>[m,{...fn(m,g),...(id==='fanno'?{T0:1}:{})}]);
+  const inletMach=r.s1.M;
+  const fn=id==='rayleigh'?rayleighRatios:fannoRatios,ms=[...new Set([...linspace(.12,Math.max(4,inletMach*1.1,(r.s2?.M??0)*1.1)),inletMach,1,...(r.s2?[r.s2.M]:[])])].sort((a,b)=>a-b),samples=ms.map(m=>[m,{...fn(m,g),...(id==='fanno'?{T0:1}:{})}]);
   family(id+'-','Mach number M',samples,[['p','Static pressure ratio','p/p*',s=>s.p],['T','Static temperature ratio','T/T*',s=>s.T],['rho','Density ratio','ρ/ρ*',s=>s.rho],['u','Speed ratio','u/u*',s=>s.u],['T0','Stagnation-temperature ratio','T₀/T₀*',s=>s.T0],['p0','Stagnation-pressure ratio','p₀/p₀*',s=>s.p0]]);
   if(id==='rayleigh'){
-   const inletRatio=fn(x.M1,g).T0,cp=g*R/(g-1),inletT0=r.s1.T0;
+   const inletRatio=fn(inletMach,g).T0,cp=g*R/(g-1),inletT0=r.s1.T0;
    add('rayleigh-heat','Heat relative to inlet','Mach number M','q (kJ/kg)',samples.map(([m,s])=>[m,cp*(inletT0*s.T0/inletRatio-inletT0)/1000]));
    options.at(-1).sampleFamily=id+'-';
   }
-  options.filter(o=>!o.key.includes('-axial-')).forEach(o=>o.note='Theoretical locus anchored to the inlet state. Not every plotted point is reachable from that inlet; branch and choking constraints still apply.');
   add('entropy-star','Entropy deficit to sonic reference','Mach number M','(s* − s)/R',ms.map(m=>[m,sonicRelations(id,m,g).entropyToStar]));
   options.at(-1).sampleFamily=id+'-';
   if(id==='fanno'){
@@ -201,12 +201,54 @@ function basePlotOptions(d,time=.001){
  return options.filter(o=>id!=='normal'||['normal-M','normal-p','normal-rho','normal-T','normal-p0','normal-dsR'].includes(o.key)).filter(o=>o.chart.series.some(s=>s.points.length));
 }
 
+const ductSetupLabels={
+ profile:'Axial flow profiles',
+ relations:'Sonic-reference relations',
+ entropy:'Temperature–entropy diagram',
+};
+export function ductPlotSetups(plots){
+ return Object.entries(ductSetupLabels).map(([key,label])=>({
+  key,label,plots:plots.filter(plot=>plot.ductSetup===key),
+ })).filter(setup=>setup.plots.length);
+}
+
+function ductPlotOptions(data,time){
+ const {id,inputs,result:r,gas,rows}=data;
+ const rayleigh=id==='rayleigh';
+ const value=n=>Number(n.toPrecision(5));
+ const gamma=`γ = ${value(gas.gamma)}`;
+ const inlet=`M₁ = ${value(r.s1.M)}, T₁ = ${value(r.s1.T)} K, p₁ = ${value(r.s1.p/1000)} kPa`;
+ const friction=r.frictionLength??r.lambda??(r.ductSystem?rows?.find(row=>row.unit==='fᴅL/D')?.value:rayleigh?undefined:inputs.lambda);
+ const operatingPoint=r.fullSystem
+  ? `Reservoir p₀ = ${value(r.reservoir.p/1000)} kPa, T₀ = ${value(r.reservoir.T0)} K, pᵦ = ${value(r.backPressure/1000)} kPa`
+  : `Duct inlet ${inlet}`;
+ const settings=[operatingPoint,gamma];
+ if(Number.isFinite(r.heatAdded)&&!r.heatedFriction&&r.s2)settings.push(`q = ${value(r.heatAdded)} kJ/kg`);
+ if(Number.isFinite(friction))settings.push(`fᴅL/${r.heatedFriction?'Dₕ':'D'} = ${value(friction)}`);
+ const caseConditions=`Fixed case · ${settings.join(' · ')}.`;
+ const normalized=`Local Mach varies at fixed ${gamma}. The star (*) denotes the sonic state at M = 1. The markers identify the available inlet and outlet states.`;
+ const referenceNote=rayleigh
+  ? `For q, the reference is the selected inlet (M₁ = ${value(r.s1.M)}, T₀₁ = ${value(r.s1.T0)} K). The inlet branch and choking limit bound the reachable states.`
+  : 'Stagnation temperature is constant. The inlet branch and choking limit bound the reachable states.';
+
+ const distribution=inputs.ductProblem==='Heat + shock + converging nozzle'
+  ? 'Uniform heating in the straight duct. The shock and isentropic exit nozzle are shown on a schematic coordinate.'
+  : rayleigh?rayleighDistributionNote:fannoDistributionNote;
+ const base=basePlotOptions(data,time);
+ const plots=r.fannoRayleigh?base:[...base,ductTemperatureEntropyPlot(data)];
+ return plots.map(plot=>{
+  if(plot.key==='duct-temperature-entropy')
+   return {...plot,ductSetup:'entropy',conditions:`Flow path for the selected case. ${caseConditions}`};
+  if(r.ductSystem||plot.key.includes('-axial-'))
+   return {...plot,ductSetup:'profile',conditions:caseConditions,
+    note:plot.note??distribution};
+  return {...plot,ductSetup:'relations',conditions:normalized,note:referenceNote};
+ });
+}
+
 export function plotOptions(d,time=.001,{expandNozzleWall=false,includeSurfacePlots=false}={}){
  if(d.id==='nozzle-design')return nozzleMocPlots(d.result.designs??[d.result],{expandWall:expandNozzleWall});
- if(d.id==='rayleigh'||d.id==='fanno'){
-  const plots=basePlotOptions(d,time);
-  return d.result.fannoRayleigh?plots:[...plots,ductTemperatureEntropyPlot(d)];
- }
+ if(d.id==='rayleigh'||d.id==='fanno')return ductPlotOptions(d,time);
  if(d.result.calculatorPlots)return d.result.calculatorPlots;
  if(d.id==='critical-mach')return [{key:'critical-mach',label:d.chart.title,chart:d.chart,
   note:d.result.corrections

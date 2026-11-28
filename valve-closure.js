@@ -50,7 +50,7 @@ export function valveClosureDrawing() {
   <path d="M44 84H588V172H44 M323 84V172" fill="none" stroke="#17383b" stroke-width="3"/>
   <path d="M588 77V179" stroke="#b36536" stroke-width="8"/>
   <g fill="#17383b" font-size="15" text-anchor="middle">
-   <text x="184" y="125">1 · Incoming gas →</text><text x="455" y="125">2 · Gas at rest</text>
+   <text x="184" y="125">1 · Incoming gas</text><text x="455" y="125">2 · Gas at rest</text>
    <text x="323" y="206">← Shock moves upstream</text><text x="563" y="233">Closed valve</text>
   </g>
  </svg>`, label: 'Upstream-moving normal shock', meta: 'Schematic'};

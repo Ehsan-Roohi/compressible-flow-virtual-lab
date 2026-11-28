@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {calculate,defaults,labs} from './labs.js';
-import {plotOptions} from './plot-options.js';
+import {plotOptions,ductPlotSetups} from './plot-options.js';
 import {chartSVG} from './graphics.js';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js';
 import {finiteTubeMode} from './finite-tube.js';
@@ -31,6 +31,39 @@ test('main experiments expose native and compatible alternative axes',()=>{
     assert.doesNotMatch(chartSVG(chart).svg,/NaN|Infinity|undefined/,id+' '+key);
   }
  }
+});
+test('Single-duct views distinguish case profiles from sonic-reference curves',()=>{
+ for(const id of ['rayleigh','fanno']){
+  const data=calculate(id,{...defaults(id),fluid:'Custom gas',gamma:1.3});
+  const [profile,relations,entropy]=ductPlotSetups(plotOptions(data));
+  assert.deepEqual([profile.key,relations.key,entropy.key],['profile','relations','entropy']);
+  const note=profile.plots[0].conditions;
+  assert.match(note,/Fixed case · Duct inlet M₁ = [\d.]+, T₁ = [\d.]+ K, p₁ = [\d.]+ kPa · γ = 1.3/);
+  assert.match(note,id==='rayleigh'?/q = [-\d.]+ kJ\/kg/:/fᴅL\/D = [\d.]+/);
+  if(id==='rayleigh')assert.doesNotMatch(note,/fᴅ/);
+  for(const plot of relations.plots){
+   assert.match(plot.conditions,/Local Mach varies at fixed γ = 1.3/);
+   assert.ok(plot.chart.series[0].points.some(([m])=>m===1));
+  }
+  assert.equal(entropy.plots.length,1);
+  assert.match(entropy.plots[0].conditions,/Flow path for the selected case/);
+  if(id==='rayleigh'){
+   const heat=relations.plots.find(p=>p.key==='rayleigh-heat');
+   const inlet=heat.chart.markers.find(p=>p.name==='Inlet');
+   near(inlet.x,data.result.s1.M);
+   near(inlet.y,0);
+  }
+ }
+});
+test('Connected duct chart families keep each solver catalog intact',()=>{
+ const data=calculate('rayleigh',{...defaults('rayleigh'),ductProblem:'Reservoir-fed duct',ductSolve:'Sonic outlet'});
+ const keys=data.result.plots.map(plot=>plot.key);
+ for(let i=0;i<2;i++){
+  const setups=ductPlotSetups(plotOptions(data));
+  assert.deepEqual(setups.map(s=>s.key),['profile','entropy']);
+  assert.equal(setups[1].plots.length,1);
+ }
+ assert.deepEqual(data.result.plots.map(plot=>plot.key),keys);
 });
 test('nozzle cross plots pair the matching sides of a normal shock',()=>{
  const plots=plotOptions(calculate('nozzle',defaults('nozzle')));
