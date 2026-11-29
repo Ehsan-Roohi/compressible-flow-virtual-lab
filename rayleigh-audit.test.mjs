@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as p from './physics.js';
-import {calculate,defaults} from './labs.js';
+import {calculate,defaults,inputDefinitions} from './labs.js';
+import {rayleighHeatBounds} from './rayleigh-input.js';
 import {sceneSVG} from './graphics.js';
 import {reservoirExamples} from './reservoir-examples.js';
 const close=(a,b,t=2e-8)=>assert.ok(Math.abs(a-b)<=t*Math.max(1,Math.abs(a),Math.abs(b)),`${a} != ${b}`);
@@ -105,8 +106,7 @@ test('Heat-shock-nozzle preserves balances in each component for heating and coo
  }
  assert.throws(()=>run({ductProblem:'Heat + shock + converging nozzle',systemInletType:'Static duct inlet',M1:.5,T1:300,p1:100,backPressure:100}),/supersonic inlet/i);
 });
-test('Heat bounds follow inverse outlet data and total-temperature or speed inlet data',async()=>{
- const {rayleighHeatBounds}=await import('./rayleigh-input.js');
+test('Heat bounds follow inverse outlet data and total-temperature or speed inlet data',()=>{
  const inv={...defaults('rayleigh'),rayleighInput:'Heat transfer + Outlet Mach',inletT0:400,targetMach:.6};
  assert.deepEqual(rayleighHeatBounds({...inv,M1:.2}),rayleighHeatBounds({...inv,M1:8}));
  const total={...defaults('rayleigh'),M1:2,temperatureInput:'Stagnation temperature',inletT0:600};
@@ -114,6 +114,26 @@ test('Heat bounds follow inverse outlet data and total-temperature or speed inle
  const speed={...total,velocityInput:'Flow speed',inletSpeed:400};
  const T=600-400**2/(2*1004.5),M=400/Math.sqrt(1.4*287*T);
  close(rayleighHeatBounds(speed).max,p.rayleigh({M1:M,T1:T,q:0}).qmax/1000);
+});
+test('A sonic Rayleigh outlet admits both inlet branches and uses their heat bounds',()=>{
+ const id='rayleigh';
+ const base={...defaults(id),rayleighInput:'Heat transfer + Outlet Mach',inletT0:373.15,targetMach:1,q:100};
+ const branch=inputDefinitions(id,base).find(field=>field.key==='inletBranch');
+ assert.deepEqual(branch.options,['Subsonic','Supersonic']);
+ assert.ok(branch.sonicOutletOnly);
+ const results=[['Subsonic',.573962025227166],['Supersonic',2.020060735939653]];
+ for(const [inletBranch,expected] of results){
+  const {result:{s1,s2}}=calculate(id,{...base,inletBranch});
+  close(s1.M,expected);
+  assert.equal(s2.M,1);
+ }
+ const sub=rayleighHeatBounds({...base,inletBranch:'Subsonic'});
+ const sup=rayleighHeatBounds({...base,inletBranch:'Supersonic'});
+ close(sub.min,0);
+ close(sup.min,0);
+ close(sup.max,390.447057291667);
+ assert.ok(sub.max>sup.max);
+ assert.throws(()=>calculate(id,{...base,inletBranch:'Supersonic',q:400}),/no finite solution/);
 });
 test('Heat just above choking returns the physical limit rather than a root-bracket failure',()=>{
  for(const M of [.5,2]){const z=p.rayleigh({M1:M,q:0});assert.equal(p.rayleigh({M1:M,q:z.qmax*(1+1e-9)}).status,'heat-limit');}

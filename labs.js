@@ -17,7 +17,7 @@ import {ductProfile} from './duct-contours.js?v=20261128-duct-station-labels';
 import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-inputs.js?v=20261128-nozzle-mass-flow';
 import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261129-rayleigh-results';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
-import {rayleighHeatFromInput} from './rayleigh-input.js?v=20261110-rayleigh-audit';
+import {rayleighHeatFromInput} from './rayleigh-input.js?v=20261129-rayleigh-sonic-branch';
 import {solveBodyLab,bodyPlots} from './wedge-cone.js?v=20261115-wedge-drag';
 import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './channel-comparison.js?v=20261120-wall-methods';
 import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261117-example-numbers';
@@ -228,6 +228,7 @@ function wallSolverFields(x,channel=false){
  if(method==='Shock–Expansion'&&channel)keys.push('trackingStep','trackingStation','trackingRefine');
  return labs.wall.inputs.filter(f=>keys.includes(f.key));
 }
+const inletBranchField={key:'inletBranch',label:'Inlet branch (sonic outlet)',value:'Subsonic',options:['Subsonic','Supersonic']};
 function experimentInputs(id,x={}){
  if(id==='tube'&&x.unsteadyExperiment===sinusoidalExperiment){
   const keys=['unsteadyExperiment',...tubeEndKeys,'pistonEpsilon','pistonFrequency','pistonCycles','pistonTubeLength','finiteEndTime','finiteCells','p1','T1'];
@@ -260,7 +261,7 @@ function experimentInputs(id,x={}){
    .filter(f=>f.key==='p4'?(x.tubeInput??tubeModes[0])===tubeModes[0]:f.key==='driverRatio'?x.tubeInput===tubeModes[1]:f.key==='shockRatio'?x.tubeInput===tubeModes[2]:f.key==='inducedSpeed'?x.tubeInput===tubeModes[3]:true);
  }
  if(['rayleigh','fanno'].includes(id)&&(x.ductProblem??'Single duct')!=='Single duct')return systemFields(id,x); 
- const inverseFields=[input('inletT0','Inlet stagnation temperature',350,1,100000,.1,'K'),...(id==='rayleigh'?[input('outletT0','Outlet stagnation temperature',400,1,100000,.1,'K')]:[]),...(x.targetMach===1?[{key:'inletBranch',label:'Inlet branch (sonic outlet)',value:'Subsonic',options:['Subsonic','Supersonic']}]:[])];
+ const inverseFields=[input('inletT0','Inlet stagnation temperature',350,1,100000,.1,'K'),...(id==='rayleigh'?[input('outletT0','Outlet stagnation temperature',400,1,100000,.1,'K')]:[]),...(x.targetMach===1?[inletBranchField]:[])];
  if(id==='fanno'){
   const mode=x.fannoInput??'Friction length';
   const {friction,temperature,pressure}=fannoInletMachModes;
@@ -273,7 +274,7 @@ function experimentInputs(id,x={}){
    ...(inverse?inverseFields.filter(f=>mode===friction||f.key!=='inletBranch'):[])];
  }
 
- if(id==='rayleigh'&&['Heat transfer + Inlet Mach','Heat transfer + Outlet Mach'].includes(x.rayleighInput)){const outlet=x.rayleighInput==='Heat transfer + Outlet Mach';return [{key:'rayleighInput',label:'Solve from',value:'Heat transfer',options:['Heat transfer + Inlet Mach','Heat transfer + Outlet Mach','Outlet Mach','Outlet pressure','Sonic outlet']},...labs.rayleigh.inputs.filter(f=>!outlet||!['M1','T1'].includes(f.key)),...(outlet?[input('targetMach','Outlet Mach',.8,.00001,50,.01,'M₂'),input('inletT0','Inlet stagnation temperature',350,1,100000,.1,'K'),...(x.targetMach===1?[{key:'inletBranch',label:'Inlet branch (sonic outlet)',value:'Subsonic',options:['Subsonic','Supersonic']}]:[])]:[])];}
+ if(id==='rayleigh'&&['Heat transfer + Inlet Mach','Heat transfer + Outlet Mach'].includes(x.rayleighInput)){const outlet=x.rayleighInput==='Heat transfer + Outlet Mach';return [{key:'rayleighInput',label:'Solve from',value:'Heat transfer',options:['Heat transfer + Inlet Mach','Heat transfer + Outlet Mach','Outlet Mach','Outlet pressure','Sonic outlet']},...labs.rayleigh.inputs.filter(f=>!outlet||!['M1','T1'].includes(f.key)),...(outlet?[{...input('targetMach','Outlet Mach',.8,.00001,50,.01,'M₂'),sliderMin:.01},input('inletT0','Inlet stagnation temperature',350,1,100000,.1,'K'),{...inletBranchField,sonicOutletOnly:true}]:[])];}
  if(id==='rayleigh'){const mode=x.rayleighInput??'Heat transfer';return [{key:'rayleighInput',label:'Solve from',value:'Heat transfer',options:['Heat transfer + Inlet Mach','Heat transfer + Outlet Mach','Outlet Mach','Outlet pressure','Sonic outlet']},...(mode==='Inlet Mach + outlet stagnation temperature'?[input('outletT0','Outlet stagnation temperature',400,1,100000,.1,'K')]:[]),...labs.rayleigh.inputs.filter(f=>(f.key!=='q'||mode==='Heat transfer')&&(!['M1','T1'].includes(f.key)||mode!=='Outlet Mach + stagnation temperatures')),...(['Outlet Mach','Outlet Mach + stagnation temperatures'].includes(mode)?[input('targetMach','Outlet Mach',.8,.00001,100,.01,'M₂')]:mode==='Outlet pressure'?[input('targetPressure','Outlet static pressure',80,.000001,1000000000,.1,'kPa')]:[])];}
 
  if(id==='wall'&&x.wallShape==='Custom wall'&&x.customInteraction===multiRampMode){
@@ -347,7 +348,7 @@ function experimentInputs(id,x={}){
   return f;
  });
 }
-function rawInputDefinitions(id,x={}){return [...gasInputFields(x,id),...(['rayleigh','fanno'].includes(id)&&(x.ductProblem??'Single duct')==='Single duct'?systemFields(id,x):[]),...(id==='rayleigh'&&(x.ductProblem??'Single duct')==='Single duct'&&x.rayleighInput==='Outlet Mach + stagnation temperatures'?[input('inletT0','Inlet stagnation temperature',350,1,100000,.1,'K'),input('outletT0','Outlet stagnation temperature',400,1,100000,.1,'K'),...(x.targetMach===1?[{key:'inletBranch',label:'Inlet branch (sonic outlet)',value:'Subsonic',options:['Subsonic','Supersonic']}]:[])]:[]),...experimentInputs(id,x).filter(f=>!['gamma','R'].includes(f.key)).map(f=>expandedInput(id==='wall'&&x.wallShape==='Expansion corner'?'expansion':id,f))];}
+function rawInputDefinitions(id,x={}){return [...gasInputFields(x,id),...(['rayleigh','fanno'].includes(id)&&(x.ductProblem??'Single duct')==='Single duct'?systemFields(id,x):[]),...(id==='rayleigh'&&(x.ductProblem??'Single duct')==='Single duct'&&x.rayleighInput==='Outlet Mach + stagnation temperatures'?[input('inletT0','Inlet stagnation temperature',350,1,100000,.1,'K'),input('outletT0','Outlet stagnation temperature',400,1,100000,.1,'K'),{...inletBranchField,sonicOutletOnly:true}]:[]),...experimentInputs(id,x).filter(f=>!['gamma','R'].includes(f.key)).map(f=>expandedInput(id==='wall'&&x.wallShape==='Expansion corner'?'expansion':id,f))];}
 function singleFannoFrictionFields(x,includeLength){
  return [{key:'ductSection',label:'Cross section',value:'Circular',options:['Circular','Rectangular']},
   ...(x.ductSection==='Rectangular'?[input('ductWidth','Width',.05,.000001,1000,.001,'m'),input('ductHeight','Height',.05,.000001,1000,.001,'m')]:

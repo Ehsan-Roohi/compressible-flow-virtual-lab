@@ -24,7 +24,7 @@ import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-rati
 import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs} from './fanno-system.js?v=20261119-fanno-system-relations';
 import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
 import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} from './diagram-typography.js?v=20261128-coefficients';
-import {rayleighHeatBounds} from './rayleigh-input.js?v=20261110-rayleigh-audit';
+import {rayleighHeatBounds,rayleighInverseSupersonic} from './rayleigh-input.js?v=20261129-rayleigh-sonic-branch';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
 import {chartWorkbook} from './chart-export.js';
 import {pinnedChartFigure} from './pinned-charts.js?v=20261128-cone-freestream';
@@ -52,7 +52,7 @@ import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261109-wedge-cone';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261129-rayleigh-results';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261129-rayleigh-sonic-branch';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-cone-freestream';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -230,7 +230,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261129-rayleigh-results',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261129-rayleigh-sonic-branch',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -706,7 +706,7 @@ function renderInputs(){
  .filter(f=>f.key!=='plotProperty'&&!(id==='fanno'&&f.key==='fannoUnknown'&&inputs.fannoCondition===fannoConditions[0])&&!(id==='collision'&&f.key==='interactionType')&&(!['gamma','R'].includes(f.key)||!f.readOnly));
  if(shockTube)fields.sort((a,b)=>tubeInputOrder.indexOf(a.key)-tubeInputOrder.indexOf(b.key));
  if(id==='collision')fields.sort((a,b)=>Number(b.key==='interactionType')-Number(a.key==='interactionType'));
- $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}><div class="input-top"><label for="value-${x.key}">${coefficientHTML(x.label)}</label><span class="unit">${backPressureHTML(coefficientHTML(unitView.label(x.unit??'')))}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${x.label} ${unitView.label(x.unit)}" required></div>${x.slider===false?'':`<input id="range-${x.key}" type="range" ${x.readOnly?'disabled':''} min="${fieldLimit(x.sliderMin??x.min,x)}" max="${fieldLimit(x.sliderMax??x.max,x)}" step="${x.step==='any'?x.step:fieldLimit(x.step,x)}" value="${fieldNumber(inputs[x.key],x)}" aria-label="${x.label} slider"><div class="range-labels"><span>${fieldLimit(x.sliderMin??x.min,x)}</span><span>${fieldLimit(x.sliderMax??x.max,x)}</span></div>`}`}</div>`).join('');
+ $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.sonicOutletOnly&&inputs.targetMach!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${coefficientHTML(x.label)}</label><span class="unit">${backPressureHTML(coefficientHTML(unitView.label(x.unit??'')))}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${x.label} ${unitView.label(x.unit)}" required></div>${x.slider===false?'':`<input id="range-${x.key}" type="range" ${x.readOnly?'disabled':''} min="${fieldLimit(x.sliderMin??x.min,x)}" max="${fieldLimit(x.sliderMax??x.max,x)}" step="${x.step==='any'?x.step:fieldLimit(x.step,x)}" value="${fieldNumber(inputs[x.key],x)}" aria-label="${x.label} slider"><div class="range-labels"><span>${fieldLimit(x.sliderMin??x.min,x)}</span><span>${fieldLimit(x.sliderMax??x.max,x)}</span></div>`}`}</div>`).join('');
  const nozzleViewGroup=$('inputs').querySelector('#value-nozzleView')?.closest('.input-group');
  nozzleViewControl.hidden=!nozzleViewGroup;
  if(nozzleViewGroup)nozzleViewControl.append(nozzleViewGroup);
@@ -1916,7 +1916,29 @@ $('pinnedChartExports').onclick=event=>{
  saveChartImage(button,name,format,pinnedFigure);
 };
 
-function syncRayleighHeat(){if(id!=='rayleigh'||(inputs.ductProblem??'Single duct')!=='Single duct')return;let bounds;try{bounds=rayleighHeatBounds(inputs);}catch{return;}if(!bounds)return;const {min,max}=bounds,number=$('value-q'),slider=$('range-q');if(!number||!slider)return;number.min=unitView.value(min,'kJ/kg');number.max=unitView.value(max,'kJ/kg');slider.min=number.min;const sliderMax=inputs.rayleighInput==='Heat transfer + Outlet Mach'&&inputs.targetMach<=1?Math.min(max,Math.max(1000,(inputs.q??0)*1.2,Math.abs(min)*2)):max;slider.max=unitView.value(sliderMax,'kJ/kg');slider.step='any';slider.value=unitView.value(inputs.q,'kJ/kg');const labels=slider.parentElement.querySelector('.range-labels');if(labels){labels.firstElementChild.textContent=fmt(Number(slider.min),6);labels.lastElementChild.textContent=fmt(Number(slider.max),6);}}
+function syncRayleighHeat(){
+ if(id!=='rayleigh'||(inputs.ductProblem??'Single duct')!=='Single duct')return;
+ const inletBranch=$('value-inletBranch');
+ if(inletBranch)inletBranch.closest('.input-group').hidden=inputs.targetMach!==1;
+ let bounds;
+ try{bounds=rayleighHeatBounds(inputs);}catch{return;}
+ const number=$('value-q'),slider=$('range-q');
+ if(!bounds||!number||!slider)return;
+ const {min,max}=bounds;
+ const openEnded=inputs.rayleighInput==='Heat transfer + Outlet Mach'&&!rayleighInverseSupersonic(inputs);
+ const sliderMax=openEnded?Math.min(max,Math.max(1000,(inputs.q??0)*1.2,Math.abs(min)*2)):max;
+ number.min=unitView.value(min,'kJ/kg');
+ number.max=unitView.value(max,'kJ/kg');
+ slider.min=number.min;
+ slider.max=unitView.value(sliderMax,'kJ/kg');
+ slider.step='any';
+ slider.value=unitView.value(inputs.q,'kJ/kg');
+ const labels=slider.parentElement.querySelector('.range-labels');
+ if(labels){
+  labels.firstElementChild.textContent=fmt(Number(slider.min),6);
+  labels.lastElementChild.textContent=fmt(Number(slider.max),6);
+ }
+}
 
 
 function renderExamples(){
