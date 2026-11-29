@@ -25,7 +25,7 @@ test('Bent geometry allows an off-center bend and rejects invalid height or posi
 test('Example dropdown loads the connected plate and Chapter 9 triangular airfoil from the book',()=>{
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8'),start=source.indexOf('function renderExamples(){'),end=source.indexOf('\nfunction knownRayleighData',start),elements=new Map();
  const $=id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);};let solves=0;
- const context=vm.createContext({unitView:createUnitView(),$,id:'airfoil',inputs:defaults('airfoil'),defaults,presetSegments,chapter6BookExamples,stopSweep(){},renderInputs(){},solve(){solves++;},sweepFinished:false,sweepPositioned:false,request:0,timer:undefined,clearTimeout(){}});
+ const context=vm.createContext({unitView:createUnitView(),$,inputDefinitions,structuredClone,updateExampleSelection:undefined,id:'airfoil',inputs:defaults('airfoil'),defaults,presetSegments,chapter6BookExamples,stopSweep(){},renderInputs(){},solve(){solves++;},sweepFinished:false,sweepPositioned:false,request:0,timer:undefined,clearTimeout(){}});
  context.addDataExport=()=>{};
  vm.runInContext(source.slice(source.indexOf('const chapter9TriangleGeometry='),source.indexOf('\nfunction chapter6WallDefaults')),context);
  vm.runInContext(source.slice(start,end),context);context.renderExamples();
@@ -35,6 +35,16 @@ test('Example dropdown loads the connected plate and Chapter 9 triangular airfoi
  $('exampleSelect').onchange({target:{value:'6–15'}});assert.equal(solves,1);
  for(const [k,v]of Object.entries({airfoilShape:'Connected flat plates',M:2.5,alpha:4.2,bookExample:'6–15'}))assert.equal(context.inputs[k],v);
  context.renderExamples();assert.match($('examplesPanel').innerHTML,/zero[- ]thickness/i);
+ $('exampleSelect').value='6–15';
+ const originalAngle=context.inputs.upperSegments[0].angle;
+ context.inputs.upperSegments[0].angle+=1;
+ context.updateExampleSelection();
+ assert.equal($('exampleSelect').value,'');
+ assert.equal($('exampleNote').hidden,true);
+ context.inputs.upperSegments[0].angle=originalAngle;
+ context.updateExampleSelection();
+ assert.equal($('exampleSelect').value,'6–15');
+ assert.equal($('exampleNote').hidden,false);
  $('exampleSelect').onchange({target:{value:'9-7'}});
  const airfoil=context.inputs;
  assert.deepEqual(Array.from($('examplesPanel').innerHTML.matchAll(/value="6–(\d+)"/g),m=>Number(m[1])),[10,11,12,13,14,15]);

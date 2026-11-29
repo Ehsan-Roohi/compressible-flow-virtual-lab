@@ -21,7 +21,7 @@ function setup(current={id:'fanno'}){
  for(const k of ['scene','chart','legend','chartTitle','regionTablePanel','flowRelationsPanel','trackingEventPanel','ductImageNote','ductChartNote','comparison','results','status','isentropicPanel','exportSvg'])$(k);
  const context=vm.createContext({$,current,displayedChart:{title:'Accepted chart'},document:{querySelector:()=>null},
   fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],getSweepPlan(){return {enabled:true,min:.4,max:.9};},
-  id:'fanno',request:4,solvePending:false,inputs:{backRatio:.6},stopAnimation(){},stopSweep(){},syncSweep(){},
+  id:'fanno',request:4,solvePending:false,updateExampleSelection:undefined,inputs:{backRatio:.6},stopAnimation(){},stopSweep(){},syncSweep(){},
   pendingAirfoilScene(){return 'pending illustration';},worker:{postMessage(message){posted.push(message);}}});
  vm.runInContext(solve,context);return {elements,$,context,posted,solve:options=>context.solve(options)};
 }

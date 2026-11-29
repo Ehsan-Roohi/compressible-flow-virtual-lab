@@ -71,7 +71,7 @@ test('Both labs load the correct default and example for each stage order', () =
  const source = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
  const byId = new Map(['examplesPanel', 'exampleSelect'].map(key => [key, {}]));
  const context = vm.createContext({
-  $: key => byId.get(key), experimentDefaults: defaults, id: 'fanno', inputs: {},
+  $: key => byId.get(key), inputDefinitions, structuredClone, updateExampleSelection:undefined, experimentDefaults: defaults, id: 'fanno', inputs: {},
   fannoRayleighMode, fannoRayleighPreset, fannoRayleighExample, rayleighFannoPreset, rayleighFannoExample, stagedDuctDefaults,
   heatedFrictionMode, heatedFrictionPreset, heatedFrictionExample,
   fannoExamples: [], reservoirExamples: [], rayleighBookExamples: {}, request: 0, timer: 0,

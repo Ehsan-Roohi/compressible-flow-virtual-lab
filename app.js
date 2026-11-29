@@ -56,27 +56,11 @@ import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261129-supply-pressure-difference';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-cone-freestream';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
-const nozzleExampleCases=nozzleExamples.map(({value})=>{
- const preset=defaults('nozzle',{bookExample:value});
- const keys=inputDefinitions('nozzle',preset)
-  .map(field=>field.key).filter(key=>!['nozzleView','plotProperty'].includes(key));
- return {value,preset,keys};
-});
-function matchingNozzleExample(inputs){
- return nozzleExampleCases.find(({preset,keys})=>keys.every(key=>{
-  const expected=preset[key],actual=inputs[key];
-  if(actual===expected)return true;
-  return typeof expected==='number'&&Number.isFinite(actual)&&
-   Math.abs(actual-expected)<=1e-9*Math.max(1,Math.abs(expected));
- }))?.value??'';
-}
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
 const coneBookPreset={
  bodyGeometry:'Cone',fluid:'Air',M:2,thetaCone:9,p1:7,T1:217,
  temperatureInput:'Static temperature',inletPressureType:'Static pressure',
 };
-const coneExampleChanged=()=>id==='cone'&&inputs.bookExample==='10-1'&&
- Object.entries(coneBookPreset).some(([key,value])=>inputs[key]!==value);
 const rayleighBookExamples={
  '4–1':rayleighBookInputs,
  '4–2':{ductProblem:'Single duct',rayleighInput:'Outlet Mach',M1:1.5,targetMach:3,p1:68.95,T1:300},
@@ -235,6 +219,7 @@ function displayMeasurements(...containers){
  }
 }let id='rayleigh',inputs={},request=0,current=null,pinned=null,timer,animation=false,frame,lastFrame=0,sceneTime=.001,fieldQuantity='pressure';
 let pendingCustomChannel=false,pendingLegacyCorner=null;
+let updateExampleSelection;
 let displayedChart=null,chartChoices=[],plotSelection={};
 const chartPins=[];
 let nextChartPin=1,pinnedFigure;
@@ -920,7 +905,7 @@ if(commitOutletMach){
  n.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();n.blur();}};
 }
 if(r)r.oninput=()=>{stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;const previousFirst=inputs.thetaUpper;inputs[x.key]=unitView.inputValue(Number(r.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper'){inputs.thetaLower+=previousFirst-inputs.thetaUpper;renderInputs();}n.value=r.value;if(id==='nozzle'&&x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch'))){renderInputs();}syncRayleighHeat();schedule(x.key==='backRatio'||(id==='rayleigh'&&x.key==='q'));};}syncNozzleBackPressureBranch();syncSweep();syncRayleighHeat();refreshChapterLayout();}
-function schedule(stream=false){if(coneExampleChanged())renderExamples();clearTimeout(timer);timer=setTimeout(()=>solve({stream}),id==='cone'?240:70);}
+function schedule(stream=false){clearTimeout(timer);timer=setTimeout(()=>solve({stream}),id==='cone'?240:70);}
 function pendingAirfoilScene(){
  if(id!=='airfoil')return '<div class="error-display" style="color:#7f927d">Solving the physical model…</div>';
  try{return sceneSVG({kind:'airfoil',geometry:airfoilGeometry(inputs),models:[],alpha:(inputs.alpha??0)*Math.PI/180},inputs).svg;}
@@ -1004,14 +989,13 @@ function showSolveFailure(status,message){
  if(status==='Check inputs')showSolveRangeHint();
 }
 function solve({stream=false}={}){
- if(id==='nozzle'&&$('exampleSelect')?.value!==matchingNozzleExample(inputs))renderExamples();
-
  if(id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0]){
   const plan=getSweepPlan();if(plan.enabled&&Number.isFinite(inputs.backRatio)){
    inputs.backRatio=Math.max(plan.min,Math.min(plan.max,inputs.backRatio));
    for(const key of ['value-backRatio','range-backRatio']){const control=$(key);if(control)control.value=inputs.backRatio;}
   }
  }
+ updateExampleSelection?.();
  // Keep the accepted view mounted while a pressure-sweep frame is calculated.
  // Hiding tables/notes here collapses the page and triggers browser scroll anchoring.
  const keepView=stream&&current?.id===id;
@@ -2014,35 +1998,23 @@ function syncRayleighHeat(){
 
 
 function renderExamples(){
- if(id==='cone'&&coneExampleChanged())inputs.bookExample='';
- const selectedValue=id==='nozzle'?matchingNozzleExample(inputs):inputs.bookExample;
  const box=$('examplesPanel');let entries=[];
- const load=(preset,bookExample)=>{
-  const wallSolver=id==='wall'?{channelSolver:channelSolverName(inputs.channelSolver)}:{};
-  inputs={...defaults(id,preset),...preset,bookExample,...wallSolver};
-  if(id==='tube'){
-   const slider=$('unsteadyProfileTime');
-   slider.min='0';slider.step='0.001';slider.value=bookExample==='7–10'?'0.1875':bookExample==='7–3'?'0.067':'0.133';
-  }
- };
- if(id==='tube')entries=[{value:'7–1',label:'Moving normal shock',note:'Air is initially at rest at 300 K and the shock pressure ratio is 10. Find the shock and induced gas speeds, then follow the reflection at the closed end.',apply:()=>{stopAnimation();load(movingNormalShockPreset,movingNormalShockPreset.bookExample);}}];
- if(id==='tube')entries.push({value:'7–2',label:'Single-stage piston',note:'A piston moving at 150 m/s compresses stationary air at 298 K. Find the resulting shock speed.',apply:()=>{stopAnimation();load(pistonExamplePresets['Single-stage piston'],'7–2');}});
- if(id==='tube')entries.push({value:'7–3',label:'Two successive shocks',note:'The piston speed in helium rises from 25 to 50 m/s after 1 s. Find where and when the shocks merge, then follow the reflected wave.',apply:()=>{stopAnimation();load(pistonExamplePresets['Two-stage piston'],'7–3');}});
- if(id==='tube')entries.push({value:'7–4',label:'Sudden valve closure',note:'Close the valve on air flowing at 60 m/s, 101 kPa and 300 K. Follow the upstream-moving shock and the reflected waves.',apply:()=>{stopAnimation();load({unsteadyExperiment:valveExperiment,valveInletSpeed:60,p1:101,T1:300},'7–4');}});
- if(id==='tube')entries.push({value:'7–7',label:'Shock into moving gas',note:'Air at 300 K approaches the shock at 200 m/s. Use p₂/p₁ = 10 to find the wave speeds and post-shock laboratory-frame state.',apply:()=>{stopAnimation();load({tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,tubeInitialVelocity:-200,p1:100,T1:300,T4:300},'7–7');}});
- if(id==='tube')entries.push({value:'7–10',label:'Sinusoidal piston',note:'A piston drives one 100 Hz cycle in a 6 m closed tube with ε = 0.01. Compare the numerical and small-disturbance solutions before reflections.',apply:()=>{stopAnimation();load(pistonExamplePresets['Sinusoidal piston'],'7–10');plotSelection.tube='tube-profile-sine-u';}});
+ if(id==='tube')entries=[{value:'7–1',label:'Moving normal shock',note:'Air is initially at rest at 300 K and the shock pressure ratio is 10. Find the shock and induced gas speeds, then follow the reflection at the closed end.',inputs:movingNormalShockPreset}];
+ if(id==='tube')entries.push({value:'7–2',label:'Single-stage piston',note:'A piston moving at 150 m/s compresses stationary air at 298 K. Find the resulting shock speed.',inputs:pistonExamplePresets['Single-stage piston']});
+ if(id==='tube')entries.push({value:'7–3',label:'Two successive shocks',note:'The piston speed in helium rises from 25 to 50 m/s after 1 s. Find where and when the shocks merge, then follow the reflected wave.',inputs:pistonExamplePresets['Two-stage piston']});
+ if(id==='tube')entries.push({value:'7–4',label:'Sudden valve closure',note:'Close the valve on air flowing at 60 m/s, 101 kPa and 300 K. Follow the upstream-moving shock and the reflected waves.',inputs:{unsteadyExperiment:valveExperiment,valveInletSpeed:60,p1:101,T1:300}});
+ if(id==='tube')entries.push({value:'7–7',label:'Shock into moving gas',note:'Air at 300 K approaches the shock at 200 m/s. Use p₂/p₁ = 10 to find the wave speeds and post-shock laboratory-frame state.',inputs:{tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,tubeInitialVelocity:-200,p1:100,T1:300,T4:300}});
+ if(id==='tube')entries.push({value:'7–10',label:'Sinusoidal piston',note:'A piston drives one 100 Hz cycle in a 6 m closed tube with ε = 0.01. Compare the numerical and small-disturbance solutions before reflections.',inputs:pistonExamplePresets['Sinusoidal piston']});
  if(id==='tube'){
-  entries.push({value:'7–13',label:'Finite shock tube',note:'The driver is 4 m long at 200 kPa and 20 °C. The driven chamber is 6 m long at 5 kPa and 25 °C. Find the wave arrival times 3 m downstream of the diaphragm.',apply:()=>{stopAnimation();load({tubeDomain:finiteTubeMode,tubeInput:'Chamber pressures',p4:200,p1:5,T4:293.15,T1:298.15,finiteDriverLength:4,finiteDrivenLength:6},'7–13');}});
+  entries.push({value:'7–13',label:'Finite shock tube',note:'The driver is 4 m long at 200 kPa and 20 °C. The driven chamber is 6 m long at 5 kPa and 25 °C. Find the wave arrival times 3 m downstream of the diaphragm.',inputs:{tubeDomain:finiteTubeMode,tubeInput:'Chamber pressures',p4:200,p1:5,T4:293.15,T1:298.15,finiteDriverLength:4,finiteDrivenLength:6}});
  }
  if(id==='normal')entries=[
-  {value:normalBookPreset.bookExample,label:'Downstream shock state',note:'For air at M₁ = 2, p₁ = 137.9 kPa and T₁ = 277.78 K, find the downstream state, stagnation-pressure loss and entropy increase.',apply:()=>load(normalBookPreset,normalBookPreset.bookExample)},
-  {value:'3-2',label:'Shock ratios and entropy',note:'Find the shock property ratios and entropy increase for air at M₁ = 1.8. The dimensional results use p₁ = 101 kPa and T₁ = 300 K.',apply:()=>load({M1:1.8,p1:101,T1:300},'3-2')},
+  {value:normalBookPreset.bookExample,label:'Downstream shock state',note:'For air at M₁ = 2, p₁ = 137.9 kPa and T₁ = 277.78 K, find the downstream state, stagnation-pressure loss and entropy increase.',inputs:normalBookPreset},
+  {value:'3-2',label:'Shock ratios and entropy',note:'Find the shock property ratios and entropy increase for air at M₁ = 1.8. The dimensional results use p₁ = 101 kPa and T₁ = 300 K.',inputs:{M1:1.8,p1:101,T1:300}},
  ];
- if(id==='nozzle')entries=nozzleExamples.map(entry=>({...entry,apply:()=>selectNozzleInputs({bookExample:entry.value})}));
- if(id==='nozzle-design')entries=nozzleMocExamples.map(entry=>({...entry,apply:()=>load({
-  bookExample:entry.value,nozzleMocMethod:inputs.nozzleMocMethod,nozzleMocTarget:inputs.nozzleMocTarget
- },entry.value)}));
- if(id==='fanno')entries=fannoExamples.map(e=>({value:'5–'+e.number,label:e.title,note:e.note,apply:()=>load(e.inputs,'5–'+e.number)}));
+ if(id==='nozzle')entries=nozzleExamples;
+ if(id==='nozzle-design')entries=nozzleMocExamples;
+ if(id==='fanno')entries=fannoExamples.map(e=>({value:'5–'+e.number,label:e.title,note:e.note,inputs:e.inputs}));
  if(id==='rayleigh'){
   const cases=Object.entries(rayleighBookExamples);
   cases.push(...reservoirExamples.filter(([,preset])=>preset.ductSolve!=='Sonic outlet'));
@@ -2059,54 +2031,114 @@ function renderExamples(){
   };
   entries=cases.map(([name,preset])=>{
    const {title,note}=descriptions[name];
-   return {value:name,label:title,note,apply:()=>{load(preset,name);if(name==='4–1')plotSelection.rayleigh='rayleigh-axial-pressure';}};
+   return {value:name,label:title,note,inputs:preset};
   });
  }
  if(['rayleigh','fanno'].includes(id))entries.push(
   {value:fannoRayleighExample,label:'Fanno + Rayleigh',numbered:false,
    note:'Air passes through the Fanno section and is then heated to Mach 1 in the Rayleigh section.',
-   apply:()=>load(fannoRayleighPreset,fannoRayleighExample)},
+   inputs:fannoRayleighPreset},
   {value:rayleighFannoExample,label:'Rayleigh → Fanno · Known heat and friction',numbered:false,
    note:'Add 35 kJ/kg in the Rayleigh section, then apply Fanno friction with a Fanning factor of 0.005, a length of 3.3 m and a hydraulic diameter of 0.305 m. Find the outlet Mach number.',
-   apply:()=>load(rayleighFannoPreset,rayleighFannoExample)},
+   inputs:rayleighFannoPreset},
   {value:heatedFrictionExample,label:'Constant wall temperature',menuNumber:1,menuGroup:'Simultaneous heat + friction',
    note:'Air enters at Mach 0.5 with a wall-to-inlet stagnation temperature ratio of 4 and a Fanning factor of 0.005. The section at L/D ≈ 1.68 has T₀/T₀₁ = 1.05.',
-   apply:()=>load(heatedFrictionPreset,heatedFrictionExample)},
+   inputs:heatedFrictionPreset},
  );
  if(id==='wall'||id==='collision'||id==='airfoil'){
   const cases=chapter6BookExamples.filter(e=>e.lab===(id==='airfoil'?'airfoil':'wall'));
-  entries=cases.map(e=>({...e,apply:()=>{
-   if(id!==e.lab){openChapter6Example(e.value);return false;}
-   load(e.inputs,e.value);
-   if(e.number===4||e.number===5||e.number===7)plotSelection.wall='pressure-turning';
-   if(e.number===9)plotSelection.wall='inlet-p-theta';
-  }}));
+  entries=cases;
  }
  if(id==='wall'){
-  for(const [code,label,segments] of [['6–P1a','Single 15° inlet ramp',[{angle:15,length:1}]],['6–P1b','Two inlet ramps · 7° + 8° turns',[{angle:7,length:.5},{angle:15,length:.5}]]])entries.push({value:code,label,note:'M₁ = 2.5, p₁ = 11.6 kPa, T₁ = 216.65 K. Lengths and cowl clearance are illustrative; angles are absolute to horizontal. Sequential oblique shocks followed by a normal shock.',apply:()=>{inputs={...inputs,...multiRampProblemPreset,inletLowerSegments:segments,bookExample:code};}});
-  entries.push({value:'expansion',label:'Expanding channel',apply:()=>load(expansionChannelPreset,'expansion')});
-  for(const [value,label] of [['reflection','Shock reflections'],['shock-fan','Shock + expansion'],['fans','Two expansion fans']])entries.push({value,label,apply:()=>{inputs={...inputs,...trackingPreset(value),channelSolver:inputs.channelSolver,bookExample:value};}});
+  for(const [code,label,segments] of [['6–P1a','Single 15° inlet ramp',[{angle:15,length:1}]],['6–P1b','Two inlet ramps · 7° + 8° turns',[{angle:7,length:.5},{angle:15,length:.5}]]])entries.push({value:code,label,note:'M₁ = 2.5, p₁ = 11.6 kPa, T₁ = 216.65 K. Lengths and cowl clearance are illustrative; angles are absolute to horizontal. Sequential oblique shocks followed by a normal shock.',inputs:{...multiRampProblemPreset,inletLowerSegments:segments}});
+  entries.push({value:'expansion',label:'Expanding channel',inputs:expansionChannelPreset});
+  for(const [value,label] of [['reflection','Shock reflections'],['shock-fan','Shock + expansion'],['fans','Two expansion fans']])entries.push({value,label,inputs:trackingPreset(value)});
  }
 
- if(id==='airfoil')entries.push({value:'9-7',label:'Linearized triangular airfoil',note:'At Mach 2, the upper surface peaks at x/c = 0.5 and y/c = 0.1 above a flat lower surface. Vary incidence from −10° to +10° and compare lift and wave drag.',apply:()=>{
-  load(chapter9Triangle,'9-7');
- }});
+ if(id==='airfoil')entries.push({value:'9-7',label:'Linearized triangular airfoil',note:'At Mach 2, the upper surface peaks at x/c = 0.5 and y/c = 0.1 above a flat lower surface. Vary incidence from −10° to +10° and compare lift and wave drag.',inputs:chapter9Triangle});
  if(id==='cone')entries=[{
   value:'10-1',label:'Conical shock',
   note:'Air at M∞ = 2, static p∞ = 7 kPa and static T∞ = 217 K flows over a cone with an 18° full angle (9° half-angle). Find the flow deflection just behind the shock and compare Mach number, pressure and temperature there and on the cone surface.',
-  apply:()=>load(coneBookPreset,'10-1'),
+  inputs:coneBookPreset,
  }];
- if(id==='balances')entries=[['nozzle','Balanced nozzle'],['shock','Normal shock']].map(([value,label])=>({value,label,apply:()=>{inputs={...defaults(id),...controlVolumePreset(value,{gamma:inputs.gamma,R:inputs.R}),fluid:inputs.fluid,bookExample:value};}}));
- if(id==='balances')entries.push({value:'perturb',label:'Increase outlet pressure 10%',apply:()=>{inputs.p2*=1.1;inputs.bookExample='perturb';}});
- box.hidden=!entries.length;box.onclick=null;box.innerHTML='';if(!entries.length)return;
- entries=entries.map((entry,index)=>entry.numbered===false?entry:{...entry,label:`Example ${entry.menuNumber??index+1} · ${entry.label}`});
- const selected=entries.find(e=>e.value===selectedValue);
- const placeholder=id==='nozzle'?'Custom case':'Select example…';
- const option=e=>`<option value="${e.value}" ${selected===e?'selected':''}>${e.label}</option>`;
- const heatedExamples=entries.filter(e=>e.menuGroup);
+ if(id==='balances')entries=[['nozzle','Balanced nozzle'],['shock','Normal shock']].map(([value,label])=>({value,label,inputs:{...controlVolumePreset(value,{gamma:inputs.gamma,R:inputs.R}),fluid:inputs.fluid,gamma:inputs.gamma,R:inputs.R}}));
+ if(id==='balances')entries.push({value:'perturb',label:'Increase outlet pressure 10%',apply:()=>{inputs={...inputs,p2:inputs.p2*1.1,bookExample:'perturb'};}});
+ box.hidden=!entries.length;box.onclick=null;
+ updateExampleSelection=undefined;
+ if(!entries.length){box.replaceChildren();return;}
+ const cases=entries.map((entry,index)=>{
+  const preset=exampleInputs(entry);
+  return {...entry,preset,keys:preset?exampleInputKeys(preset):[],menuLabel:entry.numbered===false
+   ?entry.label:`Example ${entry.menuNumber??index+1} · ${entry.label}`};
+ });
+ const selectedCase=()=>{
+  const matches=entry=>entry.preset&&entry.keys.every(key=>sameExampleValue(inputs[key],entry.preset[key]));
+  const requested=cases.find(e=>e.value===inputs.bookExample);
+  return requested&&matches(requested)?requested:cases.find(matches);
+ };
+ const selected=selectedCase();
+ const option=e=>`<option value="${e.value}" ${selected===e?'selected':''}>${e.menuLabel}</option>`;
+ const heatedExamples=cases.filter(e=>e.menuGroup);
  const heatedOptions=heatedExamples.length?`<optgroup label="${heatedExamples[0].menuGroup}">${heatedExamples.map(option).join('')}</optgroup>`:'';
- box.innerHTML=`<div class="input-group"><div class="input-top"><label for="exampleSelect">Examples</label></div><select id="exampleSelect"><option value="" disabled ${selected?'':'selected'}>${placeholder}</option>${entries.filter(e=>!e.menuGroup).map(option).join('')}${heatedOptions}</select>${selected?.note?`<p class="control-hint">${unitView.text(selected.note)}</p>`:''}</div>`;
- $('exampleSelect').onchange=e=>{const entry=entries.find(x=>x.value===e.target.value);if(!entry)return;stopSweep();sweepFinished=false;sweepPositioned=false;request++;clearTimeout(timer);if(entry.apply()===false)return;renderInputs();solve();};
+ box.innerHTML=`<div class="input-group"><div class="input-top"><label for="exampleSelect">Examples</label></div><select id="exampleSelect"><option value="" disabled ${selected?'':'selected'}>Custom case</option>${cases.filter(e=>!e.menuGroup).map(option).join('')}${heatedOptions}</select><p id="exampleNote" class="control-hint" ${selected?.note?'':'hidden'}>${selected?.note?unitView.text(selected.note):''}</p></div>`;
+ const select=$('exampleSelect');
+ updateExampleSelection=()=>{
+  const entry=selectedCase(),value=entry?.value??'';
+  if(select.value===value)return;
+  select.value=value;
+  const note=$('exampleNote');
+  note.hidden=!entry?.note;
+  note.textContent=entry?.note?unitView.text(entry.note):'';
+ };
+ select.onchange=e=>{
+  const entry=cases.find(x=>x.value===e.target.value);if(!entry)return;
+  stopSweep();sweepFinished=false;sweepPositioned=false;request++;clearTimeout(timer);
+  if(entry.lab&&id!==entry.lab){openChapter6Example(entry.value);return;}
+  if(id==='nozzle')selectNozzleInputs({bookExample:entry.value});
+  else if(entry.apply)entry.apply();
+  else inputs=structuredClone(entry.preset);
+  if(id==='tube'){
+   stopAnimation();
+   const slider=$('unsteadyProfileTime');
+   slider.min='0';slider.step='0.001';slider.value=entry.value==='7–10'?'0.1875':entry.value==='7–3'?'0.067':'0.133';
+   if(entry.value==='7–10')plotSelection.tube='tube-profile-sine-u';
+  }
+  if(id==='rayleigh'&&entry.value==='4–1')plotSelection.rayleigh='rayleigh-axial-pressure';
+  if(id==='wall'&&[4,5,7].includes(entry.number))plotSelection.wall='pressure-turning';
+  if(id==='wall'&&entry.number===9)plotSelection.wall='inlet-p-theta';
+  renderInputs();solve();
+ };
+}
+
+function exampleInputs(entry){
+ const {value,inputs:preset}=entry;
+ if(entry.lab&&id!==entry.lab||entry.apply)return null;
+ if(id==='nozzle')return defaults(id,{bookExample:value});
+ if(id==='nozzle-design')return defaults(id,{bookExample:value,nozzleMocMethod:inputs.nozzleMocMethod,nozzleMocTarget:inputs.nozzleMocTarget});
+ const base=defaults(id,preset);
+ const example={...base,...preset,bookExample:value};
+ if(id==='rayleigh'&&preset.rayleighInput==='Outlet Mach + stagnation temperatures')example.rayleighInput=base.rayleighInput;
+ if(id==='wall'){
+  example.channelSolver=channelSolverName(inputs.channelSolver);
+  if(example.wallShape!=='Custom wall')example.boundaryMode='Single wall';
+ }
+ return example;
+}
+
+function exampleInputKeys(preset){
+ const displayFields=['nozzleView','plotProperty','cornerView','mocStation','mocLines','comparisonStation','trackingStation'];
+ const keys=inputDefinitions(id,preset).map(field=>field.key).filter(key=>!displayFields.includes(key));
+ if(id==='wall')keys.push('wallShape','boundaryMode','customInteraction');
+ if(id==='airfoil')keys.push('geometryInput','lowerSegments');
+ return keys;
+}
+
+function sameExampleValue(actual,expected){
+ if(actual===expected)return true;
+ if(typeof expected==='number')return Number.isFinite(actual)&&Math.abs(actual-expected)<=1e-9*Math.max(1,Math.abs(expected));
+ if(!expected||typeof expected!=='object'||!actual||typeof actual!=='object')return false;
+ const keys=Object.keys(expected);
+ return keys.length===Object.keys(actual).length&&keys.every(key=>sameExampleValue(actual[key],expected[key]));
 }
 
 function knownRayleighData(mode,group){
