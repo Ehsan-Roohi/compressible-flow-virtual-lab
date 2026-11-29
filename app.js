@@ -1181,7 +1181,7 @@ function renderFlowRelations(d){
  if(!t){box.innerHTML='';return;}
  let content=box;
  if(d.id==='fanno'){
-  let detail=box.querySelector('details');
+  let detail=box.querySelector(':scope > details.reference-detail');
   if(!detail){
    detail=document.createElement('details');detail.className='reference-detail';
    detail.append(document.createElement('summary'),document.createElement('div'));box.replaceChildren(detail);
