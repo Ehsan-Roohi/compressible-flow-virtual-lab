@@ -29,11 +29,16 @@ test('the critical Mach lab keeps the airfoil route first and exposes only its r
  const chapter = chapters.find(([number]) => number === 9);
  assert.deepEqual(chapter[3], ['airfoil', 'critical-mach']);
  const id = 'critical-mach';
- assert.deepEqual(inputDefinitions(id).map(({key}) => key),
-  ['gamma', 'criticalPressureSource', 'criticalNacaCode', 'criticalAlpha', 'compressibilityCorrection']);
+ const automaticFields = inputDefinitions(id, defaults(id));
+ assert.deepEqual(automaticFields.map(({key}) => key),
+  ['fluid', 'gamma', 'criticalPressureSource', 'criticalNacaCode', 'criticalAlpha', 'compressibilityCorrection']);
+ assert.ok(automaticFields[0].options.includes('Custom gas'));
+ assert.equal(automaticFields[1].readOnly, true);
  const inputs = {...defaults(id), criticalPressureSource: manualPressure};
  assert.deepEqual(inputDefinitions(id, inputs).map(({key}) => key),
-  ['gamma', 'criticalPressureSource', 'minimumIncompressibleCp', 'compressibilityCorrection']);
+  ['fluid', 'gamma', 'criticalPressureSource', 'minimumIncompressibleCp', 'compressibilityCorrection']);
+ const customGamma = inputDefinitions(id, {...inputs, fluid: 'Custom gas'}).find(({key}) => key === 'gamma');
+ assert.equal(customGamma.readOnly, false);
  assert.equal(inputs.compressibilityCorrection, criticalMachMethods[0]);
  const data = calculate(id, inputs);
  assert.equal(data.rows[0].value, data.result.mach);
