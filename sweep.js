@@ -21,7 +21,7 @@ export function pressureSweepPlan(x={}){
  }
  add(max,type==='Diverging'?'Fixed-inlet pressure limit':'No flow · equal reservoir/back pressure');
  marks.sort((a,b)=>a.pressure-b.pressure);marks=marks.filter((m,i)=>i===0||Math.abs(m.pressure-marks[i-1].pressure)>1e-12);
- return {enabled:true,min,max,milestones:marks,message:type==='Diverging'?'Stops at the shock-at-inlet limit; the prescribed inlet Mach cannot be maintained above it.':'Geometry and inlet stagnation conditions stay fixed; only back pressure changes.'};
+ return {enabled:true,min,max,milestones:marks,message:type==='Diverging'?'Stops at the shock-at-inlet limit; the prescribed inlet Mach cannot be maintained above it.':'Geometry and specified inlet conditions stay fixed as the back-pressure ratio changes.'};
 }
 export function advancePressure(value,plan,direction,step){
  if(!plan.enabled||![1,-1].includes(direction)||!Number.isFinite(value)||!Number.isFinite(step)||step<=0)throw new Error('Invalid pressure sweep step.');

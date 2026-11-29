@@ -1,5 +1,6 @@
 import {valveExperiment} from './valve-closure.js';
-import {isentropic,nozzle} from './physics.js';
+import {isentropic,nozzle} from './physics.js?v=20261129-absolute-back-pressure';
+import {absoluteNozzleBackPressure,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 const total=type=>String(type).startsWith('Stagnation');
 export const stateInputDefaults={nozzlePressureType:'Stagnation pressure',nozzleTemperatureType:'Stagnation temperature',driverPressureType:'Static pressure',driverTemperatureType:'Static temperature',supplyTemperatureType:'Stagnation temperature',inverseTemperatureType:'Stagnation temperature',outletTemperatureType:'Stagnation temperature',outletPressureType:'Static pressure'};
 const reference=x=>x.ductSolve==='Upstream reference + sonic outlet'||x.ductProblem==='Upstream adjustment to sonic outlet';
@@ -36,6 +37,7 @@ export function normalizeStateInputs(id,raw){
  let x={...raw,_stateInputsResolved:true};const g=x.gamma??1.4;
  if(['rayleigh','fanno'].includes(id))return x; // Mach may still be unknown; handled with duct equations.
  if(id==='nozzle'){
+  if(nozzleUsesAbsoluteBackPressure(x))Object.assign(x,absoluteNozzleBackPressure(x));
   const M=x.nozzleType==='Diverging'?x.MIn:nozzle({...x,p0:100000,T0:400,minArea:.0006}).points[0].M;
   const iso=isentropic(M,g);
   if(x.nozzlePressureType==='Static pressure')x.p0*=iso.p0p;

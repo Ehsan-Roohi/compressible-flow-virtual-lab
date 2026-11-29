@@ -4,6 +4,7 @@ import {calculate, defaults, inputDefinitions} from './labs.js';
 import {plotOptions} from './plot-options.js';
 import {chartSVG} from './graphics.js';
 import {nozzleBookInputs, nozzleBookPlotKey, nozzleExamples, nozzleModeDefaults, nozzleSolveModes, nozzleDesignTargets, nozzlePressureTargets, nozzleSizingInputs} from './nozzle-book.js';
+import {nozzleBackPressureInputs, nozzleBackPressureBranches} from './nozzle-back-pressure.js';
 
 function plots(overrides = {}) {
   return plotOptions(calculate('nozzle', {...defaults('nozzle'), ...nozzleBookInputs, ...overrides}));
@@ -129,6 +130,63 @@ test('Required reservoir pressure matches the selected regime at the specified b
   assert.equal(input.find(f=>f.key==='nozzleExitPressure').label,'Back pressure');
   assert.deepEqual(input.find(f=>f.key==='nozzlePressureTarget').options,Object.values(nozzlePressureTargets));
   assert.ok(!inputDefinitions('nozzle',defaults('nozzle')).some(f=>f.key==='nozzlePressureTarget'));
+});
+
+test('Absolute back pressure reproduces ratio input and reports the actual solved pressures',()=>{
+  const id='nozzle',base={...defaults(id),p0:100,areaRatio:3,nozzleSolve:nozzleSolveModes[0]};
+  for(const variant of [
+    {nozzlePressureType:'Stagnation pressure',backRatio:.2},
+    {nozzlePressureType:'Static pressure',backRatio:.5},
+    {nozzleType:'Converging',contractionRatio:2.2,nozzlePressureType:'Static pressure',backRatio:.88},
+    {nozzleType:'Diverging',outletCondition:'Specified back pressure',MIn:2,nozzlePressureType:'Static pressure',backRatio:.07},
+  ]){
+    const inputs={...base,...variant};
+    const forward=calculate(id,inputs);
+    const absolute={...inputs,nozzleBackPressureInput:nozzleBackPressureInputs.absolute,
+      nozzleAbsoluteBackPressure:forward.result.backPressure/1000};
+    const data=calculate(id,absolute);
+    near(data.result.backRatio,forward.result.backRatio,1e-9);
+    near(data.result.p0,forward.result.p0,1e-6);
+    near(data.result.backPressure,forward.result.backPressure,1e-6);
+    assert.equal(data.result.regime,forward.result.regime);
+    const pressureLabel=variant.nozzleType==='Diverging'?'Inlet stagnation pressure':'Reservoir stagnation pressure';
+    near(data.rows.find(r=>r.label===pressureLabel).value,data.result.p0/1000,1e-9);
+    near(data.rows.find(r=>r.label==='Back pressure').value,absolute.nozzleAbsoluteBackPressure,1e-9);
+    const fields=inputDefinitions(id,absolute);
+    assert.ok(fields.some(f=>f.key==='nozzleAbsoluteBackPressure'));
+    assert.ok(!fields.some(f=>f.key==='backRatio'));
+  }
+  const outside=calculate(id,{...base,nozzleBackPressureInput:nozzleBackPressureInputs.absolute,nozzleAbsoluteBackPressure:20});
+  assert.ok(Math.abs(outside.result.exitPressure-outside.result.backPressure)>1000);
+});
+
+test('Static inlet with absolute back pressure retains both branches when both exist',()=>{
+  const id='nozzle',base={...defaults(id),nozzleSolve:nozzleSolveModes[0],nozzlePressureType:'Static pressure',p0:100,areaRatio:3,
+    nozzleBackPressureInput:nozzleBackPressureInputs.absolute,nozzleAbsoluteBackPressure:100.89412814271122};
+  const {choked,unchoked}=nozzleBackPressureBranches;
+  const a=calculate(id,{...base,nozzleBackPressureBranch:choked});
+  const b=calculate(id,{...base,nozzleBackPressureBranch:unchoked});
+  assert.ok(a.inputs.nozzleBackPressureAmbiguous&&b.inputs.nozzleBackPressureAmbiguous);
+  assert.equal(a.result.regime,'Internal normal shock');
+  assert.equal(b.result.regime,'Unchoked · subsonic');
+  near(a.result.p0/1000,105.401810486,1e-8);
+  near(b.result.p0/1000,101.913260750,1e-8);
+  for(const {result} of [a,b]){
+    near(result.points[0].P/1000,100,1e-8);
+    near(result.backPressure/1000,base.nozzleAbsoluteBackPressure,1e-8);
+  }
+  assert.throws(()=>calculate(id,{...base,nozzleAbsoluteBackPressure:110}),/admit no forward flow/);
+  assert.throws(()=>calculate(id,{...base,areaRatio:2.2,nozzleAbsoluteBackPressure:100}),/admit a range of flow rates/);
+  const narrow={...base,areaRatio:1.02,gamma:1.1,nozzleBackPressureInput:nozzleBackPressureInputs.ratio};
+  const limits=calculate(id,narrow).result;
+  for(const [limit,regime] of [['onset','Sonic throat · subsonic exit'],['exitShock','Normal shock at exit']]){
+    const {result}=calculate(id,{...narrow,backRatio:limits[limit]});
+    const solved=calculate(id,{...narrow,nozzleBackPressureInput:nozzleBackPressureInputs.absolute,
+      nozzleAbsoluteBackPressure:result.backPressure/1000});
+    assert.equal(solved.result.regime,regime);
+    assert.equal(solved.result.backRatio,limits[limit]);
+    assert.equal(solved.result.minimumMach,1);
+  }
 });
 
 test('Nozzle modes select the corresponding chapter defaults',()=>{

@@ -47,16 +47,18 @@ export function shockTube({p1=5000,p4=200000,T1=298.15,T4=293.15,gamma1:g1=1.4,g
 export function cdNozzlePressureRatios(areaRatio,gamma=1.4){
  const MeSub=machFromArea(areaRatio,'subsonic',gamma),MeSup=machFromArea(areaRatio,'supersonic',gamma);
  const onset=1/isentropic(MeSub,gamma).p0p,design=1/isentropic(MeSup,gamma).p0p;
- return {MeSup,onset,design,exitShock:design*normalShock(MeSup,gamma).p};
+ return {MeSub,MeSup,onset,design,exitShock:design*normalShock(MeSup,gamma).p};
 }
 function cdNozzle({areaRatio:Ae=2,backRatio:pb=.8,gamma:g=1.4}={}){
  gas(g);requireValue(finite(Ae,pb)&&Ae>1&&pb>0&&pb<=1,'Require Ae/At > 1 and 0 < pb/p01 ≤ 1.');
- const {MeSup,onset,design,exitShock}=cdNozzlePressureRatios(Ae,g);
+ const {MeSub,MeSup,onset,design,exitShock}=cdNozzlePressureRatios(Ae,g);
  let regime,As=null,Astar1=1,Astar2=1,loss=1,Me,root;
  function shockAt(S){let M1=machFromArea(S,'supersonic',g),n=normalShock(M1,g),Ast2=S/areaMach(n.M2,g),me=machFromArea(Ae/Ast2,'subsonic',g);return {M1,n,Ast2,Me:me,pb:n.p0/isentropic(me,g).p0p};}
  if(pb===1){regime='No flow';Me=0;Astar1=0;}
- else if(pb>=onset){regime=Math.abs(pb-onset)<1e-12?'Sonic throat · subsonic exit':'Unchoked · subsonic';Me=Math.sqrt(2/(g-1)*(pb**(-(g-1)/g)-1));Astar1=Ae/areaMach(Me,g);}
- else if(pb>=exitShock){regime=pb===exitShock?'Normal shock at exit':'Internal normal shock';root=bisect(S=>shockAt(S).pb-pb,1,Ae);As=root.value;let s=shockAt(As);Me=s.Me;loss=s.n.p0;Astar2=s.Ast2;}
+ else if(pb===onset){regime='Sonic throat · subsonic exit';Me=MeSub;}
+ else if(pb>onset){regime=Math.abs(pb-onset)<1e-12?'Sonic throat · subsonic exit':'Unchoked · subsonic';Me=Math.sqrt(2/(g-1)*(pb**(-(g-1)/g)-1));Astar1=Ae/areaMach(Me,g);}
+ else if(pb===exitShock){regime='Normal shock at exit';As=Ae;const s=normalShock(MeSup,g);Me=s.M2;loss=s.p0;Astar2=Ae/areaMach(Me,g);}
+ else if(pb>exitShock){regime='Internal normal shock';root=bisect(S=>shockAt(S).pb-pb,1,Ae);As=root.value;let s=shockAt(As);Me=s.Me;loss=s.n.p0;Astar2=s.Ast2;}
  else {regime=Math.abs(pb-design)<1e-10?'Ideally expanded':pb>design?'Overexpanded · external adjustment':'Underexpanded · external adjustment';Me=MeSup;}
  const At=1,xt=.28,L=1,half=a=>Math.sqrt(a)*.12;let points=[];for(let x of linspace(0,L,181)){let A=x<=xt?1+1.2*((xt-x)/xt)**2:1+(Ae-1)*((x-xt)/(L-xt))**2;let m,p;
   if(pb===1){m=0;p=1;}else if(pb>=onset){m=machFromArea(Math.max(1,A/Astar1),'subsonic',g);p=1/isentropic(m,g).p0p;}else{let after=As!==null&&x>xt&&A>As;m=machFromArea(Math.max(1,A/(after?Astar2:1)),x<xt||after?'subsonic':'supersonic',g);p=(after?loss:1)/isentropic(m,g).p0p;}
@@ -78,7 +80,7 @@ export function nozzle({nozzleType='cd',areaRatio=2,contractionRatio=2,backRatio
    const after={...before,M:n.M2,p:before.p*n.p};
    s.points.push(before,after);s.points.sort((a,b)=>a.x-b.x);
   }
-  s.minimumMach=backRatio>=s.onset?(backRatio===1?0:machFromArea(Math.max(1,1/(areaRatio/areaMach(s.Me,g))),'subsonic',g)):1;
+  s.minimumMach=backRatio>s.onset?(backRatio===1?0:machFromArea(Math.max(1,1/(areaRatio/areaMach(s.Me,g))),'subsonic',g)):1;
   s.choked=backRatio<=s.onset;s.exitAreaRatio=areaRatio;
   s.points=s.points.filter(z=>Math.abs(z.x-.28)>1e-12);s.points.push({x:.28,A:1,M:s.minimumMach,p:1/isentropic(s.minimumMach,g).p0p,h:.12});s.points.sort((a,b)=>a.x-b.x);
  }else if(type==='converging'){

@@ -51,8 +51,9 @@ import {arrangeCompactGeometry} from './compact-geometry.js?v=20261121-airfoil-c
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
-import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261109-wedge-cone';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261129-nozzle-pressure-target';
+import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
+import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261129-absolute-back-pressure';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-cone-freestream';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -230,7 +231,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261129-nozzle-pressure-target',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261129-absolute-back-pressure',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -706,7 +707,7 @@ function renderInputs(){
  .filter(f=>f.key!=='plotProperty'&&!(id==='fanno'&&f.key==='fannoUnknown'&&inputs.fannoCondition===fannoConditions[0])&&!(id==='collision'&&f.key==='interactionType')&&(!['gamma','R'].includes(f.key)||!f.readOnly));
  if(shockTube)fields.sort((a,b)=>tubeInputOrder.indexOf(a.key)-tubeInputOrder.indexOf(b.key));
  if(id==='collision')fields.sort((a,b)=>Number(b.key==='interactionType')-Number(a.key==='interactionType'));
- $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.sonicOutletOnly&&inputs.targetMach!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${coefficientHTML(x.label)}</label><span class="unit">${backPressureHTML(coefficientHTML(unitView.label(x.unit??'')))}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${x.label} ${unitView.label(x.unit)}" required></div>${x.slider===false?'':`<input id="range-${x.key}" type="range" ${x.readOnly?'disabled':''} min="${fieldLimit(x.sliderMin??x.min,x)}" max="${fieldLimit(x.sliderMax??x.max,x)}" step="${x.step==='any'?x.step:fieldLimit(x.step,x)}" value="${fieldNumber(inputs[x.key],x)}" aria-label="${x.label} slider"><div class="range-labels"><span>${fieldLimit(x.sliderMin??x.min,x)}</span><span>${fieldLimit(x.sliderMax??x.max,x)}</span></div>`}`}</div>`).join('');
+ $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.key==='nozzleBackPressureBranch'||x.sonicOutletOnly&&inputs.targetMach!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${coefficientHTML(x.label)}</label><span class="unit">${backPressureHTML(coefficientHTML(unitView.label(x.unit??'')))}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${x.label} ${unitView.label(x.unit)}" required></div>${x.slider===false?'':`<input id="range-${x.key}" type="range" ${x.readOnly?'disabled':''} min="${fieldLimit(x.sliderMin??x.min,x)}" max="${fieldLimit(x.sliderMax??x.max,x)}" step="${x.step==='any'?x.step:fieldLimit(x.step,x)}" value="${fieldNumber(inputs[x.key],x)}" aria-label="${x.label} slider"><div class="range-labels"><span>${fieldLimit(x.sliderMin??x.min,x)}</span><span>${fieldLimit(x.sliderMax??x.max,x)}</span></div>`}`}</div>`).join('');
  if(id==='nozzle'&&inputs.nozzlePressureTarget===nozzlePressureTargets.exitShock){
   const backPressure=$('value-nozzleExitPressure');
   if(backPressure){
@@ -811,6 +812,17 @@ if(id==='nozzle-design'&&['nozzleMocStart','nozzleMocTarget'].includes(x.key)){
  if(mach!==undefined)Object.assign(inputs,nozzleMocTargetValues(inputs,mach));
  renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
 }
+if(id==='nozzle'&&x.key==='nozzleBackPressureInput'){
+ stopSweep();request++;
+ if(current?.id==='nozzle'){
+  const result=current.result;
+  inputs.backRatio=result.backRatio;
+  inputs.nozzleAbsoluteBackPressure=result.backPressure/1000;
+  inputs.nozzleBackPressureBranch=result.choked?nozzleBackPressureBranches.choked:nozzleBackPressureBranches.unchoked;
+ }
+ inputs.nozzleBackPressureInput=n.value;
+ renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
+}
 if(id==='nozzle'&&x.key==='nozzlePressureTarget'){
  stopSweep();request++;
  inputs.nozzlePressureTarget=n.value;
@@ -893,7 +905,7 @@ if(commitOutletMach){
  n.oninput=null;
  n.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();n.blur();}};
 }
-if(r)r.oninput=()=>{stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;const previousFirst=inputs.thetaUpper;inputs[x.key]=unitView.inputValue(Number(r.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper'){inputs.thetaLower+=previousFirst-inputs.thetaUpper;renderInputs();}n.value=r.value;if(id==='nozzle'&&x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch'))){renderInputs();}syncRayleighHeat();schedule(x.key==='backRatio'||(id==='rayleigh'&&x.key==='q'));};}syncSweep();syncRayleighHeat();refreshChapterLayout();}
+if(r)r.oninput=()=>{stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;const previousFirst=inputs.thetaUpper;inputs[x.key]=unitView.inputValue(Number(r.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper'){inputs.thetaLower+=previousFirst-inputs.thetaUpper;renderInputs();}n.value=r.value;if(id==='nozzle'&&x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch'))){renderInputs();}syncRayleighHeat();schedule(x.key==='backRatio'||(id==='rayleigh'&&x.key==='q'));};}syncNozzleBackPressureBranch();syncSweep();syncRayleighHeat();refreshChapterLayout();}
 function schedule(stream=false){if(coneExampleChanged())renderExamples();clearTimeout(timer);timer=setTimeout(()=>solve({stream}),id==='cone'?240:70);}
 function pendingAirfoilScene(){
  if(id!=='airfoil')return '<div class="error-display" style="color:#7f927d">Solving the physical model…</div>';
@@ -908,6 +920,13 @@ function setCurrentResultActions(data){
  for(const key of ['exportSvg','exportPng'])$(key).disabled=!hasScene;
  $('pin').hidden=!available;
  $('pin').disabled=!available||!!data?.result.endPreview;
+}
+function syncNozzleBackPressureBranch(){
+ if(id!=='nozzle')return;
+ const branch=$('value-nozzleBackPressureBranch');
+ if(!branch)return;
+ branch.closest('.input-group').hidden=!current?.inputs?.nozzleBackPressureAmbiguous;
+ branch.value=inputs.nozzleBackPressureBranch;
 }
 function clearCurrentResult(){
  current=null;
@@ -967,6 +986,7 @@ function showSolveFailure(status,message){
  $('fieldLabel').textContent='No accepted flow field';
  $('sceneMeta').textContent='';
  $('flowChartPanel').hidden=true;
+ syncNozzleBackPressureBranch();
  if(status==='Check inputs')showSolveRangeHint();
 }
 function solve({stream=false}={}){
@@ -1008,6 +1028,11 @@ worker.onmessage=({data})=>{
   return;
  }
  current=data.data;
+ if(current.id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)){
+  inputs.backRatio=current.result.backRatio;
+  if(current.inputs.nozzleBackPressureBranch)inputs.nozzleBackPressureBranch=current.inputs.nozzleBackPressureBranch;
+ }
+ syncNozzleBackPressureBranch();
  const bookResult=chapter6BookResult(current);
  if(bookResult){
   current.chapter6Book=bookResult;
@@ -1749,14 +1774,16 @@ function syncSweep(){
  $('sweepMin').textContent=fmt(plan.min,5);$('sweepMax').textContent=fmt(plan.max,6);
  $('sweepValue').innerHTML=backPressureHTML(`pᵦ/p₀ = ${fmt(ratio,7)}`);
  $('sweepPlay').disabled=!plan.enabled;$('sweepPlay').textContent=sweepPlaying?'Ⅱ Pause':'▶ Play sweep';$('sweepPlay').setAttribute('aria-pressed',String(sweepPlaying));$('sweepRestart').disabled=!plan.enabled;
- $('sweepEnable').hidden=!plan.canEnable;$('sweepAvailability').textContent=(sweepFinished?'Sweep complete. ':'')+plan.message;
+ $('sweepEnable').hidden=!plan.canEnable;
+ const pressureInputNote=id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)?' Moving the sweep selects pressure-ratio input.':'';
+ $('sweepAvailability').textContent=(sweepFinished?'Sweep complete. ':'')+plan.message+pressureInputNote;
  const signature=JSON.stringify(plan.milestones);if($('sweepJump').dataset.plan!==signature){$('sweepJump').innerHTML='<option value="">Choose a state…</option>'+plan.milestones.map(m=>`<option value="${m.pressure}">${m.label} · ${fmt(m.pressure,6)}</option>`).join('');$('sweepJump').dataset.plan=signature;}
  $('sweepJump').disabled=!plan.enabled;const mark=plan.milestones.find(m=>Math.abs(m.pressure-position)<1e-12);$('sweepJump').value=mark?String(mark.pressure):'';
  const state=$('sweepState');
  if(current&&current.id==='nozzle'){
   const r=current.result,external=r.external,title=external&&external.status!=='matched'?external.title:r.regime;
   state.textContent=`${title}${r.shockX!==null?` · xₛ/L = ${fmt(r.shockX,5)}`:''}`;
-  state.insertAdjacentHTML('beforeend',backPressureHTML(` · pᵦ = ${fmt(position*inputs.p0,6)} kPa`));
+  state.insertAdjacentHTML('beforeend',backPressureHTML(` · pᵦ = ${measure(r.backPressure/1000,'kPa',6)}`));
  }else if(id==='fanno'&&current?.result.fullSystem){
   const r=current.result;
   state.textContent=`${r.regime}${r.shockX!==null?' · xₛ = '+fmt(r.shockX,5)+' m':''}`;
@@ -1764,7 +1791,20 @@ function syncSweep(){
  }else state.textContent=plan.enabled?'Ready to vary back pressure.':plan.message;
 }
 function stopSweep(){sweepPlaying=false;clearTimeout(sweepTimer);sweepTimer=null;sweepAtEnd=false;if($('sweepPlay')){$('sweepPlay').textContent='▶ Play sweep';$('sweepPlay').setAttribute('aria-pressed','false');}}
-function setSweepPressure(value){inputs.backRatio=value;if(id==='fanno'&&inputs.fannoCondition!==fannoConditions[0]){inputs.fannoCondition=fannoConditions[0];renderInputs();}const n=$('value-backRatio'),r=$('range-backRatio');if(n)n.value=value;if(r)r.value=value;$('pressureScrub').value=value;syncSweep();}
+function setSweepPressure(value){
+ inputs.backRatio=value;
+ if(id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)){
+  inputs.nozzleBackPressureInput=nozzleBackPressureInputs.ratio;
+  renderInputs();
+ }
+ if(id==='fanno'&&inputs.fannoCondition!==fannoConditions[0]){
+  inputs.fannoCondition=fannoConditions[0];
+  renderInputs();
+ }
+ for(const key of ['value-backRatio','range-backRatio']){const control=$(key);if(control)control.value=value;}
+ $('pressureScrub').value=value;
+ syncSweep();
+}
 function requestSweepFrame(){
  if(!sweepPlaying)return;
  if(solvePending){sweepTimer=setTimeout(requestSweepFrame,50);return;}
