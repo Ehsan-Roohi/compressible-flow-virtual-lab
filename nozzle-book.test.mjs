@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {calculate, defaults, inputDefinitions} from './labs.js';
 import {plotOptions} from './plot-options.js';
 import {chartSVG} from './graphics.js';
-import {nozzleBookInputs, nozzleBookPlotKey, nozzleExamples, nozzleModeDefaults, nozzleSolveModes, nozzleDesignTargets, nozzleSizingInputs} from './nozzle-book.js';
+import {nozzleBookInputs, nozzleBookPlotKey, nozzleExamples, nozzleModeDefaults, nozzleSolveModes, nozzleDesignTargets, nozzlePressureTargets, nozzleSizingInputs} from './nozzle-book.js';
 
 function plots(overrides = {}) {
   return plotOptions(calculate('nozzle', {...defaults('nozzle'), ...nozzleBookInputs, ...overrides}));
@@ -100,6 +100,35 @@ test('The chapter inverse cases recalculate from changed known data and expose t
     assert.ok(!fields.includes(hidden));
     assert.ok(!fields.includes('backRatio'));
   }
+});
+
+test('Required reservoir pressure matches the selected regime at the specified back pressure',()=>{
+  const cases=[
+    ['onset','Sonic throat · subsonic exit',48.726764165],
+    ['exitShock','Normal shock at exit',126.130621567],
+    ['design','Ideally expanded',1002.564728806],
+  ];
+  for(const [key,regime,pressure] of cases){
+    const target=nozzlePressureTargets[key];
+    const {result,inputs}=bookCase('8-2c',{nozzlePressureTarget:target});
+    assert.equal(result.regime,regime);
+    assert.equal(result.backRatio,result[key]);
+    near(result.p0/1000,pressure,1e-8);
+    near(result.exitPressure/1000,47.42,1e-8);
+    assert.equal(result.minimumMach,1);
+    assert.equal(inputs.nozzlePressureTarget,target);
+    assert.match(result.referenceTable.note,new RegExp(target));
+    if(key==='exitShock'){
+      const [before,after]=result.points.filter(point=>point.x===1);
+      near(before.P/1000,5.965813381,1e-8);
+      near(after.P/1000,47.42,1e-8);
+      assert.ok(before.M>1&&after.M<1);
+    }
+  }
+  const input=inputDefinitions('nozzle',nozzleModeDefaults(defaults('nozzle'),{bookExample:'8-2c'}));
+  assert.equal(input.find(f=>f.key==='nozzleExitPressure').label,'Back pressure');
+  assert.deepEqual(input.find(f=>f.key==='nozzlePressureTarget').options,Object.values(nozzlePressureTargets));
+  assert.ok(!inputDefinitions('nozzle',defaults('nozzle')).some(f=>f.key==='nozzlePressureTarget'));
 });
 
 test('Nozzle modes select the corresponding chapter defaults',()=>{

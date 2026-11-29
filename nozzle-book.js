@@ -1,4 +1,4 @@
-import {areaMach,isentropic,machFromArea,nozzle} from './physics.js';
+import {areaMach,cdNozzlePressureRatios,isentropic,machFromArea,nozzle} from './physics.js?v=20261129-nozzle-pressure-target';
 import {gas,positive,requireValue} from './numerics.js';
 
 export const nozzleSolveModes = [
@@ -6,6 +6,11 @@ export const nozzleSolveModes = [
 ];
 export const nozzleDesignTargets = ['Exit Mach number', 'Exit-to-throat area ratio'];
 export const nozzleSizingInputs = ['Throat area', 'Target mass flow'];
+export const nozzlePressureTargets = {
+  onset: 'Onset of choking · subsonic exit',
+  exitShock: 'Normal shock at exit',
+  design: 'Perfectly expanded',
+};
 
 export const nozzleBookPlotKey = 'nozzle-book-pressure';
 export const nozzleBookInputs = Object.freeze({
@@ -25,7 +30,7 @@ export const nozzleBookInputs = Object.freeze({
 const converging = {nozzleType:'Converging',p0:500,T0:400,minAreaCm2:6};
 const cd = {areaRatio:3,p0:1216,T0:500,minAreaCm2:6};
 const pressureRatio = (M,gamma=1.4) => 1/isentropic(M,gamma).p0p;
-const subsonicRatio = (areaRatio,gamma=1.4) => pressureRatio(machFromArea(areaRatio,'subsonic',gamma),gamma);
+const subsonicRatio = (areaRatio,gamma=1.4) => cdNozzlePressureRatios(areaRatio,gamma).onset;
 
 export const nozzleExamples = [
   {value:'8-1a', label:'Converging nozzle', inputs:{...converging,backRatio:350/500},
@@ -34,7 +39,7 @@ export const nozzleExamples = [
     note:'Find the throat and exit states for a perfectly expanded C–D nozzle. The throat area is a reference value because only the area ratio is specified.'},
   {value:'8-2b', label:'Sonic throat, subsonic exit', inputs:{...cd,backRatio:subsonicRatio(3)},
     note:'Find the throat and subsonic exit states at the onset of choking.'},
-  {value:'8-2c', label:'Required reservoir pressure', inputs:{...cd,nozzleSolve:nozzleSolveModes[1],nozzleExitPressure:47.42},
+  {value:'8-2c', label:'Required reservoir pressure', inputs:{...cd,nozzleSolve:nozzleSolveModes[1],nozzlePressureTarget:nozzlePressureTargets.onset,nozzleExitPressure:47.42},
     note:'Find the reservoir pressure for a sonic throat and a 47.42 kPa subsonic exit.'},
   {value:'8-3', label:'Design for Mach 3.5', inputs:{nozzleSolve:nozzleSolveModes[2],nozzleDesignMach:3.5,p0:1000,T0:333.15,minAreaCm2:500},
     note:'Find exit area, design mass flow and the back-pressure ranges for internal shock, overexpanded flow and underexpanded flow.'},
@@ -80,9 +85,13 @@ export function resolveNozzleCase(x){
   if(x.nozzleType!=='Converging–diverging')return x;
   const {gamma:g=1.4,R=287,T0=400}=x;
   if(x.nozzleSolve===nozzleSolveModes[1]){
-    positive(x.nozzleExitPressure,'Subsonic exit pressure');
-    const backRatio=subsonicRatio(x.areaRatio,g);
-    return {...x,backRatio,p0:x.nozzleExitPressure/backRatio,nozzlePressureType:'Stagnation pressure'};
+    positive(x.nozzleExitPressure,'Back pressure');
+    requireValue(Number.isFinite(x.areaRatio)&&x.areaRatio>1,'Require exit-to-throat area ratio greater than 1.');
+    const nozzlePressureTarget=x.nozzlePressureTarget??nozzlePressureTargets.onset;
+    const condition=Object.keys(nozzlePressureTargets).find(key=>nozzlePressureTargets[key]===nozzlePressureTarget);
+    requireValue(condition,'Choose a target condition for the nozzle.');
+    const backRatio=cdNozzlePressureRatios(x.areaRatio,g)[condition];
+    return {...x,nozzlePressureTarget,backRatio,p0:x.nozzleExitPressure/backRatio,nozzlePressureType:'Stagnation pressure'};
   }
   if(x.nozzleSolve===nozzleSolveModes[2]){
     const byArea=x.nozzleDesignTarget===nozzleDesignTargets[1];

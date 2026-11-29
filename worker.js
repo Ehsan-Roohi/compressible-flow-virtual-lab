@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261129-rayleigh-sonic-branch';
+import {calculate} from './labs.js?v=20261129-nozzle-pressure-target';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261128-shock-cone-axes';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261124-expanded-airfoil-bank';
 

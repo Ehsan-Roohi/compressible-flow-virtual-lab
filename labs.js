@@ -2,7 +2,7 @@ import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculat
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleDesignTargets,nozzleSizingInputs,nozzleSolveModes,resolveNozzleCase} from './nozzle-book.js?v=20261128-normal-shock-labels';
+import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,resolveNozzleCase} from './nozzle-book.js?v=20261129-nozzle-pressure-target';
 import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261121-tube-methods';
 import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261125-boundary-preview';
 import {tubeEndFields,tubeEndKeys,hasOpenEnd,beforeOpenEnd} from './tube-boundary-preview.js?v=20261125-boundary-preview';
@@ -37,7 +37,7 @@ import {expandedInput,validateMachInputs} from './input-ranges.js?v=20261109-wed
 import {gasInputFields,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolume,controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {externalJet} from './jet.js?v=20261109-wedge-cone';
-import * as p from './physics.js?v=20261110-rayleigh-audit';
+import * as p from './physics.js?v=20261129-nozzle-pressure-target';
 import {cone} from './cone.js?v=20261109-wedge-cone';
 import {coneLimits} from './cone-limits.js?v=20261109-wedge-cone';
 const input=(key,label,value,min,max,step=1,unit='')=>({key,label,value,min,max,step,unit});
@@ -151,9 +151,10 @@ export const labs={
   {key:'nozzleType',label:'Nozzle geometry',value:'Converging–diverging',options:['Converging–diverging','Converging','Diverging']},
   {key:'nozzleSolve',label:'Solve for',value:nozzleSolveModes[0],options:nozzleSolveModes,
    optionLabels:{[nozzleSolveModes[2]]:'Design exit condition'}},
+  {key:'nozzlePressureTarget',label:'Target condition',value:nozzlePressureTargets.onset,options:Object.values(nozzlePressureTargets)},
   {key:'nozzleDesignTarget',label:'Design target',value:nozzleDesignTargets[0],options:nozzleDesignTargets},
   {key:'nozzleSizingInput',label:'Known sizing input',value:nozzleSizingInputs[0],options:nozzleSizingInputs},
-  input('nozzleExitPressure','Exit static pressure',47.42,.001,10000,.01,'kPa'),
+  input('nozzleExitPressure','Back pressure',47.42,.001,10000,.01,'kPa'),
   input('nozzleDesignMach','Design exit Mach',3.5,1.0001,20,.01,'Mₑ'),
   {...input('nozzleDesignAreaRatio','Design exit-to-throat area ratio',p.areaMach(3.5,1.4),1,Number.MAX_VALUE,'any','Aₑ/Aₜ'),slider:false},
   {...input('nozzleTargetMassFlow','Target mass flow',.5,.000001,1e6,'any','kg/s'),slider:false},
@@ -323,7 +324,7 @@ function experimentInputs(id,x={}){
  return labs.nozzle.inputs.filter(f=>{
   if(f.key==='nozzleSolve')return cd;
   if(['nozzleDesignTarget','nozzleSizingInput'].includes(f.key))return design;
-  if(f.key==='nozzleExitPressure')return inverse;
+  if(['nozzlePressureTarget','nozzleExitPressure'].includes(f.key))return inverse;
   if(f.key==='nozzleDesignMach')return design&&!targetAreaRatio;
   if(f.key==='nozzleDesignAreaRatio')return design&&targetAreaRatio;
   if(f.key==='nozzleTargetMassFlow')return supply||sizeByFlow;
@@ -695,6 +696,7 @@ export function calculate(id,x,publishedPressure){
   }
   if(type==='Converging–diverging'&&[nozzleSolveModes[1],nozzleSolveModes[3]].includes(x.nozzleSolve)){
    rows.unshift(row('Required reservoir stagnation pressure',result.p0/1000,'kPa'));
+   if(x.nozzleSolve===nozzleSolveModes[1])result.referenceTable.note=`Target condition · ${x.nozzlePressureTarget}`;
    if(x.nozzleSolve===nozzleSolveModes[3]){
     rows.push(row('Back pressure',x.nozzleAbsoluteBackPressure,'kPa'),
      row('Back-to-reservoir pressure ratio',result.backRatio,'pᵦ/p₀'));

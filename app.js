@@ -45,14 +45,14 @@ import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
 import {plotOptions,ductPlotSetups} from './plot-options.js?v=20261128-duct-chart-setup';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261128-normal-shock-labels';
+import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261129-nozzle-pressure-target';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261124-calculator-center-states';
 import {arrangeCompactGeometry} from './compact-geometry.js?v=20261121-airfoil-compact-layout';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261109-wedge-cone';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261129-rayleigh-sonic-branch';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261129-nozzle-pressure-target';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-cone-freestream';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -230,7 +230,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261129-rayleigh-sonic-branch',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261129-nozzle-pressure-target',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -707,6 +707,17 @@ function renderInputs(){
  if(shockTube)fields.sort((a,b)=>tubeInputOrder.indexOf(a.key)-tubeInputOrder.indexOf(b.key));
  if(id==='collision')fields.sort((a,b)=>Number(b.key==='interactionType')-Number(a.key==='interactionType'));
  $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.sonicOutletOnly&&inputs.targetMach!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${coefficientHTML(x.label)}</label><span class="unit">${backPressureHTML(coefficientHTML(unitView.label(x.unit??'')))}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${x.label} ${unitView.label(x.unit)}" required></div>${x.slider===false?'':`<input id="range-${x.key}" type="range" ${x.readOnly?'disabled':''} min="${fieldLimit(x.sliderMin??x.min,x)}" max="${fieldLimit(x.sliderMax??x.max,x)}" step="${x.step==='any'?x.step:fieldLimit(x.step,x)}" value="${fieldNumber(inputs[x.key],x)}" aria-label="${x.label} slider"><div class="range-labels"><span>${fieldLimit(x.sliderMin??x.min,x)}</span><span>${fieldLimit(x.sliderMax??x.max,x)}</span></div>`}`}</div>`).join('');
+ if(id==='nozzle'&&inputs.nozzlePressureTarget===nozzlePressureTargets.exitShock){
+  const backPressure=$('value-nozzleExitPressure');
+  if(backPressure){
+   const hint=document.createElement('p');
+   hint.id='nozzleExitShockPressureHint';
+   hint.className='control-hint';
+   hint.textContent='Use the pressure immediately downstream of the exit shock.';
+   backPressure.closest('.input-group').append(hint);
+   backPressure.setAttribute('aria-describedby',hint.id);
+  }
+ }
  const nozzleViewGroup=$('inputs').querySelector('#value-nozzleView')?.closest('.input-group');
  nozzleViewControl.hidden=!nozzleViewGroup;
  if(nozzleViewGroup)nozzleViewControl.append(nozzleViewGroup);
@@ -798,6 +809,12 @@ if(id==='nozzle-design'&&['nozzleMocStart','nozzleMocTarget'].includes(x.key)){
   }
  }
  if(mach!==undefined)Object.assign(inputs,nozzleMocTargetValues(inputs,mach));
+ renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
+}
+if(id==='nozzle'&&x.key==='nozzlePressureTarget'){
+ stopSweep();request++;
+ inputs.nozzlePressureTarget=n.value;
+ inputs.bookExample='';
  renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
 }
 if(id==='nozzle'&&['nozzleDesignTarget','nozzleSizingInput'].includes(x.key)){

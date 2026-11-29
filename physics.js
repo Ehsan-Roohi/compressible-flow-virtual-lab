@@ -44,8 +44,14 @@ export function shockTube({p1=5000,p4=200000,T1=298.15,T4=293.15,gamma1:g1=1.4,g
  let root=bisect(r=>{let x=evalP(r);return (x.u2-x.u3)/Math.max(a1,a4);},1,ratio),r=root.value,{Ms,n,u2,u3}=evalP(r),p=p1*r,T3=T4*(p/p4)**((g4-1)/g4),rho2=p/(R1*T1*n.T),rho3=p/(R4*T3);
  return {status:'ok',p2p1:r,p,Ms,shockSpeed:Ms*a1,u:u2,T2:T1*n.T,T3,rho2,rho3,a1,a4,head:-a4,tail:u3-Math.sqrt(g4*R4*T3),contact:u2,residual:u2-u3,iterations:root.iterations};
 }
+export function cdNozzlePressureRatios(areaRatio,gamma=1.4){
+ const MeSub=machFromArea(areaRatio,'subsonic',gamma),MeSup=machFromArea(areaRatio,'supersonic',gamma);
+ const onset=1/isentropic(MeSub,gamma).p0p,design=1/isentropic(MeSup,gamma).p0p;
+ return {MeSup,onset,design,exitShock:design*normalShock(MeSup,gamma).p};
+}
 function cdNozzle({areaRatio:Ae=2,backRatio:pb=.8,gamma:g=1.4}={}){
- gas(g);requireValue(finite(Ae,pb)&&Ae>1&&pb>0&&pb<=1,'Require Ae/At > 1 and 0 < pb/p01 ≤ 1.');let MeSub=machFromArea(Ae,'subsonic',g),MeSup=machFromArea(Ae,'supersonic',g),onset=1/isentropic(MeSub,g).p0p,design=1/isentropic(MeSup,g).p0p,exitShock=design*normalShock(MeSup,g).p;
+ gas(g);requireValue(finite(Ae,pb)&&Ae>1&&pb>0&&pb<=1,'Require Ae/At > 1 and 0 < pb/p01 ≤ 1.');
+ const {MeSup,onset,design,exitShock}=cdNozzlePressureRatios(Ae,g);
  let regime,As=null,Astar1=1,Astar2=1,loss=1,Me,root;
  function shockAt(S){let M1=machFromArea(S,'supersonic',g),n=normalShock(M1,g),Ast2=S/areaMach(n.M2,g),me=machFromArea(Ae/Ast2,'subsonic',g);return {M1,n,Ast2,Me:me,pb:n.p0/isentropic(me,g).p0p};}
  if(pb===1){regime='No flow';Me=0;Astar1=0;}
