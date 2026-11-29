@@ -56,6 +56,20 @@ import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261129-supply-pressure-difference';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-cone-freestream';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
+const nozzleExampleCases=nozzleExamples.map(({value})=>{
+ const preset=defaults('nozzle',{bookExample:value});
+ const keys=inputDefinitions('nozzle',preset)
+  .map(field=>field.key).filter(key=>!['nozzleView','plotProperty'].includes(key));
+ return {value,preset,keys};
+});
+function matchingNozzleExample(inputs){
+ return nozzleExampleCases.find(({preset,keys})=>keys.every(key=>{
+  const expected=preset[key],actual=inputs[key];
+  if(actual===expected)return true;
+  return typeof expected==='number'&&Number.isFinite(actual)&&
+   Math.abs(actual-expected)<=1e-9*Math.max(1,Math.abs(expected));
+ }))?.value??'';
+}
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
 const coneBookPreset={
  bodyGeometry:'Cone',fluid:'Air',M:2,thetaCone:9,p1:7,T1:217,
@@ -990,6 +1004,7 @@ function showSolveFailure(status,message){
  if(status==='Check inputs')showSolveRangeHint();
 }
 function solve({stream=false}={}){
+ if(id==='nozzle'&&$('exampleSelect')?.value!==matchingNozzleExample(inputs))renderExamples();
 
  if(id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0]){
   const plan=getSweepPlan();if(plan.enabled&&Number.isFinite(inputs.backRatio)){
@@ -2000,6 +2015,7 @@ function syncRayleighHeat(){
 
 function renderExamples(){
  if(id==='cone'&&coneExampleChanged())inputs.bookExample='';
+ const selectedValue=id==='nozzle'?matchingNozzleExample(inputs):inputs.bookExample;
  const box=$('examplesPanel');let entries=[];
  const load=(preset,bookExample)=>{
   const wallSolver=id==='wall'?{channelSolver:channelSolverName(inputs.channelSolver)}:{};
@@ -2084,11 +2100,12 @@ function renderExamples(){
  if(id==='balances')entries.push({value:'perturb',label:'Increase outlet pressure 10%',apply:()=>{inputs.p2*=1.1;inputs.bookExample='perturb';}});
  box.hidden=!entries.length;box.onclick=null;box.innerHTML='';if(!entries.length)return;
  entries=entries.map((entry,index)=>entry.numbered===false?entry:{...entry,label:`Example ${entry.menuNumber??index+1} · ${entry.label}`});
- const selected=entries.find(e=>e.value===inputs.bookExample);
+ const selected=entries.find(e=>e.value===selectedValue);
+ const placeholder=id==='nozzle'?'Custom case':'Select example…';
  const option=e=>`<option value="${e.value}" ${selected===e?'selected':''}>${e.label}</option>`;
  const heatedExamples=entries.filter(e=>e.menuGroup);
  const heatedOptions=heatedExamples.length?`<optgroup label="${heatedExamples[0].menuGroup}">${heatedExamples.map(option).join('')}</optgroup>`:'';
- box.innerHTML=`<div class="input-group"><div class="input-top"><label for="exampleSelect">Examples</label></div><select id="exampleSelect"><option value="" disabled ${selected?'':'selected'}>Select example…</option>${entries.filter(e=>!e.menuGroup).map(option).join('')}${heatedOptions}</select>${selected?.note?`<p class="control-hint">${unitView.text(selected.note)}</p>`:''}</div>`;
+ box.innerHTML=`<div class="input-group"><div class="input-top"><label for="exampleSelect">Examples</label></div><select id="exampleSelect"><option value="" disabled ${selected?'':'selected'}>${placeholder}</option>${entries.filter(e=>!e.menuGroup).map(option).join('')}${heatedOptions}</select>${selected?.note?`<p class="control-hint">${unitView.text(selected.note)}</p>`:''}</div>`;
  $('exampleSelect').onchange=e=>{const entry=entries.find(x=>x.value===e.target.value);if(!entry)return;stopSweep();sweepFinished=false;sweepPositioned=false;request++;clearTimeout(timer);if(entry.apply()===false)return;renderInputs();solve();};
 }
 
