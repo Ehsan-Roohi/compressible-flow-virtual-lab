@@ -161,5 +161,15 @@ if(mode==='Reservoir + nozzle + duct'){const Mi=bracket(m=>p.fannoRatios(m,g).F-
 }else if(mode==='CD nozzle + prescribed shock'&&x.shockCase==='Nozzle exit'){const upstream=add('Before shock / nozzle exit',base,0);s1=add('After shock / duct inlet',shock(upstream),0);s2=add('Duct outlet',fanno(s1,L),1);shockAt=0;points.push({x:0,state:upstream});profile(s1,L,0,1);
 }else {s1=add('Duct inlet',base,0);const at=t=>{const pre=fanno(s1,L*t);return {pre,post:shock(pre),exit:fanno(shock(pre),L*(1-t))};};const t=mode==='Duct shock location'?bracket(t=>at(t).exit.p-x.backPressure*1000,0,Math.min(1,p.fannoRatios(s1.M,g).F/L*(1-1e-9))):1;const z=at(t);add('Before shock',z.pre,t);add('After shock',z.post,t);s2=add('Duct outlet',z.exit,1);shockAt=t;profile(s1,L*t,0,t);profile(z.post,L*(1-t),t,1);row('Shock location',t,'xₛ/L');if(x.ductLength>0)row('Shock distance',t*x.ductLength,'m');}
 row('Back pressure for this solution',s2.p/1000,'kPa');row('Friction length',L,'fᴅL/D');}
-row('Static-pressure ratio',s2.p/s1.p,'pout/pin');row('Total-pressure ratio',s2.p0/s1.p0,'p₀,out/p₀,in');row('Mass flux',s1.rho*s1.u,'kg/(m²·s)');if(x.ductArea>0&&id==='fanno')row('Mass flow rate',s1.rho*s1.u*x.ductArea,'kg/s');
+const pressureRatio={label:'Static-pressure ratio',value:s2.p/s1.p,unit:'pout/pin'};
+const totalPressureRatio={label:'Total-pressure ratio',value:s2.p0/s1.p0,unit:'p₀,out/p₀,in'};
+if(id==='rayleigh'){
+ rows.unshift(
+  pressureRatio,
+  {label:'Static-temperature ratio',value:s2.T/s1.T,unit:'Tout/Tin'},
+  {label:'Density ratio',value:s2.rho/s1.rho,unit:'ρout/ρin'},
+  totalPressureRatio,
+ );
+}else rows.push(pressureRatio,totalPressureRatio);
+row('Mass flux',s1.rho*s1.u,'kg/(m²·s)');if(x.ductArea>0&&id==='fanno')row('Mass flow rate',s1.rho*s1.u*x.ductArea,'kg/s');
 const props=[['Mach number','',s=>s.M],['Static pressure','kPa',s=>s.p/1000],['Static temperature','K',s=>s.T],['Density','kg/m³',s=>s.rho],['Flow speed','m/s',s=>s.u],['Stagnation temperature','K',s=>s.T0],['Stagnation pressure','kPa',s=>s.p0/1000]];const plots=props.map(([label,unit,get])=>({key:'system-'+label,label:label+(unit?' ('+unit+')':''),chart:{title:label,xlabel:id==='rayleigh'?'Schematic coordinate x/L':'Axial position x/L',ylabel:unit?`${label} (${unit})`:label,zeroBaseline:false,series:[{name:label,points:points.map(z=>[z.x,get(z.state)])}]}}));const result={longitudinal:points,status:id==='rayleigh'&&Math.abs(s2.M-1)<1e-8?'sonic-limit':'ok',ductSystem:true,s1,s2,stations,points,plots,shockAt,referenceTable:{title:'Station properties',columns:stations.map(s=>s.name),rows:props.map(([label,unit,get])=>({label:label+(unit?' ('+unit+')':''),values:stations.map(s=>get(s.state))})),note:notice}};for(const [label,unit,get]of props)for(const s of stations)rows.push({label:s.name+' · '+label,value:get(s.state),unit,panel:'station'});if(id==='rayleigh')result.heatAdded=rows.find(r=>r.label==='Heat transfer')?.value;return {id,inputs:x,gas,model:'Analytical 1D '+mode,result,rows,scene:{kind:'ductSystem',system:result,process:id},chart:plots[0].chart,checks:{},notice,version:'0.2.0'};}

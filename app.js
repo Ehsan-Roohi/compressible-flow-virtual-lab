@@ -52,7 +52,7 @@ import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261109-wedge-cone';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261128-shock-cone-axes';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261129-rayleigh-results';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261128-cone-freestream';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -229,7 +229,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261128-shock-cone-axes',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261129-rayleigh-results',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1147,7 +1147,7 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
   :gasHeader;
  gasSummary.hidden=coefficientsOnly||!d.gas;
  $('status').textContent=d.result.endPreview?'Preview':['heat-limit','length-limit','cooling-limit'].includes(d.result.status)?'Limit exceeded':d.result.status==='sonic-limit'?'Sonic limit':d.result.status==='detached'?'Detached shock':d.result.status==='unsupported'?'Model limit':d.result.status==='partial'?'Local solution':d.result.tracking&&d.result.tracking.hasFanApproximation?'Mixed solution':'Solved';$('status').className='status'+(['heat-limit','length-limit','cooling-limit','detached','unsupported'].includes(d.result.status)?' error':'');if(d.result.external&&!d.result.external.outlet){$('status').textContent=d.result.external.status==='no-flow'?'No flow':'Model limit';$('status').className=d.result.external.status==='no-flow'?'status':'status error';}$('notice').hidden=matchingView||!d.notice;$('notice').textContent=d.result.tracking&&d.notice?'Event-driven solution: '+d.notice:d.notice??'';if(matchingView){$('status').textContent='Matched reference';$('status').className='status';$('model').textContent='Uniform final-stream matching · schematic reference';}renderIsentropicRelations(d);renderTrackingPanel(d);renderRegionTable(d);renderFlowRelations(d);renderAirfoilPanel(d,coefficientsOnly);const sidebar=resultSidebarRows(d);const slip=opposingShockSlipRows(d);
- const results=sidebar.filter(r=>(!slip.length||r.label!=='Signed slip-line angle φ')&&(d.result.ductSystem||!['rayleigh','fanno'].includes(d.id)||['Maximum heat to sonic state','Remaining heat to sonic state','Required duct length','Maximum duct length','Friction length','Available sonic friction length','Required friction parameter','Maximum friction parameter (sonic exit)','Inlet Mach number','Static-temperature ratio','Static-pressure ratio','Heat transfer','Total-pressure ratio','Entropy change'].includes(r.label))&&(d.id!=='normal'||['Pressure ratio','Temperature ratio','Density ratio','Total-pressure recovery','Entropy increase'].includes(r.label))&&!['airfoil','foundations'].includes(d.id)&&!d.result.tracking&&!r.panel&&!(d.id==='collision'&&r.label!=='Signed slip-line angle φ')&&!(d.id==='cone'&&['Conical shock angle β','Recovered cone angle','Surface Mach','Surface pressure','Surface temperature'].includes(r.label)));
+ const results=sidebar.filter(r=>(!slip.length||r.label!=='Signed slip-line angle φ')&&(d.result.ductSystem||!['rayleigh','fanno'].includes(d.id)||['Maximum heat to sonic state','Remaining heat to sonic state','Required duct length','Maximum duct length','Friction length','Available sonic friction length','Required friction parameter','Maximum friction parameter (sonic exit)','Inlet Mach number','Static-temperature ratio','Static-pressure ratio','Density ratio','Heat transfer','Total-pressure ratio','Entropy change'].includes(r.label))&&(d.id!=='normal'||['Pressure ratio','Temperature ratio','Density ratio','Total-pressure recovery','Entropy increase'].includes(r.label))&&!['airfoil','foundations'].includes(d.id)&&!d.result.tracking&&!r.panel&&!(d.id==='collision'&&r.label!=='Signed slip-line angle φ')&&!(d.id==='cone'&&['Conical shock angle β','Recovered cone angle','Surface Mach','Surface pressure','Surface temperature'].includes(r.label)));
  if(slip.length)results.unshift(...slip);
  const renderRow=r=>`<div class="result-row"${d.id==='cone'&&coneLimitHelp.has(r.label)?` title="${coneLimitHelp.get(r.label)}"`:''}><span class="result-label">${coefficientHTML(r.label)}</span><span class="result-value">${displayValue(r.value,r.unit)}<small>${backPressureHTML(coefficientHTML(unitView.label(r.unit)))}</small></span></div>`;
  $('tubePlotResults').hidden=true;
@@ -1385,7 +1385,8 @@ function renderSelectedPlot(){
  $('chart').innerHTML=chart.svg;$('legend').innerHTML=chart.legend;
  $('chartActions').hidden=!chart.svg;
  $('chartExports').querySelector('[data-format="xlsx"]').hidden=!!displayedChart.heatmap;
- setCoefficientText($('plotNote'),[unitView.text(option.conditions),option.note].filter(Boolean).join(' '));
+ const note=option.note===rayleighDistributionNote?'':option.note;
+ setCoefficientText($('plotNote'),[unitView.text(option.conditions),note].filter(Boolean).join(' '));
  if(option.formula){
   const formula=document.createElement('div');
   formula.className='plot-formula';setCoefficientText(formula,option.formula);
@@ -1750,8 +1751,7 @@ $('chartExports').onclick=event=>{
  }
  const svg=$('chart').querySelector('svg').cloneNode(true);
  const {width,height:plotHeight}=svg.viewBox.baseVal;
- const heatNote=current?.id==='rayleigh'&&/x\/L/.test(displayedChart.xlabel);
- const height=plotHeight+displayedChart.series.length*22+42+(heatNote?22:0);
+ const height=plotHeight+displayedChart.series.length*22+42;
  svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
  svg.setAttribute('width',width);svg.setAttribute('height',height);
  const text=(value,y,size=11)=>{
@@ -1761,10 +1761,6 @@ $('chartExports').onclick=event=>{
  };
  text(displayedChart.title,plotHeight+18,14);
  displayedChart.series.forEach((series,i)=>text(series.name,plotHeight+40+i*22));
- if(heatNote){
-  const y=plotHeight+40+displayedChart.series.length*22;
-  text(rayleighDistributionNote,y);
- }
  saveChartImage(button,name,format,{svg:uniformDiagramText(new XMLSerializer().serializeToString(svg)),width,height});
 };
 
@@ -1939,7 +1935,6 @@ function knownRayleighData(mode,group){
 function updateDuctImageNote(){
  const image=$('ductImageNote'),r=current.result;
  image.hidden=!['rayleigh','fanno'].includes(current.id)||!r.longitudinal?.length;
- image.classList.toggle('fanno-system-note',r.fullSystem===true);
  if(image.hidden)return;
  image.textContent=r.heatedFriction?r.profileNote
   :r.fannoRayleigh?`${r.stageNames[0]} flow from section 1 to 2, followed by ${r.stageNames[1]} flow from section 2 to 3.`
