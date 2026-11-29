@@ -157,6 +157,7 @@ unitSelector.onchange=()=>{
  try{localStorage.setItem('gdvl-units',unitView.system);}catch{}
  renderInputs();
  if(current)renderResult();
+ else if($('status').textContent==='Check inputs')showSolveRangeHint();
 };
 const setCoefficientText=(element,text)=>{element.innerHTML=coefficientHTML(String(text).replaceAll('&','&amp;').replaceAll('<','&lt;'));};
 const displayValue=(number,unit,digits)=>fmt(unitView.value(number,unit),digits);
@@ -882,6 +883,75 @@ function pendingAirfoilScene(){
  try{return sceneSVG({kind:'airfoil',geometry:airfoilGeometry(inputs),models:[],alpha:(inputs.alpha??0)*Math.PI/180},inputs).svg;}
  catch{return '<div class="error-display">Check airfoil geometry.</div>';}
 }
+function setCurrentResultActions(data){
+ const available=!!data,hasScene=!!data?.scene;
+ $('exportJson').closest('details').hidden=!available;
+ $('exportSvg').closest('details').hidden=!hasScene;
+ for(const key of ['exportJson','exportCsv'])$(key).disabled=!available;
+ for(const key of ['exportSvg','exportPng'])$(key).disabled=!hasScene;
+ $('pin').hidden=!available;
+ $('pin').disabled=!available||!!data?.result.endPreview;
+}
+function clearCurrentResult(){
+ current=null;
+ displayedChart=null;
+ for(const key of ['fieldProbe','chartProbe','chartActions','surfacePlotToggle','tubePlotResults',
+  'ductImageNote','waveKey','flowRelationsPanel','regionTablePanel','trackingEventPanel','calculatorTablePanel',
+  'gasResultSummary','comparison','isentropicPanel','fieldControls','airfoilPanel','airfoilWavePanel',
+  'balancePanel','shockResults'])$(key).hidden=true;
+ for(const key of ['results','chart','legend','plotNote'])$(key).replaceChildren();
+ $('chartTitle').textContent='Property map';
+ const scene=$('scene');
+ scene.onpointermove=scene.onpointerdown=scene.onpointerleave=null;
+ delete scene.dataset.kind;
+ setCurrentResultActions(null);
+}
+function clearSolveRangeHint(){
+ const input=document.querySelector('[aria-errormessage="solveRangeHint"]');
+ input?.removeAttribute('aria-invalid');
+ input?.removeAttribute('aria-errormessage');
+ $('solveRangeHint')?.remove();
+}
+function showSolveRangeHint(){
+ const key=id==='rayleigh'?'q':id==='nozzle'?'backRatio':null;
+ if(!key)return;
+ const input=$('value-'+key),value=input?.valueAsNumber;
+ if(!Number.isFinite(value))return;
+ let message;
+ if(key==='q'){
+  if(!input.validity.rangeUnderflow&&!input.validity.rangeOverflow)return;
+  message=`Allowed heat transfer is approximately ${fmt(Number(input.min),6)} to ${fmt(Number(input.max),6)} ${unitView.label('kJ/kg')}.`;
+ }else{
+  if(value>0&&value<=1)return;
+  message='Enter a pressure ratio greater than 0 and at most 1.';
+ }
+ const hint=document.createElement('p');
+ hint.id='solveRangeHint';
+ hint.className='control-hint';
+ hint.textContent=message;
+ input.closest('.input-group').append(hint);
+ input.setAttribute('aria-invalid','true');
+ input.setAttribute('aria-errormessage',hint.id);
+}
+function showSolveFailure(status,message){
+ solvePending=false;
+ clearCurrentResult();
+ stopAnimation();
+ stopSweep();
+ syncSweep();
+ $('animate').hidden=true;
+ $('sweepState').textContent='No accepted state for these inputs.';
+ $('results').closest('.results').hidden=false;
+ $('status').textContent=status;
+ $('status').className='status error';
+ $('notice').hidden=false;
+ $('notice').textContent=message;
+ $('scene').innerHTML='<div class="error-display">No field is displayed for these inputs.<br>The selected physical model has no accepted solution.</div>';
+ $('fieldLabel').textContent='No accepted flow field';
+ $('sceneMeta').textContent='';
+ $('flowChartPanel').hidden=true;
+ if(status==='Check inputs')showSolveRangeHint();
+}
 function solve({stream=false}={}){
 
  if(id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0]){
@@ -893,24 +963,55 @@ function solve({stream=false}={}){
  // Keep the accepted view mounted while a pressure-sweep frame is calculated.
  // Hiding tables/notes here collapses the page and triggers browser scroll anchoring.
  const keepView=stream&&current?.id===id;
+ clearSolveRangeHint();
  $('fieldProbe').hidden=true;$('chartProbe').hidden=true;request++;solvePending=true;
  if(!keepView){
-  current=null;
-  displayedChart=null;
-  $('chartActions').hidden=true;
-  $('surfacePlotToggle').hidden=true;
-  $('tubePlotResults').hidden=true;
-  for(const key of ['ductImageNote','flowRelationsPanel','regionTablePanel','trackingEventPanel','calculatorTablePanel','gasResultSummary'])$(key).hidden=true;
-  $('status').textContent='Solving…';$('status').className='status';$('comparison').hidden=true;
-  for(const key of ['exportJson','exportCsv','pin','exportSvg'])$(key).disabled=true;
-  $('isentropicPanel').hidden=true;$('results').innerHTML='<div class="result-row"><span class="result-label">Computing a new state…</span></div>';
-  $('notice').hidden=true;$('scene').innerHTML=pendingAirfoilScene();$('chart').innerHTML='';$('legend').textContent='';$('chartTitle').textContent='Property map';
+  clearCurrentResult();
+  $('status').textContent='Solving…';$('status').className='status';
+  $('results').innerHTML='<div class="result-row"><span class="result-label">Computing a new state…</span></div>';
+  $('notice').hidden=true;$('scene').innerHTML=pendingAirfoilScene();
  }
  stopAnimation();worker.postMessage({request,id,inputs});
 }
 
-worker.onmessage=({data})=>{if(data.coneSweep){receiveConeSweep(data);return;}if(data.request!==request)return;solvePending=false;if(!data.ok){current=null;$('gasResultSummary').hidden=true;$('airfoilWavePanel').hidden=true;$('airfoilPanel').hidden=true;$('results').closest('.results').hidden=false;stopSweep();syncSweep();$('sweepState').textContent='No accepted state for these inputs.';$('status').textContent=data.code==='boundary-preview-limit'?'Preview unavailable':data.code==='detached'?'Detached':'Check inputs';$('status').className='status error';$('notice').hidden=false;$('notice').textContent=data.error;if(id==='collision'&&data.code==='geometry-limit'){const link=document.createElement('button');link.type='button';link.className='text-btn';link.textContent='Open Custom wall / Channel';link.style.display='block';link.style.marginTop='12px';link.onclick=()=>{pendingCustomChannel=true;location.hash='wall';};$('notice').appendChild(link);}$('scene').innerHTML='<div class="error-display">No field is displayed for these inputs.<br>The selected physical model has no accepted solution.</div>';$('waveKey').hidden=true;$('results').innerHTML='';renderShockDetails([]);$('fieldControls').hidden=true;$('fieldLabel').textContent='No accepted flow field';$('sceneMeta').textContent='';$('chart').innerHTML='';$('legend').textContent='';$('plotQuantity').innerHTML='';for(const key of ['plotSetupControls','plotXAxis','plotXAxisLabel','plotQuantity','plotYAxisLabel','chartActions'])$(key).hidden=true;$('plotNote').textContent='';return;}current=data.data;const bookResult=chapter6BookResult(current);if(bookResult){current.chapter6Book=bookResult;current.rows.push(...(bookResult.rows??[]));}if(id==='fanno'&&inputs.fannoInterfaceVersion===2&&current.result.fullSystem){if(current.result.ductLengths?.[0]?.value>0)inputs.ductLength=current.result.geometry.ductLength;if(inputs.fannoCondition===fannoConditions[5]||inputs.fannoSystemSolve===fannoSolves[2]){inputs.lambda=current.result.lambda;inputs.frictionInput='Dimensionless';}if(inputs.fannoSystemSolve===fannoSolves[1])inputs.reservoirP0=current.result.supplyPressure/1000;}if(!openedSharedCase){try{localStorage.setItem('gdvl-inputs-'+id+(id==='balances'?'-cv2':''),JSON.stringify(inputs));}catch{}}renderResult();syncSweep();continueSweep();};
-worker.onerror=()=>{solvePending=false;stopSweep();syncSweep();$('status').textContent='Worker error';$('notice').hidden=false;$('notice').textContent='The calculation worker could not start. Serve this folder over HTTP(S) with module support.';};
+worker.onmessage=({data})=>{
+ if(data.coneSweep){receiveConeSweep(data);return;}
+ if(data.request!==request)return;
+ solvePending=false;
+ if(!data.ok){
+  const status=data.code==='boundary-preview-limit'?'Preview unavailable':data.code==='detached'?'Detached':'Check inputs';
+  showSolveFailure(status,data.error);
+  if(id==='collision'&&data.code==='geometry-limit'){
+   const link=document.createElement('button');
+   link.type='button';link.className='text-btn';link.textContent='Open Custom wall / Channel';
+   link.style.display='block';link.style.marginTop='12px';
+   link.onclick=()=>{pendingCustomChannel=true;location.hash='wall';};
+   $('notice').appendChild(link);
+  }
+  return;
+ }
+ current=data.data;
+ const bookResult=chapter6BookResult(current);
+ if(bookResult){
+  current.chapter6Book=bookResult;
+  current.rows.push(...(bookResult.rows??[]));
+ }
+ if(id==='fanno'&&inputs.fannoInterfaceVersion===2&&current.result.fullSystem){
+  if(current.result.ductLengths?.[0]?.value>0)inputs.ductLength=current.result.geometry.ductLength;
+  if(inputs.fannoCondition===fannoConditions[5]||inputs.fannoSystemSolve===fannoSolves[2]){
+   inputs.lambda=current.result.lambda;
+   inputs.frictionInput='Dimensionless';
+  }
+  if(inputs.fannoSystemSolve===fannoSolves[1])inputs.reservoirP0=current.result.supplyPressure/1000;
+ }
+ if(!openedSharedCase){
+  try{localStorage.setItem('gdvl-inputs-'+id+(id==='balances'?'-cv2':''),JSON.stringify(inputs));}catch{}
+ }
+ renderResult();
+ syncSweep();
+ continueSweep();
+};
+worker.onerror=()=>showSolveFailure('Worker error','The calculation worker could not start. Serve this folder over HTTP(S) with module support.');
 function renderShockDetails(groups=[]){const box=$('shockResults');if(!groups.length){box.hidden=true;box.innerHTML='';return;}const compact=id==='collision';box.hidden=false;box.innerHTML=`<h3>${compact?'WAVE ANGLES & ENTROPY':'SHOCK STATES · ONE-SIDED VALUES'}</h3>${groups.map(g=>`<section class="shock-state"><h4>${g.title}</h4>${compact?'':`<p>${g.location}</p><div class="shock-table-wrap"><table><thead><tr><th>Parameter</th><th>Before</th><th>After</th><th>After / before</th></tr></thead><tbody>${g.rows.map(r=>`<tr><th>${r.label}</th><td>${measure(r.before,r.unit)}</td><td>${measure(r.after,r.unit)}</td><td>${fmt(r.ratio)}</td></tr>`).join('')}</tbody></table></div>`}<dl>${g.extra.map(e=>`<div><dt>${e.label}</dt><dd>${measure(e.value,e.unit)}</dd></div>`).join('')}</dl></section>`).join('')}`;addDataExport(box,'shocks',()=>({
   shocks:groups.flatMap(g=>[
    ...(compact?[]:g.rows.map(r=>({shock:g.title,property:r.label,before:r.before,after:r.after,ratio:r.ratio,unit:r.unit}))),
@@ -1183,7 +1284,7 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
    renderRow({label:`Minimum location · ${side==='both'?'both surfaces':side+' surface'}`,value:x,unit:'x/c'})+
    `<p class="control-hint"><a href="${source.url}" target="_blank" rel="noopener">${source.label}</a>${kind==='published'?` · <a href="${source.dataUrl}" target="_blank" rel="noopener">Pressure data</a>`:''}<br>${coefficientHTML(detail)}</p>`);
  }
- renderShockDetails(d.result.tracking||coefficientsOnly||!$('airfoilWavePanel').hidden?[]:d.shockDetails);renderBalanceDetails();displayMeasuredTable($('trackingEventPanel'));displayMeasuredTable($('regionTable'));displayMeasuredTable($('airfoilPanel'));displayMeasuredTable($('airfoilWavePanel'));displayMeasurements($('notice'),$('trackingEventPanel'),$('regionTable'),$('flowRelationsPanel'),$('airfoilPanel'),$('airfoilWavePanel'),$('shockResults'));renderOutputExports();$('exportJson').disabled=false;$('exportCsv').disabled=false;$('pin').disabled=!!d.result.endPreview;$('exportSvg').disabled=!d.scene;if(d.scene)renderScene();updatePlotChoices();renderCompare();}
+ renderShockDetails(d.result.tracking||coefficientsOnly||!$('airfoilWavePanel').hidden?[]:d.shockDetails);renderBalanceDetails();displayMeasuredTable($('trackingEventPanel'));displayMeasuredTable($('regionTable'));displayMeasuredTable($('airfoilPanel'));displayMeasuredTable($('airfoilWavePanel'));displayMeasurements($('notice'),$('trackingEventPanel'),$('regionTable'),$('flowRelationsPanel'),$('airfoilPanel'),$('airfoilWavePanel'),$('shockResults'));renderOutputExports();setCurrentResultActions(d);if(d.scene)renderScene();updatePlotChoices();renderCompare();}
 function renderWaveKey(result){
  const key=$('waveKey');
  key.hidden=!result.finiteTube;
@@ -1484,7 +1585,7 @@ function addDataExport(box,section,getData,{after,displayed=false,summary='Expor
  disclosure.innerHTML='<summary>'+summary+'</summary><div><label class="export-filename">File name <input type="text" maxlength="160" autocomplete="off" placeholder="Default name"></label><button type="button" data-format="json">JSON ↓</button><button type="button" data-format="csv">CSV ↓</button></div>';
  disclosure.onclick=e=>{
   const format=e.target.dataset.format;
-  if(!format)return;
+  if(!format||disclosure.closest('[hidden]'))return;
   const name=exportFilename(e.target,`compressible-flow-${id}-${section}`,format);
   const data=getData();
   if(displayed){
