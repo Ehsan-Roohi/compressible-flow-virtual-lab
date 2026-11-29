@@ -2,7 +2,7 @@ import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculat
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,resolveNozzleCase} from './nozzle-book.js?v=20261129-nozzle-pressure-target';
+import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,resolveNozzleCase} from './nozzle-book.js?v=20261129-supply-pressure-difference';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261121-tube-methods';
 import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261125-boundary-preview';
@@ -711,8 +711,9 @@ export function calculate(id,x,publishedPressure){
    rows.unshift(row('Required reservoir stagnation pressure',result.p0/1000,'kPa'));
    if(x.nozzleSolve===nozzleSolveModes[1])result.referenceTable.note=`Target condition · ${x.nozzlePressureTarget}`;
    if(x.nozzleSolve===nozzleSolveModes[3]){
-    rows.push(row('Back pressure',x.nozzleAbsoluteBackPressure,'kPa'),
-     row('Back-to-reservoir pressure ratio',result.backRatio,'pᵦ/p₀'));
+    rows.splice(1,0,row('Back pressure',x.nozzleAbsoluteBackPressure,'kPa'),
+     {...row('Pressure difference p₀ − pᵦ',x.nozzleSupplyPressureDifference,'Pa'),pressureDifference:true});
+    rows.push(row('Back-to-reservoir pressure ratio',result.backRatio,'pᵦ/p₀'));
    }
   }
   if(type==='Converging–diverging'&&x.nozzleSolve===nozzleSolveModes[2]){

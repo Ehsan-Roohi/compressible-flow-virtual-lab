@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {calculate, defaults, inputDefinitions} from './labs.js';
 import {plotOptions} from './plot-options.js';
 import {chartSVG} from './graphics.js';
+import {createUnitView} from './unit-system.js';
 import {nozzleBookInputs, nozzleBookPlotKey, nozzleExamples, nozzleModeDefaults, nozzleSolveModes, nozzleDesignTargets, nozzlePressureTargets, nozzleSizingInputs} from './nozzle-book.js';
 import {nozzleBackPressureInputs, nozzleBackPressureBranches} from './nozzle-back-pressure.js';
 
@@ -247,7 +248,22 @@ test('supply pressure inverts the forward flow on unchoked and choked branches',
   near(recovered.result.massFlow,known.massFlow,1e-8);
   near(recovered.result.backRatio,backRatio,1e-10);
   assert.ok(recovered.rows.some(row=>row.label==='Required reservoir stagnation pressure'));
+  const difference=recovered.rows.find(row=>row.pressureDifference);
+  near(difference.value,base.p0*1000*(1-backRatio),1e-4);
  }
  assert.throws(()=>calculate('nozzle',{...base,nozzleTargetMassFlow:0}),/Target mass flow/);
  assert.throws(()=>calculate('nozzle',{...base,nozzleAbsoluteBackPressure:-5}),/Back pressure/);
+});
+
+test('Small target mass flows retain a readable pressure difference in SI and US results',()=>{
+ const id='nozzle',inputs={...defaults(id),nozzleSolve:nozzleSolveModes[3],minAreaCm2:500,areaRatio:6.79,T0:333.15,nozzleAbsoluteBackPressure:13.111};
+ const us=createUnitView('US');
+ for(const [flow,delta] of [[.03,.02847206200996],[.2,1.26543350591626]]){
+  const data=calculate(id,{...inputs,nozzleTargetMassFlow:flow});
+  const difference=data.rows.find(row=>row.pressureDifference);
+  assert.equal(difference.unit,'Pa');
+  near(difference.value,delta,1e-11);
+  assert.equal(us.row(difference).unit,'psi');
+  near(us.row(difference).value,delta/6894.757293168,1e-14);
+ }
 });

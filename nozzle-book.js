@@ -117,7 +117,7 @@ export function resolveNozzleCase(x){
     const pb=x.nozzleAbsoluteBackPressure*1000;
     const chokedPressure=x.nozzleTargetMassFlow/(throatArea*sonicMassFluxPerPressure(T0,g,R));
     const onset=subsonicRatio(x.areaRatio,g);
-    let p0=chokedPressure;
+    let p0=chokedPressure,pressureDifference=p0-pb;
     if(pb/chokedPressure>onset){
       // For the unchoked branch pₑ = pᵦ. Continuity gives
       // ṁ/(Aₑ pᵦ) sqrt(R T₀/γ) = Mₑ sqrt(1 + (γ−1) Mₑ²/2).
@@ -125,11 +125,13 @@ export function resolveNozzleCase(x){
       const square=massParameter**2;
       const exitMach=Math.sqrt(2*square/(1+Math.sqrt(1+2*(g-1)*square)));
       p0=pb*isentropic(exitMach,g).p0p;
+      // Resolve a small pressure rise before it is added to the much larger back pressure.
+      pressureDifference=pb*Math.expm1(g/(g-1)*Math.log1p((g-1)*exitMach**2/2));
     }
     const backRatio=pb/p0;
     requireValue(Number.isFinite(p0)&&backRatio>0&&backRatio<1,
       'The requested mass flow is outside the pressure resolution of this model.');
-    return {...x,backRatio,p0:p0/1000,nozzlePressureType:'Stagnation pressure',
+    return {...x,backRatio,p0:p0/1000,nozzleSupplyPressureDifference:pressureDifference,nozzlePressureType:'Stagnation pressure',
       nozzleTemperatureType:'Stagnation temperature'};
   }
   return x;

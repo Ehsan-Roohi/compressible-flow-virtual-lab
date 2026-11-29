@@ -52,7 +52,10 @@ const measurement = new RegExp(
 export function createUnitView(initial = 'SI') {
   let system = initial === 'US' ? 'US' : 'SI';
   const conversion = unit => system === 'US' && Object.hasOwn(usUnits, unit) ? usUnits[unit] : [unit, 1];
-  const label = unit => conversion(unit)[0];
+  const label = (unit, {pressureDifference=false} = {}) => {
+    const name = conversion(unit)[0];
+    return pressureDifference && name === 'psia' ? 'psi' : name;
+  };
   const value = (number, unit) => typeof number === 'number' ? number * conversion(unit)[1] : number;
   const input = (number, unit) => number / conversion(unit)[1];
   const fieldValue = (number, field) => value((field.displayScale ?? 1) * number + (field.displayOffset ?? 0), field.unit);
@@ -101,7 +104,7 @@ export function createUnitView(initial = 'SI') {
       for (const key of ['value','before','after','upstream','downstream','nonlinear','linear','change'])
         if (Object.hasOwn(copy,key)) copy[key] = value(copy[key], unit);
       if (Array.isArray(copy.values)) copy.values = copy.values.map(v => value(v, unit));
-      if (entry.unit) copy.unit = label(unit);
+      if (entry.unit) copy.unit = label(unit,entry);
       if (entry.label) copy.label = axisLabel(entry.label);
       if (entry.property) copy.property = axisLabel(entry.property);
     }
