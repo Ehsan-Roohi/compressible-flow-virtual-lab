@@ -54,7 +54,7 @@ import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261129-supply-pressure-difference';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261130-nozzle-inlet-label';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261130-nozzle-pressure-display';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
 const coneBookPreset={
@@ -1352,10 +1352,11 @@ function bindFieldProbe(view){
    const sample=view.probe(point.x,point.y);
    if(!sample)return hide();
    const {label,units}=view.field;
-   const value=units==='°'?`${fmt(sample.value,6)}°`:fmt(sample.value,6);
+   const dimensional=units==='kPa'||units==='kg/m³';
+   const value=dimensional?measure(sample.value,units,6):units==='°'?`${fmt(sample.value,6)}°`:fmt(sample.value,6);
    box.innerHTML=`<strong>${label} = ${value}</strong>
-    ${current.scene.kind==='nozzleMocComparison'?`<div>${sample.method}</div>`:''}
-    <div>x = ${measure(sample.x,'m',5)} · y = ${measure(sample.y,'m',5)}</div>`;
+    ${sample.method?`<div>${sample.method}</div>`:''}
+    ${Number.isFinite(sample.x)?`<div>x = ${measure(sample.x,'m',5)} · y = ${measure(sample.y,'m',5)}</div>`:''}`;
    box.hidden=false;
    const bounds=box.getBoundingClientRect();
    box.style.left=Math.max(8,Math.min(innerWidth-bounds.width-8,e.clientX+16))+'px';

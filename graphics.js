@@ -35,6 +35,15 @@ const directedArrow=(x,y,length,angle,color='#344e61')=>{
  const dx=Math.cos(angle),dy=-Math.sin(angle),ex=x+length*dx,ey=y+length*dy;
  return `<g data-flow-angle="${deg(angle)}">${line(x,y,ex,ey,color,1.8)}${poly([[ex,ey],[ex-7*dx-3*dy,ey-7*dy+3*dx],[ex-7*dx+3*dy,ey-7*dy-3*dx]],color)}</g>`;
 };
+const jetFanAngle=state=>state.theta-Math.asin(1/state.M);
+function jetFieldValue(jet,read,dx,dy){
+ const angle=Math.atan2(dy,dx);
+ if(jet.status==='shock')return read(angle>=jet.tail?jet.outlet:jet.inlet);
+ if(jet.status!=='expansion'||angle<=jet.head)return read(jet.inlet);
+ if(angle>=jet.tail)return read(jet.outlet);
+ const i=jet.samples.findIndex(state=>jetFanAngle(state)>angle);
+ return i>0?(read(jet.samples[i-1])+read(jet.samples[i]))/2:read(jet.outlet);
+}
 function jetFlowArrow({theta,tail},[x,y],side,width,top,bottom){
  const boundarySlope=Math.tan(theta),waveSlope=Math.tan(tail);
  const slope=side*(boundarySlope+waveSlope)/2;
@@ -79,7 +88,12 @@ function regionalField(s,inputs,quantity){
  }else if(s.kind==='linear'){values=[s.CpUF,s.CpUR,s.CpLF,s.CpLR];units='Cp';note='Surface pressure only · linearized theory';
  }else if(s.kind==='collision'){values=s.geometry.fields.map(c=>read(c.state));units=key==='mach'?'M':key==='temperature'?'K':key==='density'?'kg/m³':key==='speed'?'m/s':s.interaction?'kPa':'Pa';note='Analytical states · sampled centered fans · equal geometric scale';
  }else if(s.kind==='tube'){values=[inputs.p1*1000,inputs.p4*1000,s.p];units='Pa';note='Analytical pressure · before wall reflection';
- }else if(['jet','nozzleJet'].includes(s.kind)){values=[read(s.inlet),read(s.outlet??s.inlet),...(s.samples??[]).map(read),...(s.nozzle?.points??[]).map(z=>key==='density'?z.rho:z.P)];units=key==='density'?'kg/m³':'Pa';note='Local analytical field · external solution limited to the first waves';}
+ }else if(['jet','nozzleJet'].includes(s.kind)){
+  const jetRead=key==='density'?z=>z.rho:z=>(z.P??z.p)/1000;
+  values=[s.inlet,s.outlet??s.inlet,...s.samples,...(s.nozzle?.points??[])].map(jetRead);
+  return {key,options,values,label:key==='density'?'Density':'Static pressure',units:key==='density'?'kg/m³':'kPa',
+   note:'Local analytical field · external solution limited to the first waves',read:jetRead};
+ }
  return {key,options,values,units,note,read};
 }
 // Equal-position stops preserve the two one-sided states at a normal shock.
@@ -132,8 +146,8 @@ if(s.comparison){
   });
  });
  return {densityCells,label:'Shock–Expansion vs method of characteristics',meta:'Same geometry and color scale · quantitative comparison uses only the common accepted domain',field:fields.length?{...fields[0],...range,note:'Shared range across both accepted fields'}:null,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 330" role="img" aria-label="Two methods on the same geometry">${diagramFontStyle}${cards}</svg>`};
- }let inner='',label='Schematic geometry · analytical states',meta='Ideal gas · no CFD',field=null,nozzleAxial=null,densityCells=null;
- const f=regionalField(s,inputs,quantity);quantity=f.key;const vals=f.values.filter(Number.isFinite),lo=Math.min(...vals),hi=Math.max(...vals),shade=v=>(['oblique','expansion','collision'].includes(s.kind)?cornerContourColor:contourColor)(hi-lo<1e-14?.5:(v-lo)/(hi-lo));if(vals.length)field={quantity,options:f.options,label:quantity==='cp'?'Surface pressure coefficient':quantity,units:f.units,min:lo,max:hi,note:f.note};
+ }let inner='',label='Schematic geometry · analytical states',meta='Ideal gas · no CFD',field=null,nozzleAxial=null,densityCells=null,probe;
+ const f=regionalField(s,inputs,quantity);quantity=f.key;const vals=f.values.filter(Number.isFinite),lo=Math.min(...vals),hi=Math.max(...vals),shade=v=>(['oblique','expansion','collision'].includes(s.kind)?cornerContourColor:contourColor)(hi-lo<1e-14?.5:(v-lo)/(hi-lo));if(vals.length)field={quantity,options:f.options,label:f.label??(quantity==='cp'?'Surface pressure coefficient':quantity),units:f.units,min:lo,max:hi,note:f.note};
  const W=640,H=s.kind==='wall'&&s.tracking?trackingCoordinates(s).height:300;
  if(s.kind==='balance'){
   const H=55,ratio=Math.sqrt(s.A2/s.A1),h1=H/Math.max(1,ratio),h2=h1*ratio;
@@ -198,10 +212,26 @@ if(s.comparison){
   const wave=s.status==='expansion'||s.status==='shock',sonic=wave&&s.inlet.M===1;
   const distance=wave?he/Math.tan(Math.abs(s.head)):Infinity,interaction=xe+distance,end=Math.min(610,interaction),resolved=!!s.outlet;
   const color=shade,top=a.map(z=>[x0+(xe-x0)*z.x,cy-scale*z.A]),bottom=a.map(z=>[x0+(xe-x0)*z.x,cy+scale*z.A]);
+  probe=(x,y)=>{
+   if(x<x0||x>end||y<58||y>242)return null;
+   const offset=Math.abs(y-cy);
+   if(x<=xe){
+    const t=(x-x0)/(xe-x0),i=a.findLastIndex(state=>state.x<=t),left=a[i],right=a[i+1];
+    if(!left)return null;
+    const fraction=right?(t-left.x)/(right.x-left.x):0;
+    const area=right?left.A+fraction*(right.A-left.A):left.A;
+    if(offset>area*scale)return null;
+    const value=quantity==='density'&&right?left.rho+fraction*(right.rho-left.rho):f.read(left);
+    return {value};
+   }
+   const dx=x-xe;
+   if(!resolved||sonic||offset>he+dx*Math.tan(s.theta))return null;
+   return {value:jetFieldValue(s,f.read,dx,offset-he)};
+  };
   inner+=`<defs><pattern id="unsolvedHatch" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9 L9 0" stroke="#cbd5ca" stroke-width=".6"/></pattern><clipPath id="fullWindow"><rect x="20" y="58" width="600" height="184"/></clipPath></defs><g clip-path="url(#fullWindow)">`;
   if(showSchlieren)nozzleAxial=nozzleAxialSchlieren(top,bottom,a);
   if(quantity==='density')inner+=nozzleDensityFill(top,bottom,a,color);
-  else for(let i=0;i<a.length-1;i++){const z=a[i],q=a[i+1],c=color(quantity==='density'?z.rho:z.P);inner+=poly([[top[i][0],top[i][1]],[top[i+1][0],top[i+1][1]],[bottom[i+1][0],bottom[i+1][1]],[bottom[i][0],bottom[i][1]]],c,c,.5);}
+  else for(let i=0;i<a.length-1;i++){const c=color(f.read(a[i]));inner+=poly([[top[i][0],top[i][1]],[top[i+1][0],top[i+1][1]],[bottom[i+1][0],bottom[i+1][1]],[bottom[i][0],bottom[i][1]]],c,c,.5);}
   // Constant-span planar schematic: the half-height follows A, not sqrt(A).
   inner+=poly([...top,...top.map(([x,y])=>[x,y-6]).reverse()],'#ced7cc','#72836e',.5)+poly([...bottom,...bottom.map(([x,y])=>[x,y+6]).reverse()],'#ced7cc','#72836e',.5);
   inner+=`<polyline points="${top.map(z=>z.join(',')).join(' ')}" fill="none" stroke="#4f6d59" stroke-width="2"/><polyline points="${bottom.map(z=>z.join(',')).join(' ')}" fill="none" stroke="#4f6d59" stroke-width="2"/>`;
@@ -215,7 +245,7 @@ if(s.comparison){
     const o=[xe,cy+sign*he],ray=phi=>[xe+2000*Math.cos(phi),o[1]+sign*2000*Math.sin(phi)];
     if(wave){inner+=poly([o,ray(s.theta),ray(s.tail)],color(f.read(s.outlet)));}
     if(s.status==='expansion'){
-     for(let i=0;i<s.samples.length-1;i++){const u=s.samples[i],v=s.samples[i+1],phi=z=>z.theta-Math.asin(1/z.M),c=color((f.read(u)+f.read(v))/2);inner+=poly([o,ray(phi(u)),ray(phi(v))],c,c,.3);}
+     for(let i=0;i<s.samples.length-1;i++){const u=s.samples[i],v=s.samples[i+1],c=color((f.read(u)+f.read(v))/2);inner+=poly([o,ray(jetFanAngle(u)),ray(jetFanAngle(v))],c,c,.3);}
      for(let i=0;i<s.samples.length;i+=8){const z=s.samples[i];inner+=line(...o,...ray(z.theta-Math.asin(1/z.M)),'#4a8d7d',.7);}
     }else if(s.status==='shock')inner+=line(...o,...ray(-s.beta),'#000000',2);
     if(wave)inner+=jetFlowArrow(s,o,sign,L,65,235);
@@ -243,11 +273,18 @@ if(s.comparison){
  else if(s.kind==='jet'){
   const o=[100,135],extent=4000,ray=phi=>[o[0]+extent*Math.cos(phi),o[1]-extent*Math.sin(phi)],resolved=!!s.outlet;
   const boundary=ray(s.theta),gasBoundary=[[25,135],o,boundary,[4100,4100],[25,4100]],color=shade;
+  probe=(x,y)=>{
+   if(x<25||x>615||y<80||y>242)return null;
+   const dx=x-o[0],dy=o[1]-y;
+   if(dx<=0)return dy<=0?{value:f.read(s.inlet)}:null;
+   if(!resolved||dy>dx*Math.tan(s.theta))return null;
+   return {value:jetFieldValue(s,f.read,dx,dy)};
+  };
   inner+=`<defs><clipPath id="jetWindow"><rect x="25" y="80" width="590" height="162"/></clipPath><clipPath id="jetGas"><polygon points="${gasBoundary.map(p=>p.join(',')).join(' ')}"/></clipPath></defs>`;
   inner+=`<g clip-path="url(#jetWindow)"><g clip-path="url(#jetGas)"><rect x="25" y="80" width="590" height="162" fill="${color(f.read(s.inlet))}"/>`;
   if(s.status==='expansion'){
    inner+=poly([o,boundary,ray(s.tail)],color(f.read(s.outlet)));
-   for(let i=0;i<s.samples.length-1;i++){const a=s.samples[i],b=s.samples[i+1],phi=z=>z.theta-Math.asin(1/z.M);inner+=poly([o,ray(phi(a)),ray(phi(b))],color((f.read(a)+f.read(b))/2),color((f.read(a)+f.read(b))/2),.3);}
+   for(let i=0;i<s.samples.length-1;i++){const a=s.samples[i],b=s.samples[i+1];inner+=poly([o,ray(jetFanAngle(a)),ray(jetFanAngle(b))],color((f.read(a)+f.read(b))/2),color((f.read(a)+f.read(b))/2),.3);}
    for(let i=0;i<s.samples.length;i+=8){const z=s.samples[i],e=ray(z.theta-Math.asin(1/z.M));inner+=line(...o,...e,'#729e8c',.8);}
   }else if(s.status==='shock'){inner+=poly([o,boundary,ray(-s.beta)],color(f.read(s.outlet)));}
   inner+='</g>';
@@ -326,7 +363,7 @@ if(s.comparison){
  if(s.kind!=='airfoil'&&(s.kind!=='expansion'||inputs.cornerView==='Textbook schematic'))inner=readableSceneLabels(inner);
  if(s.kind==='cone')inner+='<circle id="fieldProbePoint" r="3.5" fill="#17212b" stroke="white" stroke-width="1.5" visibility="hidden" pointer-events="none"/>';
  if(field){if(['oblique','expansion','collision'].includes(s.kind))field.palette=cornerPalette;field.options??=f.options;field.note??='Range scaled to this solution';}
- return {label,meta,field,nozzleAxial,densityCells,svg:`<svg xmlns="http://www.w3.org/2000/svg" ${s.tracking?'data-custom-wall="true"':''} viewBox="${s.kind==='state'?'0 65 640 170':s.kind==='normal'?'0 27 640 228':`0 0 ${W} ${H}`}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${diagramFontStyle}<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="#e4ece1" stroke-width=".5"/></pattern></defs><rect width="640" height="${H}" fill="#f8fbf6"/><rect width="640" height="${H}" fill="url(#grid)"/>${inner}</svg>`};
+ return {label,meta,field,nozzleAxial,densityCells,probe,svg:`<svg xmlns="http://www.w3.org/2000/svg" ${s.tracking?'data-custom-wall="true"':''} viewBox="${s.kind==='state'?'0 65 640 170':s.kind==='normal'?'0 27 640 228':`0 0 ${W} ${H}`}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${diagramFontStyle}<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="#e4ece1" stroke-width=".5"/></pattern></defs><rect width="640" height="${H}" fill="#f8fbf6"/><rect width="640" height="${H}" fill="url(#grid)"/>${inner}</svg>`};
 }
 function chartHeatmap(map,X,Y){
  if(!map)return '';

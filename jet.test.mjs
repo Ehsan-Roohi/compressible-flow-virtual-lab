@@ -4,6 +4,7 @@ import {externalJet} from './jet.js';
 import {defaults,calculate,inputDefinitions} from './labs.js';
 import {sceneSVG,chartSVG} from './graphics.js';
 import {shockLimit,normalShock} from './physics.js';
+import {createUnitView} from './unit-system.js';
 const near=(a,b,t=1e-9)=>assert.ok(Math.abs(a-b)<t,`${a} vs ${b}`);
 test('external expansion matches independent PM derivative quadrature and isentropic pressure reference',()=>{
  const s=externalJet({M:2,p:100000,T:300,pb:21301.032655337905});assert.equal(s.status,'expansion');near(s.outlet.M,3);near(s.outlet.T,192.85714285714286);near(s.theta,.40801584566260085);near(s.head,-.5235987755982989);near(s.tail,.06817893620847892);near(s.outlet.p,21301.032655337905,1e-7);near(s.p02p01,1);
@@ -48,4 +49,30 @@ test('complete-nozzle view preserves local wave states and distinguishes first i
  }
  const sonic=calculate('nozzle',{...base,nozzleType:'Converging',backRatio:.2,nozzleView:'Nozzle + external waves'}),svg=sceneSVG(sonic.scene,sonic.inputs);assert.ok(svg.label.includes('schematic sonic-lip'));assert.ok(svg.svg.includes('INTERACTING JET NOT SOLVED'));
  const div={...base,nozzleType:'Diverging',MIn:2,nozzleView:'Nozzle + external waves'};assert.ok(inputDefinitions('nozzle',div).some(z=>z.key==='ambientRatio'));
+});
+
+test('External pressure contours and probes use kPa for both nozzle views',()=>{
+ const base={...defaults('nozzle'),p0:101.32,areaRatio:3,backRatio:.2};
+ for(const nozzleView of ['External waves','Nozzle + external waves']){
+  const {scene,result,inputs}=calculate('nozzle',{...base,nozzleView});
+  const {field,probe}=sceneSVG(scene,inputs);
+  assert.equal(field.units,'kPa');
+  assert.equal(field.label,'Static pressure');
+  near(field.min,result.exitPressure/1000);
+  const full=scene.kind==='nozzleJet';
+  const exitX=full?275:100;
+  const lip=full?150-56*scene.nozzle.points.at(-1).A/Math.max(...scene.nozzle.points.map(z=>z.A)):135;
+  const before=probe(full?exitX:exitX-1,150);
+  near(before.value,result.exitPressure/1000);
+  const dx=20;
+  const after=probe(exitX+dx,lip-dx*Math.tan((scene.theta+scene.tail)/2));
+  near(after.value,result.backPressure/1000);
+  const us=createUnitView('US');
+  assert.equal(us.label(field.units),'psia');
+  near(us.value(after.value,field.units),result.backPressure/6894.757293168);
+  assert.equal(probe(exitX+dx,70),null);
+  const density=sceneSVG(scene,inputs,.001,'density');
+  assert.equal(density.field.units,'kg/m³');
+  near(density.probe(exitX+dx,lip-dx*Math.tan((scene.theta+scene.tail)/2)).value,scene.outlet.rho);
+ }
 });
