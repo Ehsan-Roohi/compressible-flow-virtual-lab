@@ -234,7 +234,7 @@ if(s.comparison){
   if(s.inlet.M>0)for(const x of [48,130,212])inner+=arrow(x,cy,27);
   inner+='</g>';
   inner+=txt(30,22,'COMPLETE NOZZLE · PLANAR SCHEMATIC',undefined,10)+txt(30,43,`p₀ = ${fmt(n.p0/1000)} kPa`,undefined,10)+txt(610,43,`pₐ = ${fmt(s.inlet.p*s.ratio/1000)} kPa`,undefined,10,'end');
-  inner+=txt(30,257,'INLET',undefined,9)+txt(xe,257,'EXIT',undefined,9,'middle');
+  inner+=txt(x0,257,'INLET',undefined,9,'middle')+txt(xe,257,'EXIT',undefined,9,'middle');
   if(n.nozzleType==='cd')inner+=txt(x0+(xe-x0)*.28,257,'THROAT',undefined,9,'middle');
   inner+=txt(30,284,`Mₑ = ${fmt(s.inlet.M)}${resolved?`  →  M₂ = ${fmt(s.outlet.M)}`:''}`,undefined,11)+txt(610,284,resolved?`θ = ${fmt(deg(s.theta),4)}°`:'NO RESOLVED EXTERNAL STATE',undefined,10,'end');
   label=sonic?'Complete nozzle + schematic sonic-lip fans':wave?'Complete nozzle + first external waves':'Complete nozzle + exit state';
