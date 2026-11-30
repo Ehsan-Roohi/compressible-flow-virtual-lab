@@ -16,7 +16,7 @@ import {shockFanMode,shockFanPreset,solveShockFan} from './shock-fan-example.js?
 import {ramjetMode,ramjetOrientations,solveRamjetInlet,ramjetPlots} from './ramjet-inlet.js?v=20261113-inlet-clearance';
 import {ductProfile} from './duct-contours.js?v=20261128-duct-station-labels';
 import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-inputs.js?v=20261129-absolute-back-pressure';
-import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261129-rayleigh-results';
+import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261130-rayleigh-heat-label';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {rayleighHeatFromInput} from './rayleigh-input.js?v=20261129-rayleigh-sonic-branch';
 import {solveBodyLab,bodyPlots} from './wedge-cone.js?v=20261115-wedge-drag';
