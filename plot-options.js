@@ -2,7 +2,7 @@ import {nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail
 import {tubeComparisonNote} from './linearized-tube.js?v=20261201-shock-tube-gases';
 import {tubeSimilarityProfile} from './tube-input.js?v=20261201-shock-tube-gases';
 import {nozzleBookPressurePlot} from './nozzle-book.js?v=20261120-example-sequence';
-import {finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity} from './finite-tube.js?v=20261201-shock-tube-gases';
+import {finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity} from './finite-tube.js?v=20261201-two-gas-first-reflection';
 import {multiRampPlot} from './multi-ramp-inlet.js?v=20261117-multi-inlet';
 import {defaultTrackingEvent,selectTrackingEvent} from './wave-tracker-tables.js?v=20261115-visible-regions';
 import {annotateTurningRegions} from './turning-region-markers.js?v=20261120-four-shock-polar';
@@ -28,8 +28,11 @@ function finiteMapOptions(r){
  const options=fields.map(([property,label,scale,unit])=>{
   const {normalize,min,max}=finiteTubeScale(r.frames,property);
   const rows=r.frames.map(frame=>Float32Array.from(frame[property],normalize));
-  const title=r.analyticalPreview?`${label} map · initial waves in the x–t plane`:r.endPreview?`${label} map · before open-end interaction`:`${label} map · wave reflections in the x–t plane`;
-  const analyticalNote=`Analytical ${label.toLowerCase()} on a logarithmic color scale: blue ${(min/scale).toPrecision(4)} to red ${(max/scale).toPrecision(4)} ${unit}. The field ends at the first arrival at a tube end or the selected end time. The dashed contact separates the gases.`;
+  const title=r.analyticalReflection?`${label} map · first reflection in the x–t plane`:r.analyticalPreview?`${label} map · initial waves in the x–t plane`:r.endPreview?`${label} map · before open-end interaction`:`${label} map · wave reflections in the x–t plane`;
+  const analyticalDetail=r.analyticalReflection
+   ?'The first reflected shock separates region 5 from the gas behind the incident shock. The dashed contact separates the two gases.'
+   :'The field ends at the first arrival at a tube end or the selected end time. The dashed contact separates the two gases.';
+  const analyticalNote=`Analytical ${label.toLowerCase()} on a logarithmic color scale: blue ${(min/scale).toPrecision(4)} to red ${(max/scale).toPrecision(4)} ${unit}. ${analyticalDetail}`;
   return {key:`finite-map-${property}`,label:title,chart:{...r.chart,title,heatmap:{left:r.left,right:r.right,end:r.end*1000,rows,leftFractions:r.movingPiston?r.frames.map(frame=>frame.left/r.right):undefined}},
    note:r.analyticalPreview?analyticalNote:`Numerical ${label.toLowerCase()} on a logarithmic color scale: blue ${(min/scale).toPrecision(4)} to red ${(max/scale).toPrecision(4)} ${unit}. Colors are interpolated between computed samples. ${r.endPreview?'The existing solution is clipped before a response at an open end. No boundary release or returning wave is solved.':r.sinusoidal?'The dark curve is the piston trajectory. The colored field shows the compression and expansion waves and their reflections at the closed end.':r.closedValve?'The dark sloping boundary is the piston, and the fixed boundary is the closed valve. The white line traces the initial valve shock until it reaches the piston. Later reflections appear in the colored field.':r.singleStagePiston?'The dark sloping boundary is the moving piston. The white line traces the launch shock up to the first wall encounter. Later reflections appear in the colored field.':r.movingPiston?'The dark sloping boundary is the moving piston. The blank area is outside the gas. The solid and dashed white lines mark the first and second launch shocks where the analytical paths apply. Reflected waves are visible in the colored field.':r.referenceEnd===0?'The closed walls produce waves from t = 0 in the moving gas. The colored field shows the resulting waves and interactions.':'Solid white lines trace the incident and first reflected shocks. The long-dashed line traces the contact surface between the two gases. The dotted and dash-dot lines mark the fan’s leading and trailing edges. The upper view shows the original banded expansion fan before the first wall reflection. Later waves appear in the numerical pressure field. '} The horizontal cursor shows the selected time.`};
  });

@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261201-shock-tube-gases';
+import {calculate} from './labs.js?v=20261201-two-gas-first-reflection';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261128-shock-cone-axes';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261124-expanded-airfoil-bank';
 

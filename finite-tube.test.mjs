@@ -11,6 +11,42 @@ import {finiteTubeDrawing,finiteTubeFrame,finiteTubeMode} from './finite-tube.js
 const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tolerance,`${actual} vs ${expected}`);
 const base={...defaults('tube'),tubeDomain:finiteTubeMode};
 
+test('The first mixed-gas wall reflection traces region 5 to the material contact',()=>{
+ const inputs={...base,driverGas:'Helium (He)',T1:300,T4:300,finiteDriverLength:8,finiteDrivenLength:4};
+ const d=calculate('tube',inputs),r=d.result;
+ assert.ok(r.analyticalReflection);
+ near(r.end,0.00484128881805297,1e-10);
+ near(r.end,r.contactTime,1e-12);
+ const incident=r.chart.series.find(s=>s.name==='Incident shock');
+ const reflected=r.chart.series.find(s=>s.name==='Reflected shock');
+ const contact=r.chart.series.find(s=>s.name==='Contact surface');
+ near(incident.points.at(-1)[0],reflected.points[0][0],1e-10);
+ near(incident.points.at(-1)[1],reflected.points[0][1],1e-10);
+ near(reflected.points.at(-1)[0],contact.points.at(-1)[0],1e-10);
+ near(reflected.points.at(-1)[1],contact.points.at(-1)[1],1e-10);
+ const time=(r.wallTime+r.end)/2;
+ const before=finiteTubeFrame(r,r.wallTime*.9),after=finiteTubeFrame(r,time);
+ near(before.pressure.at(-1),inputs.p1*1000,1e-7);
+ near(after.pressure.at(-1),241066.1758393373,1e-5);
+ near(after.density.at(-1),r.reflected.p/(r.R*r.reflected.T),1e-9);
+ assert.equal(after.velocity.at(-1),0);
+ const pressure=plotOptions(d,time).find(o=>o.key==='finite-map-pressure');
+ assert.match(pressure.chart.title,/first reflection/);
+ assert.match(pressure.note,/region 5/);
+ assert.match(finiteTubeDrawing(r,time).svg,/data-reflected-shock/);
+ assert.match(finiteTubeDrawing(r,time).svg,/data-region-5/);
+ assert.doesNotMatch(finiteTubeDrawing(r,r.wallTime*.9).svg,/data-region-5/);
+ const open=calculate('tube',{...inputs,tubeRightBoundary:'Open end'}).result;
+ assert.equal(open.analyticalReflection,null);
+ near(open.end,r.wallTime,1e-12);
+ const earlierEnd=calculate('tube',{...inputs,finiteEndTime:3}).result;
+ assert.equal(earlierEnd.analyticalReflection,null);
+ near(earlierEnd.end,.003,1e-12);
+ const earlierDriverArrival=calculate('tube',{...inputs,finiteDriverLength:4.5}).result;
+ assert.ok(earlierDriverArrival.analyticalReflection);
+ near(earlierDriverArrival.end,earlierDriverArrival.driverWallTime,1e-12);
+});
+
 test('Example 7–12 gives the reflected-shock table and wall/contact trajectories',()=>{
  const d=calculate('tube',{...base,tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,p1:100,T1:300,T4:300});
  const {reflected,wallTime,contactTime}=d.result;
@@ -239,6 +275,8 @@ test('every browser example opens the closed model and the separate demo is gone
    assert.equal(solved.gas.name,'Air');
    assert.equal(result.driverGas.name,'Helium (He)');
    assert.ok(result.analyticalPreview);
+   assert.ok(result.analyticalReflection);
+   near(result.end,result.contactTime,1e-12);
    assert.ok(result.wallTime<result.contactTime&&result.contactTime<result.driverWallTime);
    near(result.reflected.p/1000,241.0661758393373,1e-6);
   }
