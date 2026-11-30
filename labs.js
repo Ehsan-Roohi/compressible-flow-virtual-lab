@@ -151,7 +151,7 @@ export const labs={
   {key:'nozzleView',label:'Nozzle view',value:'Internal flow',options:['Nozzle + external waves','Internal flow','External waves']},
   {key:'nozzleType',label:'Nozzle geometry',value:'Converging–diverging',options:['Converging–diverging','Converging','Diverging']},
   {key:'nozzleSolve',label:'Solve for',value:nozzleSolveModes[0],options:nozzleSolveModes,
-   optionLabels:{[nozzleSolveModes[2]]:'Design exit condition'}},
+   optionLabels:{[nozzleSolveModes[0]]:'Nozzle flow state',[nozzleSolveModes[2]]:'Design exit condition'}},
   {key:'nozzlePressureTarget',label:'Target condition',value:nozzlePressureTargets.onset,options:Object.values(nozzlePressureTargets)},
   {key:'nozzleDesignTarget',label:'Design target',value:nozzleDesignTargets[0],options:nozzleDesignTargets},
   {key:'nozzleSizingInput',label:'Known sizing input',value:nozzleSizingInputs[0],options:nozzleSizingInputs},
