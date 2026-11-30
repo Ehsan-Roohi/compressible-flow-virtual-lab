@@ -227,12 +227,20 @@ test('every browser example opens the closed model and the separate demo is gone
  }
  context.renderExamples();
  assert.doesNotMatch(elements.get('examplesPanel').innerHTML,/closed-piston-demo|7–12|sinusoidal-ten-cycles/);
- for(const code of ['7–1','7–2','7–3','7–4','7–7','7–10','7–13']){
+ for(const code of ['7–1','7–2','7–3','7–4','7–7','7–10','7–13','tube-helium-air']){
   assert.ok(elements.get('examplesPanel').innerHTML.includes(`value="${code}"`));
   elements.get('exampleSelect').onchange({target:{value:code}});
   assert.equal(context.inputs.tubeDomain,finiteTubeMode);
   const solved=calculate('tube',context.inputs);
   assert.equal(solved.result.finiteTube,true);
   if(code==='7–13')assert.equal(solved.inputs.p4,200);
+  if(code==='tube-helium-air'){
+   const {result}=solved;
+   assert.equal(solved.gas.name,'Air');
+   assert.equal(result.driverGas.name,'Helium (He)');
+   assert.ok(result.analyticalPreview);
+   assert.ok(result.wallTime<result.contactTime&&result.contactTime<result.driverWallTime);
+   near(result.reflected.p/1000,241.0661758393373,1e-6);
+  }
  }
 });

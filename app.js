@@ -2033,6 +2033,10 @@ function renderExamples(){
  if(id==='tube')entries.push({value:'7–10',label:'Sinusoidal piston',note:'A piston drives one 100 Hz cycle in a 6 m closed tube with ε = 0.01. Compare the numerical and small-disturbance solutions before reflections.',inputs:pistonExamplePresets['Sinusoidal piston']});
  if(id==='tube'){
   entries.push({value:'7–13',label:'Finite shock tube',note:'The driver is 4 m long at 200 kPa and 20 °C. The driven chamber is 6 m long at 5 kPa and 25 °C. Find the wave arrival times 3 m downstream of the diaphragm.',inputs:{tubeDomain:finiteTubeMode,tubeInput:'Chamber pressures',p4:200,p1:5,T4:293.15,T1:298.15,finiteDriverLength:4,finiteDrivenLength:6}});
+  entries.push({value:'tube-helium-air',label:'Helium driver, air driven',
+   note:'Helium at 200 kPa drives air at 5 kPa. Both gases start at 300 K. The driver and driven chambers are 8 m and 4 m long. Compare the incident shock and the first reflected-shock state at the driven wall.',
+   inputs:{tubeDomain:finiteTubeMode,tubeInput:'Chamber pressures',driverGas:'Helium (He)',fluid:'Air',
+    p4:200,p1:5,T4:300,T1:300,finiteDriverLength:8,finiteDrivenLength:4}});
  }
  if(id==='normal')entries=[
   {value:normalBookPreset.bookExample,label:'Downstream shock state',note:'For air at M₁ = 2, p₁ = 137.9 kPa and T₁ = 277.78 K, find the downstream state, stagnation-pressure loss and entropy increase.',inputs:normalBookPreset},
