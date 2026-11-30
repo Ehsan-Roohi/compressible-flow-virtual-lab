@@ -4,6 +4,8 @@ import {calculate,defaults,inputDefinitions} from './labs.js';
 import {resolveTubeInputs,tubeModes} from './tube-input.js';
 import {plotOptions} from './plot-options.js';
 import {sceneSVG} from './graphics.js';
+import {finiteTubeMode} from './finite-tube.js';
+import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js';
 const near=(a,b,t=1e-7)=>assert.ok(Math.abs(a-b)<t,`${a} vs ${b}`);
 test('Example 7–1 reproduces independent moving-shock results and resolved plots',()=>{
  const d=calculate('tube',{...defaults('tube'),tubeInput:tubeModes[2],shockRatio:10,p1:100,T1:300,T4:300});
@@ -69,4 +71,56 @@ test('Example 7–7 translates wave trajectories and reports laboratory velociti
  const reversed=calculate('tube',{...x,tubeInput:tubeModes[3],tubeInitialVelocity:-1500,inducedSpeed:-900});
  assert.ok(reversed.result.shockSpeed<0);
  assert.ok(plotOptions(reversed,.001).some(o=>o.key==='tube-profile-p0'));
+});
+
+test('Helium driver and air driven chamber agree with an independent pressure-root calculation in all four input modes',()=>{
+ const inputs={...defaults('tube'),driverGas:'Helium (He)',p1:5,p4:200,T1:300,T4:300};
+ const {result}=calculate('tube',inputs);
+ near(result.p,49150.6622094701,1e-6);
+ near(result.shockSpeed,1016.3017681262245);
+ near(result.T2,778.3106211631479);
+ near(result.T3,171.0991611780533);
+ for(const given of [
+  {tubeInput:tubeModes[1],driverRatio:40},
+  {tubeInput:tubeModes[2],shockRatio:49150.6622094701/5000},
+  {tubeInput:tubeModes[3],inducedSpeed:748.0793865475684}
+ ]){
+  const {inputs:resolved,result:other}=calculate('tube',{...inputs,...given});
+  near(resolved.p4,200);
+  near(other.p,result.p,1e-6);
+ }
+});
+
+test('Mixed-gas finite view uses gas-specific initial states and stops at first wall arrival',()=>{
+ const inputs={...defaults('tube'),tubeDomain:finiteTubeMode,driverGas:'Helium (He)',T1:300,T4:300};
+ const d=calculate('tube',inputs),r=d.result;
+ assert.ok(r.analyticalPreview);
+ near(r.end,inputs.finiteDriverLength/1019.1455686014633);
+ near(r.frames[0].density[0],200000/(2076.9*300));
+ near(r.frames[0].density.at(-1),5000/(287*300));
+ near(r.reflected.p,241066.1758393373,1e-5);
+ const profiles=plotOptions(d,r.end/2);
+ const sound=profiles.find(o=>o.key==='tube-profile-a').chart.series[0].points;
+ near(sound[0][1],1019.1455686014633);
+ near(sound.at(-1)[1],Math.sqrt(1.4*287*300));
+ assert.ok(r.chart.series.every(s=>s.name!=='Reflected shock'));
+ const open=calculate('tube',{...inputs,tubeRightBoundary:'Open end'});
+ assert.equal(open.result.reflected,null);
+ near(open.result.end,r.end);
+});
+
+test('Custom driver properties are editable, shareable and used by the acoustic comparison',()=>{
+ const base=defaults('tube'),inputs={...base,driverGas:'Custom gas',driverGamma:1.55,driverR:500,p4:5.01};
+ const fields=inputDefinitions('tube',inputs);
+ assert.ok(fields.some(f=>f.key==='driverGamma'&&!f.readOnly));
+ assert.ok(fields.some(f=>f.key==='driverR'&&!f.readOnly));
+ const url=new URL(makeCaseLink('https://example.test/','tube',inputs,'SI'));
+ const data=readCaseLink(new URLSearchParams(url.hash.split('?')[1]).get('case'));
+ const restored=restoreCaseInputs(base,data.inputs,fields);
+ assert.equal(restored.driverGas,'Custom gas');
+ assert.equal(restored.driverR,500);
+ const d=calculate('tube',{...restored,tubeSolutionMethod:'Linearized'});
+ near(d.result.acoustic.leftSpeed,-Math.sqrt(1.55*500*inputs.T4));
+ near(d.result.acoustic.rightSpeed,Math.sqrt(1.4*287*inputs.T1));
+ assert.match(d.result.acoustic.note,/impedance/);
 });

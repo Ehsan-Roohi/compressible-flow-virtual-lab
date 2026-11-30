@@ -59,6 +59,7 @@ export function beforeOpenEnd(solved,x){
  const ends=endSelection(x);
  if(!hasOpenEnd(x))return solved;
  const source=solved.result,initial=source.frames[0];
+ if(source.analyticalPreview)return {...solved,result:{...source,endPreview:ends}};
  const edges=[...(ends.left===openEnd?[0]:[]),...(ends.right===openEnd?[-1]:[])];
  const first=source.frames.findIndex((f,i)=>i>0&&edges.some(edge=>response(f,initial,edge)));
  const frames=first<0?source.frames:source.frames.slice(0,first);

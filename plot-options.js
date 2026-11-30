@@ -1,7 +1,8 @@
 import {nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {tubeComparisonNote} from './linearized-tube.js?v=20261121-tube-methods';
+import {tubeComparisonNote} from './linearized-tube.js?v=20261201-shock-tube-gases';
+import {tubeSimilarityProfile} from './tube-input.js?v=20261201-shock-tube-gases';
 import {nozzleBookPressurePlot} from './nozzle-book.js?v=20261120-example-sequence';
-import {finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity} from './finite-tube.js?v=20261125-boundary-preview';
+import {finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity} from './finite-tube.js?v=20261201-shock-tube-gases';
 import {multiRampPlot} from './multi-ramp-inlet.js?v=20261117-multi-inlet';
 import {defaultTrackingEvent,selectTrackingEvent} from './wave-tracker-tables.js?v=20261115-visible-regions';
 import {annotateTurningRegions} from './turning-region-markers.js?v=20261120-four-shock-polar';
@@ -27,9 +28,10 @@ function finiteMapOptions(r){
  const options=fields.map(([property,label,scale,unit])=>{
   const {normalize,min,max}=finiteTubeScale(r.frames,property);
   const rows=r.frames.map(frame=>Float32Array.from(frame[property],normalize));
-  const title=r.endPreview?`${label} map · before open-end interaction`:`${label} map · wave reflections in the x–t plane`;
+  const title=r.analyticalPreview?`${label} map · initial waves in the x–t plane`:r.endPreview?`${label} map · before open-end interaction`:`${label} map · wave reflections in the x–t plane`;
+  const analyticalNote=`Analytical ${label.toLowerCase()} on a logarithmic color scale: blue ${(min/scale).toPrecision(4)} to red ${(max/scale).toPrecision(4)} ${unit}. The field ends at the first arrival at a tube end or the selected end time. The dashed contact separates the gases.`;
   return {key:`finite-map-${property}`,label:title,chart:{...r.chart,title,heatmap:{left:r.left,right:r.right,end:r.end*1000,rows,leftFractions:r.movingPiston?r.frames.map(frame=>frame.left/r.right):undefined}},
-   note:`Numerical ${label.toLowerCase()} on a logarithmic color scale: blue ${(min/scale).toPrecision(4)} to red ${(max/scale).toPrecision(4)} ${unit}. Colors are interpolated between computed samples. ${r.endPreview?'The existing solution is clipped before a response at an open end. No boundary release or returning wave is solved.':r.sinusoidal?'The dark curve is the piston trajectory. The colored field shows the compression and expansion waves and their reflections at the closed end.':r.closedValve?'The dark sloping boundary is the piston, and the fixed boundary is the closed valve. The white line traces the initial valve shock until it reaches the piston. Later reflections appear in the colored field.':r.singleStagePiston?'The dark sloping boundary is the moving piston. The white line traces the launch shock up to the first wall encounter. Later reflections appear in the colored field.':r.movingPiston?'The dark sloping boundary is the moving piston. The blank area is outside the gas. The solid and dashed white lines mark the first and second launch shocks where the analytical paths apply. Reflected waves are visible in the colored field.':r.referenceEnd===0?'The closed walls produce waves from t = 0 in the moving gas. The colored field shows the resulting waves and interactions.':'Solid white lines trace the incident and first reflected shocks. The long-dashed line traces the contact surface between the two gases. The dotted and dash-dot lines mark the fan’s leading and trailing edges. The upper view shows the original banded expansion fan before the first wall reflection. Later waves appear in the numerical pressure field. '} The horizontal cursor shows the selected time.`};
+   note:r.analyticalPreview?analyticalNote:`Numerical ${label.toLowerCase()} on a logarithmic color scale: blue ${(min/scale).toPrecision(4)} to red ${(max/scale).toPrecision(4)} ${unit}. Colors are interpolated between computed samples. ${r.endPreview?'The existing solution is clipped before a response at an open end. No boundary release or returning wave is solved.':r.sinusoidal?'The dark curve is the piston trajectory. The colored field shows the compression and expansion waves and their reflections at the closed end.':r.closedValve?'The dark sloping boundary is the piston, and the fixed boundary is the closed valve. The white line traces the initial valve shock until it reaches the piston. Later reflections appear in the colored field.':r.singleStagePiston?'The dark sloping boundary is the moving piston. The white line traces the launch shock up to the first wall encounter. Later reflections appear in the colored field.':r.movingPiston?'The dark sloping boundary is the moving piston. The blank area is outside the gas. The solid and dashed white lines mark the first and second launch shocks where the analytical paths apply. Reflected waves are visible in the colored field.':r.referenceEnd===0?'The closed walls produce waves from t = 0 in the moving gas. The colored field shows the resulting waves and interactions.':'Solid white lines trace the incident and first reflected shocks. The long-dashed line traces the contact surface between the two gases. The dotted and dash-dot lines mark the fan’s leading and trailing edges. The upper view shows the original banded expansion fan before the first wall reflection. Later waves appear in the numerical pressure field. '} The horizontal cursor shows the selected time.`};
  });
  finiteMaps.set(r,options);
  return options;
@@ -126,7 +128,7 @@ function basePlotOptions(d,time=.001){
   family('regions-','Region number · comparison only',samples,[['M','Region Mach numbers','M',s=>s.M],['p','Region pressure ratios','p/p₁',s=>s.p],['T','Region temperature ratios','T/T₁',s=>s.T],['rho','Region density ratios','ρ/ρ₁',s=>s.rho],['p0','Region stagnation-pressure recovery','p₀/p₀₁',s=>s.p0]]);
   options.filter(o=>o.key.startsWith('regions-')).forEach(o=>{o.chart.scatter=true;o.note='Independent uniform regions are compared; points do not represent a spatial path.';});
  }else if(id==='tube'){
-  if(r.acoustic)return [{key:'tube-method-waves',label:r.acoustic.chart.title,chart:r.acoustic.chart,note:tubeComparisonNote}];
+  if(r.acoustic)return [{key:'tube-method-waves',label:r.acoustic.chart.title,chart:r.acoustic.chart,note:r.acoustic.note??tubeComparisonNote}];
   let samples, profileNote;
   if(r.finiteTube){
    options.splice(0,1,...finiteMapOptions(r));
@@ -162,10 +164,11 @@ function basePlotOptions(d,time=.001){
    const frame=finiteTubeFrame(r,time);
    samples=r.centers.map((x,i)=>{
     if(r.movingPiston)x=frame.left+(i+.5)*(r.right-frame.left)/r.centers.length;
-    const p=frame.pressure[i],rho=frame.density[i],u=frame.velocity[i],T=p/(rho*R);
-    return [x,{p,rho,u,T,M:Math.abs(u)/Math.sqrt(g*R*T)}];
+    const gas=r.analyticalPreview&&x<r.incident.contact*frame.time?r.driverGas:{gamma:g,R};
+    const p=frame.pressure[i],rho=frame.density[i],u=frame.velocity[i],T=p/(rho*gas.R);
+    return [x,{p,rho,u,T,M:Math.abs(u)/Math.sqrt(gas.gamma*p/rho),gamma:gas.gamma,R:gas.R}];
    });
-   profileNote=`Numerical cell averages at t = ${(frame.time*1000).toFixed(2)} ms. ${r.movingPiston?'The profile starts at the current piston face.':'The diaphragm was at x = 0.'}`;
+   profileNote=`${r.analyticalPreview?'Analytical states sampled along the tube':'Numerical cell averages'} at t = ${(frame.time*1000).toFixed(2)} ms. ${r.movingPiston?'The profile starts at the current piston face.':'The diaphragm was at x = 0.'}`;
   }else if(r.valveClosure){
    const t=Math.min(1,Math.max(1e-6,time)), shock=-r.speed*t;
    samples=[[shock*1.2,r.upstream],[shock,r.upstream],[shock,r.downstream],[0,r.downstream]];
@@ -187,15 +190,15 @@ function basePlotOptions(d,time=.001){
    profileNote=`Laboratory-frame profile at t = ${t.toPrecision(4)} s, measured from initial piston motion. The profile starts at the piston face and ends in the undisturbed gas.`;
   }else{
    const t=Math.max(1e-6,time),bounds=[r.head*t,r.tail*t,r.contact*t,r.shockSpeed*t],left=Math.min(-1,bounds[0]*1.1),right=Math.max(1.8,bounds.at(-1)*1.1);
-   const get=z=>{const xi=z/t,initial=r.initialVelocity??0;let T,p,u=initial;if(xi<r.head){T=x.T4;p=x.p4*1000;}else if(xi<r.tail){const a=2*r.a4/(g+1)-(g-1)*(xi-initial)/(g+1);T=a*a/(g*R);p=x.p4*1000*(a/r.a4)**(2*g/(g-1));u=initial+2*(r.a4+xi-initial)/(g+1);}else if(xi<r.contact){T=r.T3;p=r.p;u=r.u;}else if(xi<r.shockSpeed){T=r.T2;p=r.p;u=r.u;}else{T=x.T1;p=x.p1*1000;}return {T,p,u,rho:p/(R*T),M:Math.abs(u)/Math.sqrt(g*R*T)};};
+   const sample=tubeSimilarityProfile(x,r,r.driverGas??{gamma:g,R});
    const positions=[...linspace(left,right,220),...bounds.flatMap(b=>[b-1e-9,b+1e-9])].sort((a,b)=>a-b);
-   samples=positions.map(z=>[z,get(z)]);
+   samples=positions.map(z=>[z,sample(z/t)]);
    original.note='The solid black line is the incident shock. The dashed amber line is the contact surface separating the two gases. The first and last blue lines mark the expansion fan edges; the thin blue rays between them are acoustic characteristics (dx/dt = u − a).';
    profileNote=`Analytical infinite-tube similarity solution at t = ${(t*1000).toFixed(3)} ms, before end-wall reflections.`;
   }
-  family('tube-profile-','Position x (m)',samples,[['p','Pressure profile','p (kPa)',s=>s.p/1000],['T','Temperature profile','T (K)',s=>s.T],['rho','Density profile','ρ (kg/m³)',s=>s.rho],['u','Velocity profile','u (m/s)',s=>s.u],['M','Laboratory-frame Mach profile','M = |u|/a',s=>s.M],['a','Sound-speed profile','a (m/s)',s=>Math.sqrt(g*R*s.T)],['T0','Stagnation-temperature profile','T₀ (K)',s=>s.T*isentropic(s.M,g).T0T],['p0','Stagnation-pressure profile','p₀ (kPa)',s=>s.p*isentropic(s.M,g).p0p/1000],['h0','Stagnation-enthalpy profile','h₀ (kJ/kg)',s=>(g*R*s.T/(g-1)+s.u*s.u/2)/1000]]);
+  family('tube-profile-','Position x (m)',samples,[['p','Pressure profile','p (kPa)',s=>s.p/1000],['T','Temperature profile','T (K)',s=>s.T],['rho','Density profile','ρ (kg/m³)',s=>s.rho],['u','Velocity profile','u (m/s)',s=>s.u],['M','Laboratory-frame Mach profile','M = |u|/a',s=>s.M],['a','Sound-speed profile','a (m/s)',s=>Math.sqrt((s.gamma??g)*(s.R??R)*s.T)],['T0','Stagnation-temperature profile','T₀ (K)',s=>s.T*isentropic(s.M,s.gamma??g).T0T],['p0','Stagnation-pressure profile','p₀ (kPa)',s=>s.p*isentropic(s.M,s.gamma??g).p0p/1000],['h0','Stagnation-enthalpy profile','h₀ (kJ/kg)',s=>((s.gamma??g)*(s.R??R)*s.T/((s.gamma??g)-1)+s.u*s.u/2)/1000]]);
   options.filter(o=>o.key.startsWith('tube-profile-')).forEach(o=>o.note=profileNote);
-  if(r.tubeComparison)options.unshift({key:'tube-method-waves',label:r.tubeComparison.chart.title,chart:r.tubeComparison.chart,note:tubeComparisonNote});
+  if(r.tubeComparison)options.unshift({key:'tube-method-waves',label:r.tubeComparison.chart.title,chart:r.tubeComparison.chart,note:r.tubeComparison.note??tubeComparisonNote});
  }
  if(['rayleigh','fanno'].includes(id))for(const o of options){if(o.key.includes('-axial-'))continue;if(o.label.includes('ratio')){o.label+=` (${o.chart.ylabel})`;o.chart.title=o.label;o.chart.series.forEach(s=>s.name=o.label);}o.chart.markers=[['Inlet',r.s1],['Outlet',r.s2]].filter(([,s])=>s).flatMap(([name,s])=>{const point=o.chart.series[0]?.points.find(p=>Math.abs(p[0]-s.M)<1e-10);return point?[{name,x:point[0],y:point[1],anchor:name==='Outlet'?'end':'start'}]:[]});}
  return options.filter(o=>id!=='normal'||['normal-M','normal-p','normal-rho','normal-T','normal-p0','normal-dsR'].includes(o.key)).filter(o=>o.chart.series.some(s=>s.points.length));

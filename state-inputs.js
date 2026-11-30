@@ -1,6 +1,7 @@
 import {valveExperiment} from './valve-closure.js';
 import {isentropic,nozzle} from './physics.js?v=20261129-absolute-back-pressure';
 import {absoluteNozzleBackPressure,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
+import {isShockTube,tubeDriverGas} from './tube-input.js?v=20261201-shock-tube-gases';
 const total=type=>String(type).startsWith('Stagnation');
 export const stateInputDefaults={nozzlePressureType:'Stagnation pressure',nozzleTemperatureType:'Stagnation temperature',driverPressureType:'Static pressure',driverTemperatureType:'Static temperature',supplyTemperatureType:'Stagnation temperature',inverseTemperatureType:'Stagnation temperature',outletTemperatureType:'Stagnation temperature',outletPressureType:'Static pressure'};
 const reference=x=>x.ductSolve==='Upstream reference + sonic outlet'||x.ductProblem==='Upstream adjustment to sonic outlet';
@@ -51,14 +52,17 @@ export function normalizeStateInputs(id,raw){
   x.inletPressureType='Static pressure';x.temperatureInput='Static temperature';
   return x;
  }
- if(id==='tube'&&!['Single-stage piston','Two-stage piston','Sinusoidal piston'].includes(x.unsteadyExperiment)){
+ if(id==='tube'&&isShockTube(x)){
   const R=x.R??287, u=x.tubeInitialVelocity??0;
   if(u!==0){
    const kineticTemperature=(g-1)*u*u/(2*g*R);
    if(total(x.temperatureInput))x.T1-=kineticTemperature;
-   if(total(x.driverTemperatureType))x.T4-=kineticTemperature;
    if(total(x.inletPressureType)&&x.T1>0)x.p1/=isentropic(Math.abs(u)/Math.sqrt(g*R*x.T1),g).p0p;
-   if(total(x.driverPressureType)&&x.T4>0)x.p4/=isentropic(Math.abs(u)/Math.sqrt(g*R*x.T4),g).p0p;
+   if(total(x.driverTemperatureType)||total(x.driverPressureType)){
+    const driver=tubeDriverGas(x);
+    if(total(x.driverTemperatureType))x.T4-=u*u/(2*driver.cp);
+    if(total(x.driverPressureType)&&x.T4>0)x.p4/=isentropic(Math.abs(u)/Math.sqrt(driver.gamma*driver.R*x.T4),driver.gamma).p0p;
+   }
   }
   x.driverPressureType='Static pressure';x.driverTemperatureType='Static temperature';
   x.inletPressureType='Static pressure';x.temperatureInput='Static temperature';

@@ -1,12 +1,26 @@
+import {tubeDriverGas} from './tube-input.js?v=20261201-shock-tube-gases';
+
 export const tubeSolutionMethods=['Nonlinear','Linearized','Compare both'];
 export const tubeComparisonNote='Initial diaphragm waves, before any end-wall encounter. The acoustic approximation uses one reference pressure and density and is valid for small differences in chamber conditions. All velocities are signed in the laboratory frame.';
+const mixedTubeComparisonNote='Initial diaphragm waves before wall arrival. The acoustic approximation matches pressure and velocity using the acoustic impedance of each chamber and is valid for small pressure differences. Velocities are signed in the laboratory frame.';
 
 export function linearizedTube(x,nonlinear){
  const pLeft=x.p4*1000,pRight=x.p1*1000;
- // Linearize around the mean chamber pressure and density. Both gases share γ, R and u₀.
- const pressure=(pLeft+pRight)/2,density=(pLeft/x.T4+pRight/x.T1)/(2*(x.R??287));
- const sound=Math.sqrt((x.gamma??1.4)*pressure/density),u0=x.tubeInitialVelocity;
- const linear={pressure,velocity:u0+(pLeft-pRight)/(2*density*sound),leftSpeed:u0-sound,rightSpeed:u0+sound};
+ const g1=x.gamma??1.4,R1=x.R??287,driver=tubeDriverGas(x),u0=x.tubeInitialVelocity;
+ const mixed=driver.gamma!==g1||driver.R!==R1;
+ let linear;
+ if(mixed){
+  const a4=Math.sqrt(driver.gamma*driver.R*x.T4),a1=Math.sqrt(g1*R1*x.T1);
+  const Z4=pLeft*a4/(driver.R*x.T4),Z1=pRight*a1/(R1*x.T1);
+  const velocityRise=(pLeft-pRight)/(Z4+Z1);
+  linear={pressure:pRight+Z1*velocityRise,velocity:u0+velocityRise,leftSpeed:u0-a4,rightSpeed:u0+a1};
+ }else{
+  // Keep the common reference state for the single-gas approximation.
+  const pressure=(pLeft+pRight)/2,density=(pLeft/x.T4+pRight/x.T1)/(2*R1);
+  const sound=Math.sqrt(g1*pressure/density);
+  linear={pressure,velocity:u0+(pLeft-pRight)/(2*density*sound),leftSpeed:u0-sound,rightSpeed:u0+sound};
+ }
+ const note=mixed?mixedTubeComparisonNote:tubeComparisonNote;
  const speeds=[linear.leftSpeed,linear.rightSpeed,...(nonlinear?[nonlinear.head,nonlinear.shockSpeed]:[])];
  const end=Math.min((x.finiteEndTime??30)/1000,...speeds.map(speed=>speed<0
   ?-(x.finiteDriverLength??4)/speed:speed>0?(x.finiteDrivenLength??6)/speed:Infinity));
@@ -22,12 +36,12 @@ export function linearizedTube(x,nonlinear){
   trajectory('Linearized · right acoustic wave',linear.rightSpeed,'#bc621b','7 4')
  ];
  const rows=[
-  {label:'Intermediate pressure',unit:'kPa',linear:pressure/1000,nonlinear:nonlinear?nonlinear.p/1000:null},
+  {label:'Intermediate pressure',unit:'kPa',linear:linear.pressure/1000,nonlinear:nonlinear?nonlinear.p/1000:null},
   {label:'Intermediate velocity',unit:'m/s',linear:linear.velocity,nonlinear:nonlinear?.u??null},
   {label:'Left wave speed · acoustic / fan head',unit:'m/s',linear:linear.leftSpeed,nonlinear:nonlinear?.head??null},
   {label:'Right wave speed · acoustic / shock',unit:'m/s',linear:linear.rightSpeed,nonlinear:nonlinear?.shockSpeed??null}
  ];
- return {...linear,end,rows,chart:{title:nonlinear?'Wave trajectories · method comparison':'Linearized wave trajectories',xlabel:'Position x (m)',ylabel:'Time t (ms)',series}};
+ return {...linear,end,note,driverGas:driver,rows,chart:{title:nonlinear?'Wave trajectories · method comparison':'Linearized wave trajectories',xlabel:'Position x (m)',ylabel:'Time t (ms)',series}};
 }
 
 export function movingShockSonicMach(gamma){

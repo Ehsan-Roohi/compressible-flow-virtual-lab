@@ -3,7 +3,8 @@ import {gas, positive, requireValue} from './numerics.js';
 import {normalShock,state} from './physics.js';
 import {pistonShockJump,solvePistonShocks} from './piston-shocks.js?v=20261121-piston-menu';
 import {solveValveClosure} from './valve-closure.js';
-import {solveTube} from './tube-input.js?v=20261117-moving-tube';
+import {solveTube,tubeExpansionSound,tubeSimilarityProfile} from './tube-input.js?v=20261201-shock-tube-gases';
+import {endSelection,closedEnd} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
 
 export const finiteTubeMode = 'Finite tube · closed ends';
 export const finiteTubeFields = [
@@ -160,34 +161,54 @@ function simulate(x,left,right,end,gamma,R,motion){
  return {frames,centers,steps,pistonWork,massPerArea:initial.mass,checks:{mass:Math.abs(final.mass/initial.mass-1),energy:Math.abs(final.energy-initial.energy-pistonWork)/(initial.energy+pistonWork)}};
 }
 
+function analyticalTubeFrames(x,incident,driver,left,right,end){
+ const sample=tubeSimilarityProfile(x,incident,driver);
+ const centers=Array.from({length:x.finiteCells},(_,i)=>left+(right-left)*(i+.5)/x.finiteCells);
+ const frames=Array.from({length:121},(_,i)=>{
+  const time=end*i/120,pressure=[],density=[],velocity=[];
+  for(const position of centers){
+   const xi=time>0?position/time:position<0?-Infinity:Infinity;
+   const {p,rho,u}=sample(xi);
+   pressure.push(p);density.push(rho);velocity.push(u);
+  }
+  return {time,left,pressure,density,velocity};
+ });
+ return {frames,centers,massPerArea:right*sample(Infinity).rho-left*sample(-Infinity).rho,
+  checks:{contactVelocity:Math.abs(incident.residual)/Math.max(incident.a1,incident.a4)}};
+}
+
 export function solveFiniteTube(raw){
- const {inputs:x,result:incident}=solveTube(raw);
+ const {inputs:x,result:incident,driverGas}=solveTube(raw);
  const {gamma,R,cp}=gas(x.gamma??1.4,x.R??287);
  for(const [v,label] of [[x.finiteDriverLength,'Driver length'],[x.finiteDrivenLength,'Driven length'],[x.finiteEndTime,'End time']])positive(v,label);
  requireValue(x.finiteEndTime<=100,'Set the simulation end time to 100 ms or less.');
  requireValue(Number.isInteger(x.finiteCells)&&x.finiteCells>=160&&x.finiteCells<=1200,'Use an integer grid size from 160 to 1200 cells.');
- const left=-x.finiteDriverLength,right=x.finiteDrivenLength,end=x.finiteEndTime/1000;
+ const left=-x.finiteDriverLength,right=x.finiteDrivenLength;
+ const analyticalPreview=driverGas.gamma!==gamma||driverGas.R!==R;
+ const arrival=speed=>speed<0?left/speed:speed>0?right/speed:Infinity;
+ const firstArrival=Math.min(arrival(incident.head),arrival(incident.shockSpeed));
+ const end=Math.min(x.finiteEndTime/1000,analyticalPreview?firstArrival:Infinity);
  const stationary=incident.initialVelocity===0;
- const reflected=stationary?wallReflection(incident,gamma,R):null;
+ const reflected=stationary&&(!analyticalPreview||endSelection(x).right===closedEnd)?wallReflection(incident,gamma,R):null;
  const wallTime=stationary?right/incident.shockSpeed:null, driverWallTime=stationary?left/incident.head:null;
- const contactTime=stationary?(right+reflected.speed*wallTime)/(incident.u+reflected.speed):null;
- const domain=simulate(x,left,right,end,gamma,R);
+ const contactTime=reflected?(right+reflected.speed*wallTime)/(incident.u+reflected.speed):null;
+ const domain=analyticalPreview?analyticalTubeFrames(x,incident,driverGas,left,right,end):simulate(x,left,right,end,gamma,R);
  const trajectory=(name,t0,x0,speed,stop,color,dash)=>{
   const last=Math.min(end,stop);
   return {name,color,legendColor:color==='#fff'?'#627586':color,dash,hideLegend:last<t0,points:last>=t0?[[x0,t0*1000],[x0+(last-t0)*speed,last*1000]]:[]};
  };
- const referenceEnd=stationary?Math.min(contactTime,driverWallTime):0;
+ const referenceEnd=analyticalPreview?end:stationary?Math.min(contactTime,driverWallTime):0;
  // Example 13 places the sample 3 m downstream of the diaphragm.
  const sample=x.bookExample==='7–13'&&right>=3?3:null;
  const shockSample=sample===null?null:sample/incident.shockSpeed;
  const contactSample=sample===null?null:sample/incident.u;
  const sampleValid=sample!==null&&stationary&&contactSample<=referenceEnd;
- const chart={title:'Wave reflections · pressure in the x–t plane',xlabel:'Position from diaphragm x (m)',ylabel:'Time t (ms)',
+ const chart={title:analyticalPreview?'Initial waves · pressure in the x–t plane':'Wave reflections · pressure in the x–t plane',xlabel:'Position from diaphragm x (m)',ylabel:'Time t (ms)',
   series:[
    {name:'Domain',hideLegend:true,points:[[left,0],[right,end*1000]],width:0},
-   ...(stationary?[trajectory('Incident shock',0,0,incident.shockSpeed,Math.min(wallTime,driverWallTime),'#fff'),
+   ...(stationary||analyticalPreview?[trajectory('Incident shock',0,0,incident.shockSpeed,analyticalPreview?end:Math.min(wallTime,driverWallTime),'#fff'),
    trajectory('Contact surface',0,0,incident.u,referenceEnd,'#fff','8 4'),
-   trajectory('Reflected shock',wallTime,right,-reflected.speed,referenceEnd,'#fff'),
+   ...(!analyticalPreview?[trajectory('Reflected shock',wallTime,right,-reflected.speed,referenceEnd,'#fff')]:[]),
    trajectory('Expansion head',0,0,incident.head,referenceEnd,'#fff','1 4'),
    trajectory('Expansion tail',0,0,incident.tail,referenceEnd,'#fff','6 3 1 3')]:[]),
    ...(sample===null?[]:[trajectory('Sample · 3 m',0,sample,0,end,'#ffd06b','4 3')])
@@ -200,18 +221,22 @@ export function solveFiniteTube(raw){
   ['Initial gas velocity · laboratory',incident.initialVelocity,'m/s'],
   ['Gas velocity behind incident shock',incident.u,'m/s'],['Temperature behind incident shock',incident.T2,'K'],
   ['Incident shock Mach · relative to upstream gas',incident.Ms],
-  ...(stationary?[
+  ...(reflected?[
    ['Reflected shock speed · upstream',reflected.speed,'m/s'],['Reflected shock Mach · relative to zone 2',reflected.mach],
    ['Reflected pressure ratio',reflected.pressureRatio,'p₅/p₂'],['Pressure behind reflected shock',reflected.p/1000,'kPa'],
    ['Temperature behind reflected shock',reflected.T,'K']
   ]:[]),
   ['Expansion pressure ratio',incident.p/(x.p4*1000),'p₃/p₄'],
   ['Expansion temperature ratio',incident.T3/x.T4,'T₃/T₄'],
-  ['Expansion density ratio',incident.rho3/(x.p4*1000/(R*x.T4)),'ρ₃/ρ₄'],
-  ...(stationary?[
-   ['Incident shock reaches driven wall · estimate',wallTime*1000,'ms'],['Expansion head reaches driver wall',driverWallTime*1000,'ms'],
-   ['Reflected shock meets contact · first-wave estimate',contactTime*1000,'ms']
+  ['Expansion density ratio',incident.rho3/(x.p4*1000/(driverGas.R*x.T4)),'ρ₃/ρ₄'],
+  ...(analyticalPreview?[
+   ['Initial pressure ratio',x.p4/x.p1,'p₄/p₁'],['Required driver pressure',x.p4,'kPa'],
+   ['Contact pressure',incident.p/1000,'kPa'],['Expanded driver T₃',incident.T3,'K']
   ]:[]),
+  ...(stationary?[
+   ['Incident shock reaches driven wall · estimate',wallTime*1000,'ms'],['Expansion head reaches driver wall',driverWallTime*1000,'ms']
+  ]:[]),
+  ...(reflected?[['Reflected shock meets contact · first-wave estimate',contactTime*1000,'ms']]:[]),
   ...(sample===null?[]:[['Sample position from diaphragm',sample,'m']]),
   ...(sampleValid?[
    ['Incident shock reaches sample · analytical',shockSample*1000,'ms'],
@@ -219,7 +244,7 @@ export function solveFiniteTube(raw){
    ['Time between shock and contact at sample',(contactSample-shockSample)*1000,'ms']
   ]:[]),
   ['Initial gas mass per unit area',domain.massPerArea,'kg/m²'],
-  ['Simulated time',end*1000,'ms'],['Numerical time steps',domain.steps]
+  ...(analyticalPreview?[['Displayed time',end*1000,'ms']]:[['Simulated time',end*1000,'ms'],['Numerical time steps',domain.steps]])
  ];
  const h02=(cp*incident.T2+.5*incident.u**2)/1000;
  const h01=(cp*x.T1+.5*incident.initialVelocity**2)/1000;
@@ -227,13 +252,13 @@ export function solveFiniteTube(raw){
  rows.push(
   ['Incident shock · h₀ ahead',h01,'kJ/kg'],['Incident shock · h₀ behind',h02,'kJ/kg'],
   ['Incident shock · Δh₀',h02-h01,'kJ/kg'],
-  ...(stationary?[
+  ...(reflected?[
    ['First reflected shock · h₀ ahead',h02,'kJ/kg'],['First reflected shock · h₀ behind',h05,'kJ/kg'],
    ['First reflected shock · Δh₀',h05-h02,'kJ/kg']
   ]:[])
  );
- return {inputs:x,result:{status:'ok',finiteTube:true,left,right,end,gamma,R,cp,incident,reflected,
-  sample,wallTime,driverWallTime,contactTime,referenceEnd,chart,driverMassPerArea:-left*x.p4*1000/(R*x.T4),...domain},rows};
+ return {inputs:x,result:{status:'ok',finiteTube:true,analyticalPreview,left,right,end,gamma,R,cp,driverGas,incident,reflected,
+  sample,wallTime,driverWallTime,contactTime,referenceEnd,chart,driverMassPerArea:-left*x.p4*1000/(driverGas.R*x.T4),...domain},rows};
 }
 
 export function solveSingleStagePiston(x){
@@ -480,7 +505,7 @@ export function tubeSampleMark(x,top,bottom){
 }
 
 function initialTubePressure(r,t,X,color){
- const {incident,gamma}=r;
+ const {incident}=r,gamma=r.driverGas?.gamma??r.gamma;
  const head=incident.head*t,tail=incident.tail*t,shock=incident.shockSpeed*t;
  const initial=r.frames[0].pressure;
  const driverPressure=initial[0],drivenPressure=initial.at(-1);
@@ -488,7 +513,7 @@ function initialTubePressure(r,t,X,color){
  const expansion=Array.from({length:50},(_,i)=>{
   const a=head+(tail-head)*i/50,b=head+(tail-head)*(i+1)/50;
   const xi=(a+b)/(2*t);
-  const sound=(2*incident.a4-(gamma-1)*xi)/(gamma+1);
+  const sound=tubeExpansionSound(incident,gamma,xi);
   return band(a,b,driverPressure*(sound/incident.a4)**(2*gamma/(gamma-1)),true);
  });
  return band(r.left,head,driverPressure)+expansion.join('')+band(tail,shock,incident.p)+band(shock,r.right,drivenPressure);
@@ -557,7 +582,7 @@ export function finiteTubeDrawing(r,time){
  const frame=finiteTubeFrame(r,time),{normalize}=finiteTubeScale(r.frames,'pressure');
  const X=x=>40+(x-r.left)/(r.right-r.left)*560;
  const color=p=>`rgb(${contourColor(normalize(p)).join(',')})`;
- const analytical=!r.movingPiston&&frame.time>0&&frame.time<Math.min(r.wallTime,r.driverWallTime);
+ const analytical=!r.movingPiston&&frame.time>0&&(r.analyticalPreview||frame.time<Math.min(r.wallTime,r.driverWallTime));
  const stops=analytical?'':frame.pressure.map((p,i)=>`<stop offset="${(i+.5)/frame.pressure.length}" stop-color="${color(p)}"/>`).join('');
  const gasX=r.movingPiston?X(frame.left):40;
  const contactX=r.movingPiston?null:X(contactPosition(r,frame,analytical));
@@ -580,7 +605,7 @@ export function finiteTubeDrawing(r,time){
  const leftOpen=r.endPreview?.left==='Open end',rightOpen=r.endPreview?.right==='Open end';
  const tubeOutline=r.endPreview?`M${leftOpen?gasX:40} 92H600 M${leftOpen?gasX:40} 197H600${leftOpen?'':' M40 92V197'}${rightOpen?'':' M600 92V197'}`:'M40 92H600V197H40Z';
  const cells=analytical?initialTubePressure(r,frame.time,X,color):`<defs><linearGradient id="finitePressure">${stops}</linearGradient></defs><rect x="${gasX}" y="92" width="${600-gasX}" height="105" fill="url(#finitePressure)"/>`;
- return {label:'Numerical pressure field',meta:r.endPreview?'Before open-end interaction':'Closed walls',svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250" role="img" aria-label="Pressure distribution in the tube">
+ return {label:r.analyticalPreview?'Analytical pressure field':'Numerical pressure field',meta:r.analyticalPreview?'Initial waves before wall arrival':r.endPreview?'Before open-end interaction':'Closed walls',svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250" role="img" aria-label="Pressure distribution in the tube">
  <text x="320" y="35" text-anchor="middle">Pressure field · t = ${(frame.time*1000).toFixed(2)} ms</text>
  ${cells}${expansion}${expansionBoundaryMarks(boundaries)}${motionCaption}${overlay}${waveDirectionArrows(arrows)}${r.sample==null?'':tubeSampleMark(X(r.sample),92,197)}<path d="${tubeOutline}" fill="none" stroke="#20394a" stroke-width="3"/>
  ${r.movingPiston?(leftOpen?'':`<path d="M${gasX} 88V202" stroke="#20394a" stroke-width="5"/>`):`<path data-contact-surface="" d="M${contactX} 92V197" stroke="#fff" stroke-width="1.5" stroke-dasharray="8 5"/>`}

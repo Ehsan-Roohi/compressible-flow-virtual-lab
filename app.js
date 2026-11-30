@@ -4,9 +4,10 @@ import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parame
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
 import {createUnitView} from './unit-system.js?v=20261129-supply-pressure-difference';
 import {groupTubeResults} from './tube-result-groups.js?v=20261121-tube-grouped-results';
-import {tubeComparisonNote} from './linearized-tube.js?v=20261121-tube-methods';
-import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261125-boundary-preview';
-import {endSelection,hasOpenEnd,tubeEndField,tubeEndKeys} from './tube-boundary-preview.js?v=20261125-boundary-preview';
+import {tubeComparisonNote} from './linearized-tube.js?v=20261201-shock-tube-gases';
+import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261201-shock-tube-gases';
+import {endSelection,hasOpenEnd,tubeEndField,tubeEndKeys} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
+import {tubeDriverGas} from './tube-input.js?v=20261201-shock-tube-gases';
 import {valveExperiment} from './valve-closure.js';
 import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=20261120-region-numbers';
 import {probeAirfoilField} from './airfoil-field.js?v=20261121-airfoil-local-field';
@@ -42,7 +43,7 @@ import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tab
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,ductPlotSetups} from './plot-options.js?v=20261128-duct-chart-setup';
+import {plotOptions,ductPlotSetups} from './plot-options.js?v=20261201-shock-tube-gases';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261129-supply-pressure-difference';
@@ -53,8 +54,8 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261130-rayleigh-inlet-mach-label';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261130-nozzle-pressure-display';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261201-shock-tube-gases';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-shock-tube-gases';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
 const coneBookPreset={
@@ -135,7 +136,7 @@ const tubeChamberLabels={
  p4:'Driver pressure p₄',T4:'Driver temperature T₄'
 };
 const tubeInputOrder=[
- 'fluid','gamma','R','unsteadyExperiment','tubeLeftBoundary','tubeRightBoundary','tubeSolutionMethod','tubeInput',
+ 'fluid','gamma','R','driverGas','driverGamma','driverR','unsteadyExperiment','tubeLeftBoundary','tubeRightBoundary','tubeSolutionMethod','tubeInput',
  'driverRatio','shockRatio','inducedSpeed','p4','T4','p1','T1','tubeInitialVelocity',
  'finiteDriverLength','finiteDrivenLength','finiteCells','finiteEndTime'
 ];
@@ -230,7 +231,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261130-rayleigh-inlet-mach-label',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261201-shock-tube-gases',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -687,6 +688,19 @@ function renderInputs(){
  if(id==='tube'&&hasOpenEnd(inputs)){$('description').textContent='Open-end preview: the existing wave history stops before the selected open boundary responds. No reflected wave or post-exit solution is calculated.';$('limitations').textContent='A clipped before-interaction preview, not a physical open-end boundary condition. The original closed-end model is unchanged.';}
  const definedFields=inputDefinitions(id,inputs);
  const shockTube=id==='tube'&&definedFields.some(field=>field.key==='tubeSolutionMethod');
+ let mixedGasTube=false;
+ if(shockTube){
+  try{
+   const driver=tubeDriverGas(inputs);
+   mixedGasTube=driver.gamma!==inputs.gamma||driver.R!==inputs.R;
+  }catch{/* The solver reports invalid gas properties. */}
+ }
+ if(mixedGasTube){
+  $('labTitle').textContent='Shock tube · two gases';
+  $('description').textContent='Select the gas in each chamber and follow the shock, contact surface and expansion fan.';
+  $('model').textContent='Calorically perfect gases · one set of properties per chamber';
+  $('limitations').textContent='The initial diaphragm waves are shown up to the first arrival at a tube end. Subsequent wall interactions are outside the two-gas solution.';
+ }
  if(shockTube)Object.assign(inputs,{
   inletPressureType:'Static pressure',driverPressureType:'Static pressure',
   temperatureInput:'Static temperature',driverTemperatureType:'Static temperature'
@@ -696,6 +710,7 @@ function renderInputs(){
  .filter(field=>!shockTube||!['inletPressureType','driverPressureType','temperatureInput','driverTemperatureType'].includes(field.key))
  .filter(field=>!shockTube||!['p1','p4'].includes(field.key)||inputs.tubeInput==='Chamber pressures')
  .map(field=>id==='tube'?tubeEndField(field,inputs):field)
+ .map(field=>mixedGasTube&&field.key==='finiteCells'?{...field,label:'Profile sampling points',help:'More sample points resolve the analytical profiles more sharply.'}:field)
  .map(field=>shockTube&&Object.hasOwn(tubeChamberLabels,field.key)?{...field,label:tubeChamberLabels[field.key]}:field)
  .flatMap(field=>id==='tube'&&field.key==='unsteadyExperiment'?[
   {...field,options:['Shock tube','Piston',valveExperiment],selection:pistonType?'Piston':inputs.unsteadyExperiment},
@@ -890,7 +905,7 @@ if(id==='rayleigh'&&x.key==='ductProblem'){
  stopSweep();request++;
  inputs=defaults('rayleigh',{ductProblem:n.value});
  renderInputs();$('value-ductProblem')?.focus({preventScroll:true});schedule();return;
-}if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(r)r.value=n.value;if(id==='tube'&&['tubeInput','unsteadyExperiment','tubeSolutionMethod',...tubeEndKeys].includes(x.key)){
+}if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(r)r.value=n.value;if(id==='tube'&&['tubeInput','unsteadyExperiment','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
  if(x.key==='tubeSolutionMethod')plotSelection.tube=n.value==='Nonlinear'?undefined:'tube-method-waves';
  if(x.key==='unsteadyExperiment'){
   inputs.tubeLeftBoundary=inputs.tubeRightBoundary='Closed end';
@@ -1201,9 +1216,9 @@ function renderRegionTable(d){
  if(['normal','rayleigh','fanno'].includes(d.id)&&!d.result.ductSystem){const rows=[['Mach number','',z=>z.M],['Static pressure','kPa',z=>z.p/1000],['Static temperature','K',z=>z.T],['Density','kg/m³',z=>z.rho],['Flow speed','m/s',z=>z.u],['Stagnation pressure','kPa',z=>z.p0/1000],['Stagnation temperature','K',z=>z.T0]];$('regionTablePanel').hidden=false;$('regionTableTitle').textContent=['rayleigh','fanno'].includes(d.id)?'Inlet and outlet properties':'Upstream and downstream properties';$('regionTable').innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th><th>${['rayleigh','fanno'].includes(d.id)?'Inlet':'Upstream'}</th><th>${['rayleigh','fanno'].includes(d.id)?'Outlet':'Downstream'}</th></tr></thead><tbody>${rows.map(([name,unit,get])=>`<tr><th>${name}<span>${unitView.label(unit)}</span></th><td>${displayValue(get(d.scene.s1),unit,6)}</td><td>${displayValue(d.scene.s2?get(d.scene.s2):NaN,unit,6)}</td></tr>`).join('')}</tbody></table></div>`;return;}
 
  if(d.result.tubeComparison){
-  const {rows}=d.result.tubeComparison,table=$('regionTable');
+  const {rows,note}=d.result.tubeComparison,table=$('regionTable');
   $('regionTablePanel').hidden=false;$('regionTableTitle').textContent='Shock-tube method comparison';
-  table.innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th scope="col">Property</th><th scope="col">Nonlinear</th><th scope="col">Linearized</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.label} <span>${unitView.label(r.unit)}</span></th><td>${displayValue(r.nonlinear,r.unit,6)}</td><td>${displayValue(r.linear,r.unit,6)}</td></tr>`).join('')}</tbody></table></div><p class="control-hint">${tubeComparisonNote}</p>`;
+  table.innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th scope="col">Property</th><th scope="col">Nonlinear</th><th scope="col">Linearized</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.label} <span>${unitView.label(r.unit)}</span></th><td>${displayValue(r.nonlinear,r.unit,6)}</td><td>${displayValue(r.linear,r.unit,6)}</td></tr>`).join('')}</tbody></table></div><p class="control-hint">${note??tubeComparisonNote}</p>`;
   addDataExport(table,'method-comparison',()=>({comparison:rows}));return;
  }
  if(d.result.bodyTable){const t=d.result.bodyTable;$('regionTablePanel').hidden=false;$('regionTableTitle').textContent='Surface properties · freestream reference';$('regionTable').innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th>${t.columns.map((c,i)=>`<th>${c}<br>${t.statuses[i]}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr><th>${r.label} ${unitView.label(r.unit)}</th>${r.values.map(v=>`<td>${displayValue(v,r.unit,6)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;return;}
@@ -1281,10 +1296,13 @@ const coneLimitHelp=new Map([
  ['Minimum cone Mach for attached shock','Lowest freestream Mach number that keeps the shock attached at the current cone half-angle.'],
 ]);
 function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d.result.models.length===2;
- $('results').closest('.results').hidden=coefficientsOnly;arrangeCollisionOutput(d.result);const matchingView=!!d.result.tracking&&!!d.result.finalStreamMatch&&!d.inspectTrackingEvent;if($('engineLabel'))$('engineLabel').textContent=d.result.finiteTube?'FINITE-VOLUME EULER':d.result.bodyLab?(d.result.bodyComparison?'WEDGE vs CONE':'2D WEDGE'):d.result.comparison?'COMPARE BOTH':d.result.tracking?'SHOCK–EXPANSION':d.id==='nozzle-design'?'NUMERICAL MOC':d.result.moc?.fitted?'MOC · FITTED SHOCKS':d.result.moc?'NUMERICAL MOC':'ANALYTICAL ENGINE';if(d.result.tracking)$('limitations').textContent='Attached, downstream-supersonic waves only. Expansion fans use finite fronts; check refinement. The field stops at a physical, accuracy or event-budget limit.';else if(d.result.interaction)$('limitations').textContent='The regular shock interaction and slip direction are solved. The view ends before the next wall reflection. General shock–fan interactions and Mach reflections are outside this model.';$('model').textContent=d.model;const gasSummary=$('gasResultSummary');
+ $('results').closest('.results').hidden=coefficientsOnly;arrangeCollisionOutput(d.result);const matchingView=!!d.result.tracking&&!!d.result.finalStreamMatch&&!d.inspectTrackingEvent;if($('engineLabel'))$('engineLabel').textContent=d.result.analyticalPreview?'ANALYTICAL INITIAL WAVES':d.result.finiteTube?'FINITE-VOLUME EULER':d.result.bodyLab?(d.result.bodyComparison?'WEDGE vs CONE':'2D WEDGE'):d.result.comparison?'COMPARE BOTH':d.result.tracking?'SHOCK–EXPANSION':d.id==='nozzle-design'?'NUMERICAL MOC':d.result.moc?.fitted?'MOC · FITTED SHOCKS':d.result.moc?'NUMERICAL MOC':'ANALYTICAL ENGINE';if(d.result.tracking)$('limitations').textContent='Attached, downstream-supersonic waves only. Expansion fans use finite fronts; check refinement. The field stops at a physical, accuracy or event-budget limit.';else if(d.result.interaction)$('limitations').textContent='The regular shock interaction and slip direction are solved. The view ends before the next wall reflection. General shock–fan interactions and Mach reflections are outside this model.';$('model').textContent=d.model;const gasSummary=$('gasResultSummary');
  const gas=d.gas;
- const gasHeader=gas?`${gas.name} · γ = ${fmt(gas.gamma,5)}`:'';
- gasSummary.textContent=gas&&Number.isFinite(gas.cp)&&Number.isFinite(gas.cv)
+ const driverGas=d.result.driverGas;
+ const describeGas=g=>`${g.name} · γ = ${fmt(g.gamma,5)}`;
+ const gasHeader=gas?describeGas(gas):'';
+ const separateGasLabels=gas&&driverGas&&(driverGas.name!==gas.name||driverGas.gamma!==gas.gamma||driverGas.R!==gas.R);
+ gasSummary.textContent=separateGasLabels?`Driver: ${describeGas(driverGas)} · Driven: ${gasHeader}`:gas&&Number.isFinite(gas.cp)&&Number.isFinite(gas.cv)
   ?`${gasHeader} · cₚ = ${displayValue(gas.cp,'J/(kg·K)',6)}, cᵥ = ${measure(gas.cv,'J/(kg·K)',6)}`
   :gasHeader;
  gasSummary.hidden=coefficientsOnly||!d.gas;
