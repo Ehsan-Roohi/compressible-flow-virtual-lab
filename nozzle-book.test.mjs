@@ -161,6 +161,30 @@ test('Absolute back pressure reproduces ratio input and reports the actual solve
   assert.ok(Math.abs(outside.result.exitPressure-outside.result.backPressure)>1000);
 });
 
+test('External nozzle summaries keep exit static pressure next to the specified back pressure',()=>{
+  const id='nozzle',base=nozzleModeDefaults(defaults(id),{bookExample:'8-4'});
+  for(const nozzleView of ['Internal flow','Nozzle + external waves','External waves']){
+    for(const pressureInput of [
+      {nozzleBackPressureInput:nozzleBackPressureInputs.ratio,backRatio:.2},
+      {nozzleBackPressureInput:nozzleBackPressureInputs.absolute,nozzleAbsoluteBackPressure:20.264},
+    ]){
+      const {rows,result}=calculate(id,{...base,...pressureInput,nozzleView});
+      const back=rows.findIndex(r=>r.label==='Back pressure');
+      assert.ok(back>=0);
+      const [pb,pe]=rows.slice(back,back+2);
+      assert.equal(pe.label,'Exit static pressure');
+      assert.equal(pe.unit,'kPa');
+      near(pb.value,20.264,1e-10);
+      near(pe.value,4.792303442,1e-8);
+      near(pe.value,result.referenceTable.rows.find(r=>r.label==='Static pressure (kPa)').values.at(-1),1e-10);
+      if(result.external){
+        assert.equal(result.external.status,'shock');
+        near(rows.find(r=>r.label==='External static pressure').value,pb.value,1e-10);
+      }
+    }
+  }
+});
+
 test('Static inlet with absolute back pressure retains both branches when both exist',()=>{
   const id='nozzle',base={...defaults(id),nozzleSolve:nozzleSolveModes[0],nozzlePressureType:'Static pressure',p0:100,areaRatio:3,
     nozzleBackPressureInput:nozzleBackPressureInputs.absolute,nozzleAbsoluteBackPressure:100.89412814271122};

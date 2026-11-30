@@ -651,12 +651,20 @@ export function calculate(id,x,publishedPressure){
   result=p.nozzle({...x,p0:x.p0===undefined?500000:x.p0*1000,minArea:x.minAreaCm2===undefined?.0006:x.minAreaCm2*1e-4});
   result.backPressure=result.p0*result.backRatio;
   const specified=nozzleHasSpecifiedBackPressure(x);
-  rows=[row('Exit Mach',result.Me),row('Exit static pressure',result.exitPressure/1000,'kPa'),row('Exit temperature',result.exitTemperature,'K'),row('Mass flow rate',result.massFlow,'kg/s'),row(type==='Converging'||type==='Diverging'?'Inlet Mach':'Throat Mach',type==='Converging'?result.points[0].M:result.minimumMach),row('Total-pressure recovery',result.p02p01,'p₀₂/p₀₁')];
-  if(specified){
-   rows.unshift(row(type==='Diverging'?'Inlet stagnation pressure':'Reservoir stagnation pressure',result.p0/1000,'kPa'),
-    row('Back pressure',result.backPressure/1000,'kPa'),
-    row(type==='Diverging'?'Back-to-inlet stagnation pressure ratio':'Back-to-reservoir pressure ratio',result.backRatio,'pᵦ/p₀'));
-  }
+  const exitMach=row('Exit Mach',result.Me);
+  const exitPressure=row('Exit static pressure',result.exitPressure/1000,'kPa');
+  const exitSummary=specified?[
+   row(type==='Diverging'?'Inlet stagnation pressure':'Reservoir stagnation pressure',result.p0/1000,'kPa'),
+   row('Back pressure',result.backPressure/1000,'kPa'),
+   exitPressure,
+   row(type==='Diverging'?'Back-to-inlet stagnation pressure ratio':'Back-to-reservoir pressure ratio',result.backRatio,'pᵦ/p₀'),
+   exitMach,
+  ]:[exitMach,exitPressure];
+  const exitProperties=[row('Exit temperature',result.exitTemperature,'K'),row('Mass flow rate',result.massFlow,'kg/s')];
+  rows=[...exitSummary,...exitProperties,
+   row(type==='Converging'||type==='Diverging'?'Inlet Mach':'Throat Mach',type==='Converging'?result.points[0].M:result.minimumMach),
+   row('Total-pressure recovery',result.p02p01,'p₀₂/p₀₁'),
+  ];
   const inlet=result.points[0],throat=result.points.find(z=>z.A===1),exit=result.points.at(-1);
   const stations=[inlet,throat,exit];
   result.referenceTable={title:'Nozzle station properties',columns:['Inlet','Throat','Exit'],rows:[
@@ -691,7 +699,7 @@ export function calculate(id,x,publishedPressure){
   if(['External waves','Nozzle + external waves'].includes(x.nozzleView)){
    const ambient=type==='Diverging'&&result.outletCondition!=='Specified back pressure'?(x.ambientRatio??.1)*result.p0:result.backRatio*result.p0;
    const jet=externalJet({M:result.Me,p:result.exitPressure,T:result.exitTemperature,pb:ambient,gamma:g,R:result.R});result.external=jet;
-   rows=rows.slice(0,4);
+   rows=specified?[...exitSummary]:[...exitSummary,...exitProperties];
    rows.push(row('Ambient pressure',ambient/1000,'kPa'),row('Ambient-to-exit pressure',jet.ratio,'pₐ/pₑ'));
    if(jet.outlet){rows.push(row('External flow turn · upper lip',p.deg(jet.theta),'°'),row('External Mach',jet.outlet.M),row('External static pressure',jet.outlet.p/1000,'kPa'),row('External temperature',jet.outlet.T,'K'),row('External density',jet.outlet.rho,'kg/m³'),row('External speed',jet.outlet.u,'m/s'),row('External total-pressure recovery',jet.p02p01,'p₀₂/p₀ₑ'),row('Overall total-pressure recovery',result.p02p01*jet.p02p01,'p₀₂/p₀, inlet'));}
    if(jet.beta!==null)rows.push(row('External shock angle β',p.deg(jet.beta),'°'));
