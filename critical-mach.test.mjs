@@ -242,3 +242,15 @@ test('missing, unavailable and mismatched measurements fall back to the existing
  assert.throws(() => calculate(id, {...inputs, criticalNacaCode: '0000'}), /thickness/);
  assert.throws(() => calculate(id, {...inputs, criticalAlpha: 16}), /angle of attack/);
 });
+
+test('The panel minimum reports both surfaces only for symmetric sections at zero incidence', () => {
+ const id = 'critical-mach', inputs = {...defaults(id), criticalPressureSource: automaticPressure};
+ const pressure = (code, alpha) => calculate(id, {...inputs, criticalNacaCode: code, criticalAlpha: alpha}, null).result.pressureInput;
+ const symmetric = pressure('0012', 0);
+ assert.equal(symmetric.kind, 'panel');
+ assert.equal(symmetric.side, 'both');
+ assert.ok(Math.abs(symmetric.cp - (-0.4140647535)) < 1e-8);
+ assert.equal(pressure('0020', 0).side, 'both');
+ assert.equal(pressure('0012', 4).side, 'upper');
+ assert.equal(pressure('4412', 0).side, 'upper');
+});

@@ -1,6 +1,6 @@
-import {calculate} from './labs.js?v=20261201-contact-interaction';
+import {calculate} from './labs.js?v=20261201-panel-symmetric-minimum';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261128-shock-cone-axes';
-import {readPublishedPressure} from './critical-mach-pressure.js?v=20261124-expanded-airfoil-bank';
+import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 
 // Coalesce queued slider changes and discard superseded online lookups.
 let solveTimer, latestRequest;

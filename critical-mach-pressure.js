@@ -95,7 +95,10 @@ export function resolveCriticalPressure(inputs, published) {
 
  const panelsPerSide = 160;
  const solution = solveAirfoilPanelCoordinates(nacaPanelContour(profile, panelsPerSide), alpha);
- const {x, cp, side} = minimumSample(solution.panels);
+ const sample = minimumSample(solution.panels);
+ const {x, cp} = sample;
+ const symmetricAtZeroIncidence = profile.kind === 'naca4' && code[0] === '0' && alpha === 0;
+ const side = symmetricAtZeroIncidence ? 'both' : sample.side;
  lastPanelCase = {x, cp, side, kind: 'panel', source: panelSource, code, alpha, panelsPerSide};
  return lastPanelCase;
 }
