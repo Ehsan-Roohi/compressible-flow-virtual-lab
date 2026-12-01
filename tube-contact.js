@@ -1,7 +1,7 @@
 import {bisect,requireValue} from './numerics.js';
 
-// Exact ideal-gas Riemann solution with independent heat-capacity ratios.
-export function solveTubeContact(left,right){
+// Exact pressure and velocity match at an ideal-gas material interface.
+export function matchTubeContact(left,right){
  const withSound=s=>({...s,a:Math.sqrt(s.gamma*s.p/s.rho)});
  const L=withSound(left),R=withSound(right);
  const pressureScale=Math.max(L.p,R.p);
@@ -21,6 +21,11 @@ export function solveTubeContact(left,right){
  }
  const p=pressureScale*bisect(balance,0,upper,{xtol:1e-14,ftol:1e-13}).value;
  const u=(L.u+R.u+waveFunction(p,R)-waveFunction(p,L))/2;
+ return {p,u,velocityResidual:balance(p/pressureScale)*velocityScale,left:L,right:R};
+}
+
+export function solveTubeContact(left,right){
+ const {p,u,velocityResidual,left:L,right:R}=matchTubeContact(left,right);
  const wave=(before,sign)=>{
   const g=before.gamma,ratio=p/before.p,beta=(g-1)/(g+1);
   if(Math.abs(ratio-1)<1e-11){
@@ -35,7 +40,7 @@ export function solveTubeContact(left,right){
   const head=before.u+sign*before.a,tail=u+sign*Math.sqrt(g*p/rho);
   return {type:'Expansion fan',head,tail,before,after:{p,u,rho}};
  };
- return {p,u,left:wave(L,-1),right:wave(R,1),velocityResidual:balance(p/pressureScale)*velocityScale};
+ return {p,u,left:wave(L,-1),right:wave(R,1),velocityResidual};
 }
 
 export function tubeContactState(interaction,xi){

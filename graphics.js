@@ -1,5 +1,5 @@
 import {schlierenOutline} from './schlieren.js?v=20261118-schlieren-outline';
-import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261201-contact-interaction';
+import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261201-full-two-gas-tube';
 import {contourColor as rasterColor,contourRamp as ramp,contourRasterURL} from './contour-raster.js?v=20261117-closed-piston';
 import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=20261128-flow-arrows';
 import {valveClosureDrawing} from './valve-closure.js?v=20261128-wave-direction';

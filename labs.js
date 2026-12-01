@@ -5,7 +5,7 @@ import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocSt
 import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,resolveNozzleCase} from './nozzle-book.js?v=20261129-supply-pressure-difference';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261201-shock-tube-gases';
-import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261201-contact-interaction';
+import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261201-full-two-gas-tube';
 import {tubeEndFields,tubeEndKeys,hasOpenEnd,beforeOpenEnd} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
 import {valveExperiment,valveInfo,solveValveClosure} from './valve-closure.js';
 import {pistonExperiment,singlePistonExperiment,pistonFields,solvePistonShocks} from './piston-shocks.js?v=20261121-piston-menu';
@@ -538,7 +538,9 @@ export function calculate(id,x,publishedPressure){
   const full=single?solveSingleStagePiston(x):sinusoidal?solveSinusoidalPiston(x):closedValve?solveClosedValve(x):closed?solveClosedPiston(x):solveFiniteTube(x);
   const solved=beforeOpenEnd(full,x),result=solved.result;
   const interaction=result.contactInteraction;
-  const notice=interaction
+  const notice=result.mixedNumerical
+   ?'The numerical field follows repeated reflections and interactions through the selected end time. The moving material contact keeps each gas on its own side. Early wave paths and first-interaction values are analytical references.'
+   :interaction
    ?`Waves after contact. Driver side · ${interaction.left.type}. Driven side · ${interaction.right.type}. The field ends at the next wave encounter, arrival at a tube end, or the selected end time.`
    :result.analyticalReflection
    ?'The analytical profiles include the first reflection at the driven end. Region 5 is the gas behind the reflected shock. The field ends at the shock–contact encounter, the arrival of the expansion head at the driver end, or the selected end time, whichever comes first.'
@@ -556,7 +558,7 @@ export function calculate(id,x,publishedPressure){
   const rows=solved.rows.map(([label,value,unit])=>row(label,value,unit));
   if(finite&&!result.endPreview)addTubeDiagnostics(solved.inputs,result,result.incident,rows);
   return {id,inputs:solved.inputs,gas:gasInfo(x),result,rows,
-   chart:result.chart,scene:{kind:'finiteTube'},model:interaction?'Exact shock–contact interaction · separate ideal gases':result.analyticalReflection?'Exact initial waves and first reflection · separate ideal gases':result.analyticalPreview?'Exact initial waves · separate ideal gases':result.endPreview?'Before-interaction preview · no open-end continuation':result.movingPiston?'One-dimensional Euler equations · moving piston and reflecting wall':'One-dimensional Euler equations · two reflecting walls',notice,
+   chart:result.chart,scene:{kind:'finiteTube'},model:result.mixedNumerical?'One-dimensional Euler equations · tracked two-gas interface':interaction?'Exact shock–contact interaction · separate ideal gases':result.analyticalReflection?'Exact initial waves and first reflection · separate ideal gases':result.analyticalPreview?'Exact initial waves · separate ideal gases':result.endPreview?'Before-interaction preview · no open-end continuation':result.movingPiston?'One-dimensional Euler equations · moving piston and reflecting wall':'One-dimensional Euler equations · two reflecting walls',notice,
    checks:result.checks,shockDetails:[],version:'0.1.0'};
  }
  if(id==='tube'&&x.unsteadyExperiment===valveExperiment){

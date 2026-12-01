@@ -92,7 +92,7 @@ test('Helium driver and air driven chamber agree with an independent pressure-ro
 });
 
 test('Mixed-gas finite view uses gas-specific initial states and stops at first wall arrival',()=>{
- const inputs={...defaults('tube'),tubeDomain:finiteTubeMode,driverGas:'Helium (He)',T1:300,T4:300};
+ const inputs={...defaults('tube'),tubeDomain:finiteTubeMode,tubeLeftBoundary:'Open end',driverGas:'Helium (He)',T1:300,T4:300};
  const d=calculate('tube',inputs),r=d.result;
  assert.ok(r.analyticalPreview);
  near(r.end,inputs.finiteDriverLength/1019.1455686014633);

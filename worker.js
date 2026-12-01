@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261201-panel-symmetric-minimum';
+import {calculate} from './labs.js?v=20261201-full-two-gas-tube';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261128-shock-cone-axes';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 
