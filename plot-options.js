@@ -2,7 +2,7 @@ import {nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail
 import {tubeComparisonNote} from './linearized-tube.js?v=20261201-shock-tube-gases';
 import {tubeSimilarityProfile} from './tube-input.js?v=20261201-shock-tube-gases';
 import {nozzleBookPressurePlot} from './nozzle-book.js?v=20261120-example-sequence';
-import {finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity} from './finite-tube.js?v=20261201-two-gas-first-reflection';
+import {analyticalTubeContactPosition,finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity} from './finite-tube.js?v=20261201-contact-interaction';
 import {multiRampPlot} from './multi-ramp-inlet.js?v=20261117-multi-inlet';
 import {defaultTrackingEvent,selectTrackingEvent} from './wave-tracker-tables.js?v=20261115-visible-regions';
 import {annotateTurningRegions} from './turning-region-markers.js?v=20261120-four-shock-polar';
@@ -28,8 +28,10 @@ function finiteMapOptions(r){
  const options=fields.map(([property,label,scale,unit])=>{
   const {normalize,min,max}=finiteTubeScale(r.frames,property);
   const rows=r.frames.map(frame=>Float32Array.from(frame[property],normalize));
-  const title=r.analyticalReflection?`${label} map · first reflection in the x–t plane`:r.analyticalPreview?`${label} map · initial waves in the x–t plane`:r.endPreview?`${label} map · before open-end interaction`:`${label} map · wave reflections in the x–t plane`;
-  const analyticalDetail=r.analyticalReflection
+  const title=r.contactInteraction?`${label} map · shock–contact interaction in the x–t plane`:r.analyticalReflection?`${label} map · first reflection in the x–t plane`:r.analyticalPreview?`${label} map · initial waves in the x–t plane`:r.endPreview?`${label} map · before open-end interaction`:`${label} map · wave reflections in the x–t plane`;
+  const analyticalDetail=r.contactInteraction
+   ?'At the encounter, the dashed contact changes slope and new waves emerge on its two sides.'
+   :r.analyticalReflection
    ?'The first reflected shock separates region 5 from the gas behind the incident shock. The dashed contact separates the two gases.'
    :'The field ends at the first arrival at a tube end or the selected end time. The dashed contact separates the two gases.';
   const analyticalNote=`Analytical ${label.toLowerCase()} on a logarithmic color scale: blue ${(min/scale).toPrecision(4)} to red ${(max/scale).toPrecision(4)} ${unit}. ${analyticalDetail}`;
@@ -165,9 +167,10 @@ function basePlotOptions(d,time=.001){
     ]},note:'The piston completes the chosen number of cycles and returns to its initial position, then remains stationary.'});
    }
    const frame=finiteTubeFrame(r,time);
+   const contact=r.analyticalPreview?analyticalTubeContactPosition(r,frame.time):null;
    samples=r.centers.map((x,i)=>{
     if(r.movingPiston)x=frame.left+(i+.5)*(r.right-frame.left)/r.centers.length;
-    const gas=r.analyticalPreview&&x<r.incident.contact*frame.time?r.driverGas:{gamma:g,R};
+    const gas=contact!==null&&x<contact?r.driverGas:{gamma:g,R};
     const p=frame.pressure[i],rho=frame.density[i],u=frame.velocity[i],T=p/(rho*gas.R);
     return [x,{p,rho,u,T,M:Math.abs(u)/Math.sqrt(gas.gamma*p/rho),gamma:gas.gamma,R:gas.R}];
    });

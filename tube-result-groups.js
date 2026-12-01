@@ -6,6 +6,7 @@ const groups=[
  ['Gas behind the incident shock', /^(Mach|Gas velocity|Temperature|Pressure|Gas speed) behind (?!reflected)|^Gas Mach behind|^Static temperature ratio|^(Upstream|Downstream) Mach · shock frame|^Driven post-shock/],
  ['Contact surface', /^Contact (surface speed|velocity|pressure)/],
  ['Reflected shock', /^(Reflected (shock|pressure)|Pressure behind reflected|Temperature behind reflected)/],
+ ['Shock–contact interaction', /^Contact interaction ·/],
  ['Expansion fan', /^Expansion (pressure|temperature|density) ratio|^Expanded driver/],
  ['Moving-shock sonic limit', /^Critical shock Mach/],
  ['First launch shock', /^(First shock launch|Shock 1 )/],

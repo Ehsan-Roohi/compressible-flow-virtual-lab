@@ -7,22 +7,24 @@ import {calculate,defaults,inputDefinitions} from './labs.js';
 import {chartSVG,sceneSVG,finiteTubeFlowView} from './graphics.js';
 import {plotOptions} from './plot-options.js';
 import {finiteTubeDrawing,finiteTubeFrame,finiteTubeMode} from './finite-tube.js';
+import {solveTubeContact,tubeContactState} from './tube-contact.js';
 
 const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tolerance,`${actual} vs ${expected}`);
 const base={...defaults('tube'),tubeDomain:finiteTubeMode};
 
 test('The first mixed-gas wall reflection traces region 5 to the material contact',()=>{
  const inputs={...base,driverGas:'Helium (He)',T1:300,T4:300,finiteDriverLength:8,finiteDrivenLength:4};
- const d=calculate('tube',inputs),r=d.result;
+ const d=calculate('tube',{...inputs,finiteEndTime:4.8}),r=d.result;
  assert.ok(r.analyticalReflection);
- near(r.end,0.00484128881805297,1e-10);
- near(r.end,r.contactTime,1e-12);
+ assert.equal(r.contactInteraction,null);
+ near(r.end,0.0048,1e-12);
+ near(r.contactTime,0.00484128881805297,1e-10);
  const incident=r.chart.series.find(s=>s.name==='Incident shock');
  const reflected=r.chart.series.find(s=>s.name==='Reflected shock');
  const contact=r.chart.series.find(s=>s.name==='Contact surface');
  near(incident.points.at(-1)[0],reflected.points[0][0],1e-10);
  near(incident.points.at(-1)[1],reflected.points[0][1],1e-10);
- near(reflected.points.at(-1)[0],contact.points.at(-1)[0],1e-10);
+ assert.ok(reflected.points.at(-1)[0]>contact.points.at(-1)[0]);
  near(reflected.points.at(-1)[1],contact.points.at(-1)[1],1e-10);
  const time=(r.wallTime+r.end)/2;
  const before=finiteTubeFrame(r,r.wallTime*.9),after=finiteTubeFrame(r,time);
@@ -45,6 +47,42 @@ test('The first mixed-gas wall reflection traces region 5 to the material contac
  const earlierDriverArrival=calculate('tube',{...inputs,finiteDriverLength:4.5}).result;
  assert.ok(earlierDriverArrival.analyticalReflection);
  near(earlierDriverArrival.end,earlierDriverArrival.driverWallTime,1e-12);
+});
+
+test('Helium–air contact impact produces a helium shock, air expansion and matching pressure and velocity',()=>{
+ const d=calculate('tube',{...base,driverGas:'Helium (He)',T1:300,T4:300,finiteDriverLength:8,finiteDrivenLength:4});
+ const r=d.result,event=r.contactInteraction;
+ assert.equal(event.left.type,'Shock');
+ assert.equal(event.right.type,'Expansion fan');
+ near(event.p,214669.8692748206,1e-6);
+ near(event.u,-60.90888026289866,1e-8);
+ near(event.x,3.621668369109177,1e-9);
+ near(event.start,0.00484128881805297,1e-11);
+ near(r.end,0.005351579445042887,1e-11);
+ const values=Object.fromEntries(r.chart.series.map(series=>[series.name,series.points]));
+ near(values['Reflected shock'].at(-1)[0],event.x,1e-10);
+ near(values['Contact surface'].at(-1)[0],event.x,1e-10);
+ for(const name of ['Contact after interaction','Driver-side shock after contact','Driven-side expansion head after contact','Driven-side expansion tail after contact']){
+  near(values[name][0][0],event.x,1e-10);
+  near(values[name][0][1],event.start*1000,1e-10);
+ }
+ near(values['Driven-side expansion head after contact'].at(-1)[0],r.right,1e-10);
+ const {before,after,head}=event.left;
+ near(before.rho*(before.u-head),after.rho*(after.u-head),1e-8);
+ near(before.p+before.rho*(before.u-head)**2,after.p+after.rho*(after.u-head)**2,1e-6);
+ const fan=event.right,inner=tubeContactState(event,fan.tail);
+ near(inner.p,event.p,1e-8);
+ near(inner.u,event.u,1e-8);
+ const outer=tubeContactState(event,fan.head);
+ near(outer.p,fan.before.p,1e-8);
+ near(outer.u,fan.before.u,1e-8);
+ const mirror=solveTubeContact({...fan.before,u:-fan.before.u},{...before,u:-before.u});
+ assert.equal(mirror.left.type,'Expansion fan');
+ assert.equal(mirror.right.type,'Shock');
+ near(mirror.p,event.p,1e-7);
+ near(mirror.u,-event.u,1e-8);
+ assert.match(finiteTubeDrawing(r,r.end).svg,/data-contact-shock="driver"/);
+ assert.match(plotOptions(d,r.end).find(o=>o.key==='finite-map-pressure').chart.title,/shock–contact interaction/);
 });
 
 test('Example 7–12 gives the reflected-shock table and wall/contact trajectories',()=>{
@@ -276,7 +314,8 @@ test('every browser example opens the closed model and the separate demo is gone
    assert.equal(result.driverGas.name,'Helium (He)');
    assert.ok(result.analyticalPreview);
    assert.ok(result.analyticalReflection);
-   near(result.end,result.contactTime,1e-12);
+   assert.ok(result.contactInteraction);
+   assert.ok(result.end>result.contactTime);
    assert.ok(result.wallTime<result.contactTime&&result.contactTime<result.driverWallTime);
    near(result.reflected.p/1000,241.0661758393373,1e-6);
   }
