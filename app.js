@@ -162,6 +162,37 @@ unitSelector.onchange=()=>{
 const setCoefficientText=(element,text)=>{element.innerHTML=coefficientHTML(String(text).replaceAll('&','&amp;').replaceAll('<','&lt;'));};
 const displayValue=(number,unit,digits)=>fmt(unitView.value(number,unit),digits);
 const measure=(number,unit,digits)=>`${displayValue(number,unit,digits)} ${unitView.label(unit)}`;
+function renderGasSummary(gas,driverGas,hide){
+ const summary=$('gasResultSummary');
+ summary.replaceChildren();
+ summary.hidden=hide||!gas;
+ if(summary.hidden)return;
+ const appendNumber=text=>{
+  const span=document.createElement('span');
+  span.className='gas-number';
+  span.textContent=text;
+  summary.append(span);
+ };
+ const appendGas=g=>{
+  summary.append(g.name,' · γ = ');
+  appendNumber(fmt(g.gamma,5));
+ };
+ const separateDriver=driverGas&&(driverGas.name!==gas.name||driverGas.gamma!==gas.gamma||driverGas.R!==gas.R);
+ if(separateDriver){
+  summary.append('Driver: ');
+  appendGas(driverGas);
+  summary.append(' · Driven: ');
+ }
+ appendGas(gas);
+ if(!separateDriver&&Number.isFinite(gas.cp)&&Number.isFinite(gas.cv)){
+  const unit='J/(kg·K)';
+  summary.append(' · cₚ = ');
+  appendNumber(displayValue(gas.cp,unit,6));
+  summary.append(', cᵥ = ');
+  appendNumber(displayValue(gas.cv,unit,6));
+  summary.append(' '+unitView.label(unit));
+ }
+}
 const fieldNumber=(number,field)=>unitView.label(field.unit)===field.unit
  ?unitView.fieldValue(number,field):unitView.round(unitView.fieldValue(number,field),10);
 const fieldLimit=(number,field)=>unitView.label(field.unit)===field.unit?number:unitView.round(unitView.value(number,field.unit),10);
@@ -1301,16 +1332,8 @@ const coneLimitHelp=new Map([
  ['Minimum cone Mach for attached shock','Lowest freestream Mach number that keeps the shock attached at the current cone half-angle.'],
 ]);
 function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d.result.models.length===2;
- $('results').closest('.results').hidden=coefficientsOnly;arrangeCollisionOutput(d.result);const matchingView=!!d.result.tracking&&!!d.result.finalStreamMatch&&!d.inspectTrackingEvent;if($('engineLabel'))$('engineLabel').textContent=d.result.mixedNumerical?'TWO-GAS FINITE VOLUME':d.result.contactInteraction?'ANALYTICAL CONTACT INTERACTION':d.result.analyticalReflection?'ANALYTICAL FIRST REFLECTION':d.result.analyticalPreview?'ANALYTICAL INITIAL WAVES':d.result.finiteTube?'FINITE-VOLUME EULER':d.result.bodyLab?(d.result.bodyComparison?'WEDGE vs CONE':'2D WEDGE'):d.result.comparison?'COMPARE BOTH':d.result.tracking?'SHOCK–EXPANSION':d.id==='nozzle-design'?'NUMERICAL MOC':d.result.moc?.fitted?'MOC · FITTED SHOCKS':d.result.moc?'NUMERICAL MOC':'ANALYTICAL ENGINE';if(d.result.tracking)$('limitations').textContent='Attached, downstream-supersonic waves only. Expansion fans use finite fronts; check refinement. The field stops at a physical, accuracy or event-budget limit.';else if(d.result.interaction)$('limitations').textContent='The regular shock interaction and slip direction are solved. The view ends before the next wall reflection. General shock–fan interactions and Mach reflections are outside this model.';$('model').textContent=d.model;const gasSummary=$('gasResultSummary');
- const gas=d.gas;
- const driverGas=d.result.driverGas;
- const describeGas=g=>`${g.name} · γ = ${fmt(g.gamma,5)}`;
- const gasHeader=gas?describeGas(gas):'';
- const separateGasLabels=gas&&driverGas&&(driverGas.name!==gas.name||driverGas.gamma!==gas.gamma||driverGas.R!==gas.R);
- gasSummary.textContent=separateGasLabels?`Driver: ${describeGas(driverGas)} · Driven: ${gasHeader}`:gas&&Number.isFinite(gas.cp)&&Number.isFinite(gas.cv)
-  ?`${gasHeader} · cₚ = ${displayValue(gas.cp,'J/(kg·K)',6)}, cᵥ = ${measure(gas.cv,'J/(kg·K)',6)}`
-  :gasHeader;
- gasSummary.hidden=coefficientsOnly||!d.gas;
+ $('results').closest('.results').hidden=coefficientsOnly;arrangeCollisionOutput(d.result);const matchingView=!!d.result.tracking&&!!d.result.finalStreamMatch&&!d.inspectTrackingEvent;if($('engineLabel'))$('engineLabel').textContent=d.result.mixedNumerical?'TWO-GAS FINITE VOLUME':d.result.contactInteraction?'ANALYTICAL CONTACT INTERACTION':d.result.analyticalReflection?'ANALYTICAL FIRST REFLECTION':d.result.analyticalPreview?'ANALYTICAL INITIAL WAVES':d.result.finiteTube?'FINITE-VOLUME EULER':d.result.bodyLab?(d.result.bodyComparison?'WEDGE vs CONE':'2D WEDGE'):d.result.comparison?'COMPARE BOTH':d.result.tracking?'SHOCK–EXPANSION':d.id==='nozzle-design'?'NUMERICAL MOC':d.result.moc?.fitted?'MOC · FITTED SHOCKS':d.result.moc?'NUMERICAL MOC':'ANALYTICAL ENGINE';if(d.result.tracking)$('limitations').textContent='Attached, downstream-supersonic waves only. Expansion fans use finite fronts; check refinement. The field stops at a physical, accuracy or event-budget limit.';else if(d.result.interaction)$('limitations').textContent='The regular shock interaction and slip direction are solved. The view ends before the next wall reflection. General shock–fan interactions and Mach reflections are outside this model.';$('model').textContent=d.model;
+ renderGasSummary(d.gas,d.result.driverGas,coefficientsOnly);
  let notice=d.notice;
  if(d.id==='fanno'&&d.inputs.ductProblem==='Single duct'&&d.result.status==='length-limit'){
   const maximumLength=d.rows.find(row=>row.label==='Maximum duct length');
