@@ -1,4 +1,4 @@
-import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,resolveCalculatorMach} from './appendix-calculator.js?v=20261203-calculator-inverses';
+import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,resolveCalculatorMach} from './appendix-calculator.js?v=20261203-reference-inputs';
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';

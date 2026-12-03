@@ -5,7 +5,7 @@ import {
 import {cone,coneFromShock} from './cone.js';
 import {coneAttachmentLimit} from './cone-limits.js';
 import {bisect,requireValue} from './numerics.js';
-import {conicalRelations} from './reference-relations.js?v=20261119-cone-limit-help';
+import {conicalRelations,sonicRelations} from './reference-relations.js?v=20261119-cone-limit-help';
 
 export const calculatorModes = {
   isentropic: 'Isentropic Flow',
@@ -35,23 +35,51 @@ const modesByMach = {
 export const calculatorMachRange = mode => modesByMach[mode] ?? modesByMach[calculatorModes.isentropic];
 
 const pitotRatio=(shock,g)=>shock.p*isentropic(shock.M2,g).p0p;
+const machBranches=['Subsonic','Supersonic'];
+const sonicSplit={mach:()=>1,labels:machBranches};
+const rayleighThermalSplit={
+  mach:g=>1/Math.sqrt(g),
+  labels:['Below peak-temperature Mach','Above peak-temperature Mach'],
+};
+const entropyLabel='Entropy rise to sonic state (s* − s)/R';
+const reciprocalPitotLabel='Reciprocal Pitot pressure ratio p₁/p₀₂';
+const shockInput=(label,property)=>({label,ratio:(m,g)=>normalShock(m,g)[property]});
+const ductInput=(label,kind,property,split)=>({
+  label,ratio:(m,g)=>sonicRelations(kind,m,g)[property],split,
+});
+const ductRatios=(kind,temperatureSplit)=>({
+  [kind+'StaticTemperature']:ductInput('Static temperature ratio T/T*',kind,'T',temperatureSplit),
+  [kind+'Pressure']:ductInput('Static pressure ratio p/p*',kind,'p'),
+  [kind+'TotalPressure']:ductInput('Stagnation pressure ratio p₀/p₀*',kind,'p0',sonicSplit),
+  [kind+'Speed']:ductInput('Speed ratio u/u*',kind,'u'),
+  [kind+'Entropy']:ductInput(entropyLabel,kind,'entropyToStar',sonicSplit),
+});
 const inverseInputs={
-  area:{label:'Area ratio A/A*',ratio:(m,g)=>m===0?Infinity:m===1?1:areaMach(m,g),branched:true},
+  area:{label:'Area ratio A/A*',ratio:(m,g)=>m===0?Infinity:m===1?1:areaMach(m,g),split:sonicSplit},
   pressure:{label:'Static pressure ratio p/p₀',ratio:(m,g)=>1/isentropic(m,g).p0p},
   temperature:{label:'Static temperature ratio T/T₀',ratio:(m,g)=>1/isentropic(m,g).T0T},
+  density:{label:'Density ratio ρ/ρ₀',ratio:(m,g)=>1/isentropic(m,g).rho0rho},
+  machAngle:{label:'Mach angle μ',unit:'°',minMach:1,ratio:m=>deg(Math.asin(1/m))},
+  turn:{label:'Prandtl–Meyer angle ν',unit:'°',minMach:1,ratio:(m,g)=>deg(prandtlMeyer(m,g))},
+  downstreamMach:shockInput('Downstream Mach number M₂','M2'),
+  shockPressure:shockInput('Static pressure ratio p₂/p₁','p'),
+  shockDensity:shockInput('Density ratio ρ₂/ρ₁','rho'),
+  shockTemperature:shockInput('Static temperature ratio T₂/T₁','T'),
+  shockTotalPressure:shockInput('Stagnation pressure ratio p₀₂/p₀₁','p0'),
   pitot:{label:'Pitot pressure ratio p₀₂/p₁',ratio:(m,g)=>pitotRatio(normalShock(m,g),g)},
-  friction:{label:'Friction parameter to sonic state fᴅL*/D',ratio:(m,g)=>m===1?0:fannoRatios(m,g).F,branched:true},
-  rayleighTemperature:{label:'Stagnation temperature ratio T₀/T₀*',ratio:(m,g)=>m===1?1:rayleighRatios(m,g).T0,branched:true},
-  turn:{label:'Prandtl–Meyer angle ν',unit:'°',ratio:(m,g)=>deg(prandtlMeyer(m,g))},
+  reciprocalPitot:{label:reciprocalPitotLabel,ratio:(m,g)=>1/pitotRatio(normalShock(m,g),g)},
+  friction:{label:'Friction parameter to sonic state fᴅL*/D',ratio:(m,g)=>m===1?0:fannoRatios(m,g).F,split:sonicSplit},
+  rayleighTemperature:{label:'Stagnation temperature ratio T₀/T₀*',ratio:(m,g)=>m===1?1:rayleighRatios(m,g).T0,split:sonicSplit},
+  ...ductRatios('fanno'),
+  ...ductRatios('rayleigh',rayleighThermalSplit),
 };
 const inverseKeysByMode={
-  [calculatorModes.isentropic]:['area','pressure','temperature'],
-  [calculatorModes.normal]:['pitot'],
-  [calculatorModes.fanno]:['friction'],
-  [calculatorModes.rayleigh]:['rayleighTemperature'],
+  [calculatorModes.isentropic]:['temperature','pressure','density','area','machAngle','turn'],
+  [calculatorModes.normal]:['downstreamMach','shockPressure','shockDensity','shockTemperature','shockTotalPressure','pitot','reciprocalPitot'],
+  [calculatorModes.fanno]:['fannoStaticTemperature','fannoPressure','fannoTotalPressure','fannoSpeed','friction','fannoEntropy'],
+  [calculatorModes.rayleigh]:['rayleighTemperature','rayleighStaticTemperature','rayleighPressure','rayleighTotalPressure','rayleighSpeed','rayleighEntropy'],
   [calculatorModes.expansion]:['turn'],
 };
-const machBranches=['Subsonic','Supersonic'];
 export const calculatorKnownDefaults=[
   {key:'calculatorKnownInput',label:'Known input',value:'mach'},
   {key:'calculatorKnownValue',value:2,slider:false},
@@ -70,13 +98,20 @@ export function calculatorKnownFields(x){
     {...selector,options:['mach',...keys],selection:selected,
       optionLabels:{mach:machLabel,...Object.fromEntries(keys.map(key=>[key,inverseInputs[key].label]))}},
     ...(rule?[{...value,label:rule.label,unit:rule.unit??'',min:0},
-      ...(rule.branched?[branch]:[])]:[]),
+      ...(rule.split?[{...branch,options:rule.split.labels,
+        selection:rule.split.labels.includes(x.calculatorMachBranch)?x.calculatorMachBranch:rule.split.labels[1]}]:[])]:[]),
   ];
 }
 
+function inverseMachRange(mode,rule){
+  const {min,max}=calculatorMachRange(mode);
+  return {min:rule.minMach??min,max};
+}
+
 function inverseIntervals(x,rule,g){
-  const {min,max}=calculatorMachRange(x.calculatorMode);
-  const intervals=rule.branched?[[min,1,machBranches[0]],[1,max,machBranches[1]]]:[[min,max]];
+  const {min,max}=inverseMachRange(x.calculatorMode,rule);
+  const split=rule.split?.mach(g);
+  const intervals=rule.split?[[min,split,rule.split.labels[0]],[split,max,rule.split.labels[1]]]:[[min,max]];
   return intervals.map(([lo,hi,branch])=>{
     const a=rule.ratio(lo,g),b=rule.ratio(hi,g);
     return {lo,hi,branch,min:Math.min(a,b),max:Math.max(a,b)};
@@ -90,7 +125,7 @@ const containsRatio=({min,max},value)=>Number.isFinite(value)&&
 
 export function calculatorHasMachChoice(x){
   const rule=inverseInputs[knownKey(x)],g=x.gamma??1.4,value=x.calculatorKnownValue;
-  if(!rule?.branched||!Number.isFinite(g)||g<=1||value===rule.ratio(1,g))return false;
+  if(!rule?.split||!Number.isFinite(g)||g<=1||sameEndpoint(value,rule.ratio(rule.split.mach(g),g)))return false;
   return inverseIntervals(x,rule,g).every(interval=>containsRatio(interval,value));
 }
 
@@ -108,7 +143,8 @@ export function resolveCalculatorMach(x){
       `between ${format(min)} and ${format(max)}${rule.unit??''} for the supported Mach range`;
     throw Error(`${rule.label} must be finite and ${range}.`);
   }
-  if(rule.branched&&value===rule.ratio(1,g))return 1;
+  const split=rule.split?.mach(g);
+  if(rule.split&&sameEndpoint(value,rule.ratio(split,g)))return split;
   const {lo,hi,branch,min,max}=choices.find(interval=>interval.branch===x.calculatorMachBranch)??choices.at(-1);
   if(key==='area'&&branch==='Subsonic'){
     // Solve for M × (A/A*) on [0, 1] to retain accuracy for large area ratios.
@@ -126,11 +162,12 @@ export function changeCalculatorKnownInput(x,selection){
   if(Number.isFinite(M))next.M=M;
   const rule=inverseInputs[knownKey(next)];
   if(rule){
-    const {min,max}=calculatorMachRange(x.calculatorMode),g=x.gamma??1.4;
+    const {min,max}=inverseMachRange(x.calculatorMode,rule),g=x.gamma??1.4;
     const reference=Number.isFinite(M)&&M>=min&&M<=max&&!(selection==='area'&&M===0)?M:2;
     const value=rule.ratio(reference,g);
     next.calculatorKnownValue=value;
-    if(rule.branched&&reference!==1)next.calculatorMachBranch=reference<1?'Subsonic':'Supersonic';
+    const split=rule.split?.mach(g);
+    if(rule.split&&reference!==split)next.calculatorMachBranch=rule.split.labels[reference<split?0:1];
   }
   return next;
 }
@@ -336,7 +373,8 @@ function shockCalculator(inlet,g,R,oblique){
   sections.push(section(title||'Shock ratios',[
     ...(oblique?[row('Shock angle β',deg(jump.beta),'°')]:[]),...shockRows(jump),
     ...(!oblique?[row('Downstream Mach number M₂',jump.M2),
-      row('Pitot pressure ratio p₀₂/p₁',pitotRatio(jump,g))]:[]),
+      row('Pitot pressure ratio p₀₂/p₁',pitotRatio(jump,g)),
+      row(reciprocalPitotLabel,1/pitotRatio(jump,g))]:[]),
   ]));
   const comparison=stateComparison(inlet,downstream,'After shock',title);
   if(oblique){
@@ -350,17 +388,18 @@ function shockCalculator(inlet,g,R,oblique){
 
 function ductCalculator(mode,inlet,g,R){
   const isRayleigh=mode===calculatorModes.rayleigh;
-  const ratiosAt=isRayleigh?rayleighRatios:fannoRatios;
-  const {M,T,p}=inlet,r=ratiosAt(M,g),sonic=state(1,T/r.T,p/r.p,g,R);
+  const kind=isRayleigh?'rayleigh':'fanno';
+  const {M,T,p}=inlet,r=sonicRelations(kind,M,g),sonic=state(1,T/r.T,p/r.p,g,R);
   const ratios=[
     row('Static pressure ratio p/p*',r.p),row('Static temperature ratio T/T*',r.T),
     row('Stagnation pressure ratio p₀/p₀*',r.p0),
     ...(isRayleigh?[row('Stagnation temperature ratio T₀/T₀*',r.T0),row('Inverse density ratio ρ*/ρ',1/r.rho),row('Speed ratio u/u*',r.u)]
       :[row('Density ratio ρ/ρ*',r.rho),row('Speed ratio u/u*',r.u),row('Friction parameter to sonic state fᴅL*/D',Math.max(0,r.F))]),
+    row(entropyLabel,r.entropyToStar),
   ];
   const sections=[section('Ratios to the sonic reference',ratios)];
   const plots=machPlots(mode,M,m=>{
-    const ratios=ratiosAt(m,g);
+    const ratios=sonicRelations(kind,m,g);
     return {...ratios,inverseDensity:1/ratios.rho,F:Math.max(0,ratios.F??0)};
   },[
     ['p','Static pressure ratio p/p*','p/p*'],['T','Static temperature ratio T/T*','T/T*'],
@@ -373,6 +412,7 @@ function ductCalculator(mode,inlet,g,R){
       ['rho','Density ratio ρ/ρ*','ρ/ρ*'],['u','Speed ratio u/u*','u/u*'],
       ['F','Friction parameter to sonic state fᴅL*/D','fᴅL*/D'],
     ]),
+    ['entropyToStar',entropyLabel,'(s* − s)/R'],
   ]);
   return {result:{status:'ok',s1:inlet,sonic,ratios:r},sections,
     comparisons:[stateComparison(inlet,sonic,'Sonic reference')],plots};

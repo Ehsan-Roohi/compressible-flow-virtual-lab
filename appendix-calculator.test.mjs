@@ -137,6 +137,71 @@ test('calculator known-input changes preserve the flow state and inverse fields 
   near(calculate('foundations',restored).inputs.M,.4);
 });
 
+test('additional isentropic inputs resolve density, Mach angle and Prandtl–Meyer angle',()=>{
+  const mode=calculatorModes.isentropic;
+  for(const [key,value] of [['density',1/1.8**2.5],['machAngle',30],['turn',26.379760813416457]]){
+    near(run(mode,given(key,value)).inputs.M,2);
+  }
+  near(run(mode,given('machAngle',90)).inputs.M,1);
+  near(run(mode,given('turn',0)).inputs.M,1);
+  assert.throws(()=>run(mode,given('machAngle',91)),/supported Mach range/);
+  const seeded=changeCalculatorKnownInput({...defaults('foundations'),M:.5},'machAngle');
+  near(run(mode,seeded).inputs.M,2);
+});
+
+test('normal shock accepts the Mach number and all ratios from its reference table',()=>{
+  const mode=calculatorModes.normal,pitot=4.8**3.5*(2/9)**2.5;
+  for(const [key,value] of [
+    ['downstreamMach',1/Math.sqrt(3)],['shockPressure',4.5],['shockDensity',8/3],
+    ['shockTemperature',27/16],['shockTotalPressure',pitot/1.8**3.5],['reciprocalPitot',1/pitot],
+  ]){
+    near(run(mode,given(key,value)).inputs.M,2);
+  }
+  assert.throws(()=>run(mode,given('downstreamMach',1.01)),/Downstream Mach.*supported Mach range/);
+});
+
+test('Fanno and Rayleigh invert the reference ratios and entropy on the appropriate Mach branch',()=>{
+  const T0=1.8;
+  const cases=[
+    [calculatorModes.fanno,'fanno',2/3,Math.sqrt(2/3)/2,2*Math.sqrt(2/3),1.6875],
+    [calculatorModes.rayleigh,'rayleigh',64/121,4/11,16/11,(4/11)*(T0/1.2)**3.5],
+  ];
+  for(const [mode,key,t,p,u,p0] of cases){
+    const entropy=Math.log(p)-3.5*Math.log(t);
+    for(const [input,value] of [['Pressure',p],['Speed',u],['TotalPressure',p0],['Entropy',entropy]]){
+      near(run(mode,given(key+input,value)).inputs.M,2);
+    }
+    const d=run(mode,{M:2});
+    near(d.result.ratios.entropyToStar,entropy);
+    assert.ok(plotOptions(d).some(p=>p.chart.ylabel==='(s* − s)/R'));
+    for(const [input,value] of [['TotalPressure',1.1],['Entropy',entropy]]){
+      const solved=run(mode,given(key+input,value,'Subsonic'));
+      assert.ok(solved.inputs.M<1&&calculatorHasMachChoice(solved.inputs));
+      near(input==='TotalPressure'?solved.result.ratios.p0:solved.result.ratios.entropyToStar,value);
+    }
+    near(run(mode,given(key+'Entropy',0)).inputs.M,1);
+    near(run(mode,given(key+'StaticTemperature',t)).inputs.M,2);
+    if(key==='rayleigh')assert.equal(calculatorHasMachChoice(run(mode,given(key+'TotalPressure',p0)).inputs),false);
+  }
+});
+
+test('Rayleigh static temperature branches are separated by the temperature peak, not by Mach one',()=>{
+  const mode=calculatorModes.rayleigh,key='rayleighStaticTemperature',peak=1/Math.sqrt(1.4);
+  const low=run(mode,given(key,1.01,'Below peak-temperature Mach'));
+  const high=run(mode,given(key,1.01,'Above peak-temperature Mach'));
+  assert.ok(low.inputs.M<peak&&high.inputs.M>peak&&high.inputs.M<1);
+  assert.ok(calculatorHasMachChoice(low.inputs));
+  near(low.result.ratios.T,1.01);
+  near(high.result.ratios.T,1.01);
+  const atPeak=run(mode,given(key,2.4**2/(4*1.4)));
+  near(atPeak.inputs.M,peak);
+  assert.equal(calculatorHasMachChoice(atPeak.inputs),false);
+  assert.throws(()=>run(mode,given(key,1.03)),/supported Mach range/);
+  const seed=changeCalculatorKnownInput({...defaults('foundations'),calculatorMode:mode,M:.9},key);
+  assert.equal(seed.calculatorMachBranch,'Above peak-temperature Mach');
+  near(run(mode,seed).inputs.M,.9);
+});
+
 test('oblique calculator selects a branch and recovers it from wave angle or normal Mach number',()=>{
   for(const [known,title,beta] of [[obliqueInputs.weak,'Weak shock',39.3139318],[obliqueInputs.strong,'Strong shock',83.7000804]]){
     const attached=run(calculatorModes.oblique,{M:2,calculatorTurn:10,calculatorObliqueGiven:known});
