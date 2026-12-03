@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261203-wedge-flow-properties';
+import {calculate} from './labs.js?v=20261203-channel-height-by-reflections';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261203-oblique-ratio-inputs';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 

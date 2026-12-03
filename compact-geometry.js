@@ -6,7 +6,7 @@ const geometryByLab = {
   rayleigh: ductGeometry,
   fanno: ['systemAreaRatio', ...ductGeometry],
   wall: [
-    ...cornerGeometry, 'boundaryMode', 'channelSolver', 'channelHeight', 'ramjetOrientation',
+    ...cornerGeometry, 'boundaryMode', 'channelSolver', 'channelHeightInput', 'channelHeight', 'targetShockReflections', 'ramjetOrientation',
     'inletFlowSide', 'inletLowerDefinition', 'inletReference', 'inletHeightRatio',
     'inletUpperWallRatio', 'inletUpperStartRatio', 'inletCowlRatio', 'inletLowerHeightRatio',
     'inletLowerWallLengthRatio', 'inletLowerStartRatio', 'inletLowerCowlRatio', 'inletTerminal',
@@ -56,7 +56,7 @@ export function arrangeCompactGeometry(lab, panel) {
       if (key === 'geometryInput') geometryDefinition = group;
       else if (!['airfoilShape', 'airfoilMethod', 'bookAirfoilChord', 'airfoilSpan'].includes(key)) secondary.push(group);
     } else if (
-      ['channelHeight', 'cornerSpacing', 'inletReference', 'inletLowerDefinition'].includes(key) ||
+      ['channelHeightInput', 'channelHeight', 'targetShockReflections', 'cornerSpacing', 'inletReference', 'inletLowerDefinition'].includes(key) ||
       group.matches('fieldset.inlet-wall-geometry, p.control-hint')
     ) {
       secondary.push(group);

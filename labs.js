@@ -22,6 +22,7 @@ import {rayleighHeatFromInput} from './rayleigh-input.js?v=20261129-rayleigh-son
 import {solveBodyLab,bodyPlots} from './wedge-cone.js?v=20261203-wedge-flow-properties';
 import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './channel-comparison.js?v=20261120-wall-methods';
 import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261117-example-numbers';
+import {channelHeightModes,channelHeightLimits,channelSupportsHeightDesign,countShockReflections,solveChannelHeight} from './channel-height.js?v=20261203-channel-height-by-reflections';
 import {solveWaveTracker,trackingPlots} from './wave-tracker.js?v=20261109-wedge-cone';
 import {defaultTrackingEvent,selectTrackingEvent,trackingSummaryRows} from './wave-tracker-tables.js?v=20261115-visible-regions';
 import {solveRegularChannel,regularChannelPlots} from './regular-channel.js?v=20261120-moc-slip-angle';
@@ -136,7 +137,9 @@ export const labs={
  input('mocResolution','Characteristic resolution',81,31,201,10,'points'),
  input('mocStation','Profile station x/L',1,0,1,.01,''),
  {key:'mocLines',label:'Characteristic lines',value:'Shown',options:['Shown','Hidden']},
- input('channelHeight','Channel inlet height',1,.01,100,.01,'m'),
+ {key:'channelHeightInput',label:'Known input',value:channelHeightModes.height,options:Object.values(channelHeightModes)},
+ input('channelHeight','Channel inlet height',1,channelHeightLimits.min,channelHeightLimits.max,.01,'m'),
+ {...input('targetShockReflections','Target shock reflections',1,0,channelHeightLimits.maxReflections,1,''),slider:false},
  {key:'upperWallSegments',label:'Upper wall segments',type:'wall-segments',value:[{angle:0,length:3}]},
  {key:'wallSide',label:'Gas side',value:'Gas above wall',options:['Gas above wall','Gas below wall']},
  {key:'wallSegments',label:'Wall segments',type:'wall-segments',value:[{angle:12,length:1}]},M('M1',3),T,P,g
@@ -297,7 +300,11 @@ function experimentInputs(id,x={}){
  if(id==='wall'){
   const channel=x.wallShape==='Custom wall'&&x.boundaryMode==='Channel';
   const keys=wallSolverFields(x,channel).map(f=>f.key),spatial=hasWallMethodChoice(x)&&channelSolverName(x.channelSolver)!=='Shock–Expansion';
-  return labs.wall.inputs.filter(f=>(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall')&&(f.key!=='cornerView'||x.wallShape!=='Custom wall'&&!spatial)&&(f.key!=='branch'||x.wallShape==='Compression ramp')&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&(f.key!=='wallSide'||!channel)).map(f=>f.key==='theta'?{...f,label:x.wallShape==='Expansion corner'?'Expansion turn angle':'Ramp turn angle',max:x.wallShape==='Expansion corner'?60:40}:f.key==='wallSegments'?{...f,label:channel?'Lower wall segments':'Wall segments'}:f);
+  const heightDesign=channelSupportsHeightDesign(x);
+  const fromReflections=heightDesign&&x.channelHeightInput===channelHeightModes.reflections;
+  return labs.wall.inputs.filter(f=>(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall')&&(f.key!=='cornerView'||x.wallShape!=='Custom wall'&&!spatial)&&(f.key!=='branch'||x.wallShape==='Compression ramp')&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&
+   (f.key!=='channelHeightInput'||heightDesign)&&(f.key!=='channelHeight'||!fromReflections)&&
+   (f.key!=='targetShockReflections'||fromReflections)&&(f.key!=='wallSide'||!channel)).map(f=>f.key==='theta'?{...f,label:x.wallShape==='Expansion corner'?'Expansion turn angle':'Ramp turn angle',max:x.wallShape==='Expansion corner'?60:40}:f.key==='wallSegments'?{...f,label:channel?'Lower wall segments':'Wall segments'}:f);
  }
  if(id==='airfoil')return labs.airfoil.inputs.filter(f=>{
   const flat=['Flat plate','Bent flat plate','Connected flat plates'].includes(x.airfoilShape),custom=x.airfoilShape==='Custom panels',angles=x.geometryInput==='Angles & lengths';
@@ -775,8 +782,25 @@ export function calculate(id,x,publishedPressure){
    ({config,note:domainNote}=wallMethodDomain(config,reference.result));
   }
   const channel=config.wallShape==='Custom wall'&&config.boundaryMode==='Channel';
+  const heightDesign=channelSupportsHeightDesign(x)&&x.channelHeightInput===channelHeightModes.reflections?solveChannelHeight(config):null;
+  if(heightDesign){
+   config.channelHeight=heightDesign.height;
+   x={...x,channelHeight:heightDesign.height};
+  }
   const solve=wallMethod==='Compare both'?solveChannelComparison:wallMethod==='Method of characteristics'?solveChannelMOC:solveShockExpansionChannel;
   result=(channel?solve:solveSingleWall)(config);
+  if(channelSupportsHeightDesign(x)){
+   const shockExpansion=result.comparison?.se??result;
+   if(shockExpansion.tracking){
+    const countLabel=shockExpansion.status==='ok'?'Shock reflections before exit':'Shock reflections in solved length';
+    const heightRows=[row(countLabel,countShockReflections(shockExpansion.tracking))];
+    if(heightDesign){
+     result.channelHeightDesign=heightDesign;
+     heightRows.unshift(row('Selected inlet height',heightDesign.height,'m'));
+    }
+    rows.push(...heightRows.map(r=>({...r,panel:'channel-height'})));
+   }
+  }
   notice=[result.reason,domainNote].filter(Boolean).join(' ')||null;
   if(reference){
    result.wallReference=reference.result;

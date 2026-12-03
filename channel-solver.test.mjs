@@ -1,5 +1,8 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js';
+import {channelHeightModes,countShockReflections} from './channel-height.js';
+import {geometryInputKeys} from './compact-geometry.js';
+import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js';
 import {defaults,calculate,inputDefinitions} from './labs.js';import {chapter6Example} from './regular-channel.js';
 import {trackingPreset} from './wave-tracker.js';import {selectTrackingEvent,trackingInspectionHTML} from './wave-tracker-tables.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(a),Math.abs(b)));
@@ -18,4 +21,67 @@ test('Fan approximation is marked at the affected event and propagates to later 
 });
 test('MOC keeps its own isentropic method and controls',()=>{
  const x={...defaults('wall'),...trackingPreset('fans'),channelSolver:'Method of characteristics',mocResolution:31},d=calculate('wall',x);assert.ok(d.result.moc);assert.ok(!d.result.tracking);const fields=inputDefinitions('wall',x);assert.ok(fields.some(f=>f.key==='mocResolution'));assert.ok(!fields.some(f=>f.key==='trackingStep'));
+});
+
+const heightCase={...defaults('wall'),...trackingPreset('reflection'),
+ wallSegments:[{angle:10,length:1}],upperWallSegments:[{angle:0,length:3}]};
+const reflections=(d,label)=>d.rows.find(r=>r.panel==='channel-height'&&r.label===label)?.value;
+
+test('Channel height inputs switch between direct height and reflection count',()=>{
+ const direct=inputDefinitions('wall',heightCase);
+ assert.ok(direct.some(f=>f.key==='channelHeightInput'));
+ assert.ok(direct.some(f=>f.key==='channelHeight'));
+ assert.ok(!direct.some(f=>f.key==='targetShockReflections'));
+ const x={...heightCase,channelHeightInput:channelHeightModes.reflections};
+ const inverse=inputDefinitions('wall',x);
+ assert.ok(inverse.some(f=>f.key==='targetShockReflections'));
+ assert.ok(!inverse.some(f=>f.key==='channelHeight'));
+ assert.ok(geometryInputKeys('wall',inverse).includes('targetShockReflections'));
+ for(const patch of [{channelSolver:'Method of characteristics'},{boundaryMode:'Single wall'},{wallShape:'Compression ramp'}]){
+  const keys=inputDefinitions('wall',{...x,...patch}).map(f=>f.key);
+  assert.ok(!keys.includes('channelHeightInput')&&!keys.includes('targetShockReflections'));
+ }
+});
+
+test('Direct channel height counts shock impacts at walls separately from other wave events',()=>{
+ for(const [height,count] of [[.3,2],[.4,1],[.45,1],[.55,0]]){
+  const d=calculate('wall',{...heightCase,channelHeight:height});
+  assert.equal(d.result.status,'ok');
+  assert.equal(reflections(d,'Shock reflections before exit'),count);
+ }
+ const limit=calculate('wall',{...heightCase,channelHeight:.24});
+ assert.equal(limit.result.status,'partial');
+ assert.equal(reflections(limit,'Shock reflections in solved length'),3);
+ assert.equal(reflections(limit,'Shock reflections before exit'),undefined);
+ const fan=calculate('wall',{...defaults('wall'),...trackingPreset('fans')});
+ assert.ok(fan.result.tracking.events.some(e=>e.type==='Wall reflection'));
+ assert.equal(countShockReflections(fan.result.tracking),0);
+});
+
+test('Target shock reflections yield verified inlet heights and estimated ranges through the exit',()=>{
+ for(const targetShockReflections of [0,1,2,3]){
+  const x={...heightCase,channelHeight:.4,channelHeightInput:channelHeightModes.reflections,targetShockReflections};
+  const link=makeCaseLink('https://example.com/','wall',x,'SI');
+  const token=new URLSearchParams(new URL(link).hash.split('?')[1]).get('case');
+  const restored=restoreCaseInputs(defaults('wall'),readCaseLink(token).inputs);
+  const d=calculate('wall',restored);
+  const {height,ranges}=d.result.channelHeightDesign;
+  near(d.inputs.channelHeight,height);
+  near(d.result.geometry.height,height);
+  assert.equal(d.result.status,'ok');
+  assert.equal(reflections(d,'Shock reflections before exit'),targetShockReflections);
+  assert.ok(ranges.some(r=>r.min<=height&&height<=r.max));
+  if(targetShockReflections===1)near(height,.4);
+  for(const {min,max} of ranges)for(const h of [min,max]){
+   const atHeight=solveShockExpansionChannel({...x,channelHeight:h});
+   assert.equal(atHeight.status,'ok');
+   assert.equal(countShockReflections(atHeight.tracking),targetShockReflections);
+  }
+ }
+ const x={...heightCase,channelHeightInput:channelHeightModes.reflections,targetShockReflections:2};
+ const compared=calculate('wall',{...x,channelSolver:'Compare both',mocResolution:31});
+ near(compared.result.comparison.se.geometry.height,compared.result.channelHeightDesign.height);
+ assert.equal(reflections(compared,'Shock reflections before exit'),2);
+ for(const target of [-1,1.5,1601])assert.throws(()=>calculate('wall',{...x,targetShockReflections:target}),/whole number/);
+ assert.throws(()=>calculate('wall',{...x,wallSegments:[{angle:0,length:1}]}),/No height.*sampled range/);
 });

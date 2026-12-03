@@ -49,13 +49,13 @@ import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-meth
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261129-supply-pressure-difference';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261203-geometry-controls';
-import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261203-geometry-controls';
+import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261203-channel-height-by-reflections';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261203-wedge-flow-properties';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261203-channel-height-by-reflections';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -263,7 +263,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261203-wedge-flow-properties',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261203-channel-height-by-reflections',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -540,7 +540,10 @@ function arrangeGeometryInputs(fields,{editorsOpen,settingsOpen}){
  panel.querySelector('.wall-setup-details').hidden=$('wallSolverSettings').hidden&&$('wallEditors').hidden;
  for(const control of panel.querySelectorAll('input,select,textarea'))control.setAttribute('form','inputs');
  for(const key of ['mocStation','comparisonStation']){const control=$('value-'+key);if(control){$('profileStationControls').append(control.closest('.input-group'));$('profileStationControls').hidden=false;}}
- const hints={comparisonStation:'Shared cross-channel section for both methods; clipped to the common accepted domain.',trackingStep:'Maximum turning angle per expansion front; not the total fan angle. Smaller values give finer resolution and require more computation.',trackingRefine:'Repeat with half the fan step to check result sensitivity; this is not an absolute error estimate.',mocResolution:'Points across each smooth region. Increase to check sensitivity; fitted shocks retain separate states on each side.',mocLines:'Show or hide characteristic lines on the flow diagram.',trackingStation:'Position of the cross-channel plot: 0 = inlet, 1 = outlet.',mocStation:'Position of the cross-channel plot: 0 = inlet, 1 = outlet.'};
+ if(id==='wall'&&$('value-trackingStep')&&channelSolverName(inputs.channelSolver)==='Shock–Expansion'){
+  $('wallSolverSettings').querySelector('summary').textContent='Expansion fan settings';
+ }
+ const hints={targetShockReflections:'Counts incoming shocks that reach a wall before the channel exit in Shock–Expansion.',comparisonStation:'Shared cross-channel section for both methods; clipped to the common accepted domain.',trackingStep:'Maximum turning angle per expansion front; not the total fan angle. Smaller values give finer resolution and require more computation.',trackingRefine:'Repeat with half the fan step to check result sensitivity; this is not an absolute error estimate.',mocResolution:'Points across each smooth region. Increase to check sensitivity; fitted shocks retain separate states on each side.',mocLines:'Show or hide characteristic lines on the flow diagram.',trackingStation:'Position of the cross-channel plot: 0 = inlet, 1 = outlet.',mocStation:'Position of the cross-channel plot: 0 = inlet, 1 = outlet.'};
  for(const [key,note] of Object.entries(hints)){const control=$('value-'+key);if(!control)continue;const hint=document.createElement('p');hint.id='hint-'+key;hint.className='control-hint';hint.textContent=note;control.closest('.input-group').append(hint);control.setAttribute('aria-describedby',hint.id);$('range-'+key)?.setAttribute('aria-describedby',hint.id);}
 
 }
@@ -814,6 +817,18 @@ if(id==='rayleigh'){const heatInput=$('value-q');if(heatInput)heatInput.closest(
 }
 const commitOutletMach=id==='rayleigh'&&x.key==='targetMach';
 n.oninput=()=>{
+if(id==='wall'&&x.key==='channelHeightInput'){
+ if(current?.result.channelHeightDesign)inputs.channelHeight=current.result.channelHeightDesign.height;
+ inputs.channelHeightInput=n.value;
+ request++;
+ renderInputs();
+ $('value-channelHeightInput')?.focus({preventScroll:true});
+ schedule();
+ return;
+}
+if(id==='wall'&&x.key==='channelSolver'&&n.value==='Method of characteristics'&&current?.result.channelHeightDesign){
+ inputs.channelHeight=current.result.channelHeightDesign.height;
+}
 if(id==='normal'&&x.key==='velocityInput'){
  inputs=changeNormalVelocityInput(inputs,n.value);
  request++;
@@ -1169,7 +1184,7 @@ function opposingShockSlipRows(d){
  const angle=opposingShockSlipAngle(d.result);
  return angle===null?[]:[{label:'Slip-line angle φ',value:angle,unit:'°'}];
 }
-function csvDataRows(d){if(d.id==='critical-mach'&&d.result.pressureInput){const p=d.result.pressureInput;return [{label:'Minimum incompressible pressure coefficient',value:p.cp,unit:'Cp,0 min'},{label:'Minimum pressure location',value:p.x,unit:'x/c'},{label:'Pressure source',value:p.source.label,unit:''},...d.rows];}if(d.result.tracking||d.result.shockFan){const regions=(d.inspectTrackingEvent?null:d.result.finalStreamMatch)?.regions??d.result.regions;return opposingShockSlipRows(d).concat(Object.entries(regions).flatMap(([n,z])=>[['Mach number',z.M,''],['Static pressure',z.p/1000,'kPa'],['Static temperature',z.T,'K'],['Density',z.rho,'kg/m³'],['Flow speed',z.u,'m/s'],['Flow angle',z.theta*180/Math.PI,'°'],['Stagnation pressure',z.p0/1000,'kPa'],['Stagnation temperature',z.T0,'K']].map(([label,value,unit])=>({label:`Region ${n.replace(/^Region /,'')} · ${label}`,value,unit}))));}return [...(d.result.moc?.slip?[]:opposingShockSlipRows(d)),...d.rows,...trackingExportRows(d.result),...fittedExportRows(d.result),...(Number.isFinite(d.gas?.cp)?[{label:'Specific heat cp',value:d.gas.cp,unit:'J/(kg·K)'}]:[]),...(d.id==='balances'?Object.entries(d.result.terms).flatMap(([k,t])=>[...t.terms.map(([label,value])=>({label:k+' · '+label,value,unit:t.unit})),{label:k+' · relative residual',value:t.relative,unit:''}]):[]),...(d.shockDetails??[]).flatMap(g=>[...g.rows.flatMap(r=>[{label:`${g.title} · ${r.label} · upstream`,value:r.before,unit:r.unit},{label:`${g.title} · ${r.label} · downstream`,value:r.after,unit:r.unit},{label:`${g.title} · ${r.label} · downstream/upstream`,value:r.ratio,unit:''}]),...g.extra.map(e=>({label:`${g.title} · ${e.label}`,value:e.value,unit:e.unit}))])]}
+function csvDataRows(d){if(d.id==='critical-mach'&&d.result.pressureInput){const p=d.result.pressureInput;return [{label:'Minimum incompressible pressure coefficient',value:p.cp,unit:'Cp,0 min'},{label:'Minimum pressure location',value:p.x,unit:'x/c'},{label:'Pressure source',value:p.source.label,unit:''},...d.rows];}if(d.result.tracking||d.result.shockFan){const regions=(d.inspectTrackingEvent?null:d.result.finalStreamMatch)?.regions??d.result.regions;return opposingShockSlipRows(d).concat(d.rows.filter(r=>r.panel==='channel-height'),Object.entries(regions).flatMap(([n,z])=>[['Mach number',z.M,''],['Static pressure',z.p/1000,'kPa'],['Static temperature',z.T,'K'],['Density',z.rho,'kg/m³'],['Flow speed',z.u,'m/s'],['Flow angle',z.theta*180/Math.PI,'°'],['Stagnation pressure',z.p0/1000,'kPa'],['Stagnation temperature',z.T0,'K']].map(([label,value,unit])=>({label:`Region ${n.replace(/^Region /,'')} · ${label}`,value,unit}))));}return [...(d.result.moc?.slip?[]:opposingShockSlipRows(d)),...d.rows,...trackingExportRows(d.result),...fittedExportRows(d.result),...(Number.isFinite(d.gas?.cp)?[{label:'Specific heat cp',value:d.gas.cp,unit:'J/(kg·K)'}]:[]),...(d.id==='balances'?Object.entries(d.result.terms).flatMap(([k,t])=>[...t.terms.map(([label,value])=>({label:k+' · '+label,value,unit:t.unit})),{label:k+' · relative residual',value:t.relative,unit:''}]):[]),...(d.shockDetails??[]).flatMap(g=>[...g.rows.flatMap(r=>[{label:`${g.title} · ${r.label} · upstream`,value:r.before,unit:r.unit},{label:`${g.title} · ${r.label} · downstream`,value:r.after,unit:r.unit},{label:`${g.title} · ${r.label} · downstream/upstream`,value:r.ratio,unit:''}]),...g.extra.map(e=>({label:`${g.title} · ${e.label}`,value:e.value,unit:e.unit}))])]}
 function renderTrackingPanel(d){
  if(!d.result.tracking){$('trackingViewControls')?.remove();$('chart').closest('.chart-card').hidden=false;}
  if(d.result.moc?.fitted){
@@ -1345,6 +1360,7 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
  $('status').textContent=d.result.endPreview?'Preview':['heat-limit','length-limit','cooling-limit'].includes(d.result.status)?'Limit exceeded':d.result.status==='sonic-limit'?'Sonic limit':d.result.status==='detached'?'Detached shock':d.result.status==='unsupported'?'Model limit':d.result.status==='partial'?'Local solution':d.result.tracking&&d.result.tracking.hasFanApproximation?'Mixed solution':'Solved';$('status').className='status'+(['heat-limit','length-limit','cooling-limit','detached','unsupported'].includes(d.result.status)?' error':'');if(d.result.external&&!d.result.external.outlet){$('status').textContent=d.result.external.status==='no-flow'?'No flow':'Model limit';$('status').className=d.result.external.status==='no-flow'?'status':'status error';}$('notice').hidden=matchingView||!notice;$('notice').textContent=d.result.tracking&&notice?'Event-driven solution: '+notice:notice??'';if(matchingView){$('status').textContent='Matched reference';$('status').className='status';$('model').textContent='Uniform final-stream matching · schematic reference';}renderIsentropicRelations(d);renderTrackingPanel(d);renderRegionTable(d);renderFlowRelations(d);renderAirfoilPanel(d,coefficientsOnly);const sidebar=resultSidebarRows(d);const slip=opposingShockSlipRows(d);
  const results=sidebar.filter(r=>(!slip.length||r.label!=='Signed slip-line angle φ')&&(d.result.ductSystem||!['rayleigh','fanno'].includes(d.id)||['Maximum heat to sonic state','Remaining heat to sonic state','Required duct length','Maximum duct length','Friction length','Available sonic friction length','Required friction parameter','Maximum friction parameter (sonic exit)','Inlet Mach number','Static-temperature ratio','Static-pressure ratio','Density ratio','Heat transfer','Total-pressure ratio','Entropy change'].includes(r.label))&&(d.id!=='normal'||['Pressure ratio','Temperature ratio','Density ratio','Total-pressure recovery','Pitot pressure ratio','Entropy increase'].includes(r.label))&&!['airfoil','foundations'].includes(d.id)&&!d.result.tracking&&!r.panel&&!(d.id==='collision'&&r.label!=='Signed slip-line angle φ')&&!(d.id==='cone'&&['Conical shock angle β','Recovered cone angle','Surface Mach','Surface pressure','Surface temperature'].includes(r.label)));
  if(slip.length)results.unshift(...slip);
+ results.unshift(...d.rows.filter(r=>r.panel==='channel-height'));
  const renderRow=r=>`<div class="result-row"${d.id==='cone'&&coneLimitHelp.has(r.label)?` title="${coneLimitHelp.get(r.label)}"`:''}><span class="result-label">${backPressureHTML(coefficientHTML(r.label))}</span><span class="result-value">${displayValue(r.value,r.unit)}<small>${backPressureHTML(coefficientHTML(unitView.label(r.unit,r)))}</small></span></div>`;
  $('tubePlotResults').hidden=true;
  if(d.id==='tube'){
@@ -1367,6 +1383,11 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
    <table aria-label="Critical Mach number comparison"><thead><tr><th scope="col">Method</th><th scope="col">M<sub>cr</sub></th><th scope="col">C<sub>p,cr</sub></th></tr></thead>
    <tbody>${d.result.corrections.map(({method,mach,pressureCoefficient})=>`<tr><th scope="row">${method}</th><td>${fmt(mach)}</td><td>${fmt(pressureCoefficient)}</td></tr>`).join('')}</tbody></table></div>`;
  }else $('results').innerHTML=results.map(renderRow).join('');
+ if(d.result.channelHeightDesign){
+  const ranges=d.result.channelHeightDesign.ranges.map(({min,max})=>
+   `${displayValue(min,'m',6)}–${measure(max,'m',6)}`).join(', ');
+  $('results').insertAdjacentHTML('beforeend',`<p class="control-hint">Estimated compatible heights: ${ranges}</p>`);
+ }
  if(d.id==='critical-mach'&&d.result.pressureInput){
   const {kind,cp,x,side,alpha,measuredCp,source,panelsPerSide}=d.result.pressureInput;
   const angles=source.tunnelAlpha===undefined?'':`Effective angle ${fmt(alpha)}° · tunnel angle ${fmt(source.tunnelAlpha)}° · `;
