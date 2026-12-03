@@ -576,7 +576,7 @@ body:is([data-lab="rayleigh"],[data-lab="fanno"],[data-lab="normal"]) .region-ta
 
 /* Use one numeral font in input controls, value readouts, and result tables. */
 input[type="number"],
-.number-wrap input[inputmode="numeric"],
+.number-wrap input:is([type="number"],[inputmode="numeric"]),
 .range-labels,
 .field-scale > span,
 .sweep-heading output,
