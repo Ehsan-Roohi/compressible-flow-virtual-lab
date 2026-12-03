@@ -1,5 +1,5 @@
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
-import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261203-pitot-pressure-ratio';
+import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,changeCalculatorObliqueGiven,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261203-oblique-ratio-inputs';
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,coneFreestreamAxis,coneAngleAxis,obliqueMachAxis} from './calculator-plot-axes.js?v=20261128-shock-cone-axes';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
 import {createUnitView} from './unit-system.js?v=20261129-supply-pressure-difference';
@@ -55,7 +55,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261203-normal-pitot-result';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261203-oblique-ratio-inputs';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -263,7 +263,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261203-normal-pitot-result',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261203-oblique-ratio-inputs',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -834,6 +834,7 @@ if(id==='foundations'&&x.key==='calculatorMode'){
 }
 if(id==='foundations'&&['calculatorKnownInput','calculatorObliqueGiven','calculatorConeGiven'].includes(x.key)){
  if(x.key==='calculatorKnownInput')inputs=changeCalculatorKnownInput(inputs,n.value);
+ else if(x.key==='calculatorObliqueGiven')inputs=changeCalculatorObliqueGiven(inputs,n.value);
  else inputs[x.key]=n.value;
  clearTimeout(timer);
  renderInputs();

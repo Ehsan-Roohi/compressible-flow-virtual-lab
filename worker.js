@@ -1,5 +1,5 @@
-import {calculate} from './labs.js?v=20261203-normal-pitot-result';
-import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261203-pitot-pressure-ratio';
+import {calculate} from './labs.js?v=20261203-oblique-ratio-inputs';
+import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261203-oblique-ratio-inputs';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 
 // Coalesce queued slider changes and discard superseded online lookups.

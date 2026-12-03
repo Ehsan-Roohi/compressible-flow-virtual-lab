@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculate, defaults, inputDefinitions} from './labs.js';
 import {calculatorModes, shockCalculatorLabs, obliqueInputs, conicalInputs, conicalMachPlots, conicalAnglePlots,
-  calculatorHasMachChoice, changeCalculatorKnownInput, restoreCalculatorPitotInputs} from './appendix-calculator.js';
+  calculatorHasMachChoice, changeCalculatorKnownInput, changeCalculatorObliqueGiven, restoreCalculatorPitotInputs} from './appendix-calculator.js';
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,obliqueMachAxis,coneAngleAxis,coneFreestreamAxis} from './calculator-plot-axes.js';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js';
 import {chartSVG} from './graphics.js';
@@ -265,6 +265,52 @@ test('oblique calculator selects a branch and recovers it from wave angle or nor
       near(inverse.result.s2.M,attached.result.s2.M);
     }
   }
+});
+
+test('oblique calculator recovers the upstream Mach from each shock ratio and the wave angle',()=>{
+  const base={...defaults('foundations'),calculatorMode:calculatorModes.oblique};
+  for(const [known,ratio] of [[obliqueInputs.pressure,13/6],[obliqueInputs.density,12/7],[obliqueInputs.temperature,91/72]]){
+    const x={...base,M:3,calculatorObliqueGiven:known,calculatorObliqueBeta:45,calculatorObliqueRatio:ratio,
+      inletPressureType:'Stagnation pressure',p1:400,temperatureInput:'Stagnation temperature',T1:540};
+    const d=calculate('foundations',x);
+    near(d.result.s1.M,2);
+    near(d.result.s1.p,400000/1.8**3.5);
+    near(d.result.s1.T,300);
+    near(d.result.calculatorComparisons[0].rows[1].inlet,Math.sqrt(2));
+    near(d.result.calculatorSections[1].rows.find(r=>r.label===known).value,ratio);
+    near(d.result.calculatorSections[0].rows[0].value,14.74356284,1e-5);
+    const fields=inputDefinitions('foundations',x);
+    assert.ok(!fields.some(f=>f.key==='M'||f.key==='calculatorTurn'));
+    assert.equal(fields.find(f=>f.key==='calculatorObliqueRatio').label,known);
+    assert.ok(fields.some(f=>f.key==='calculatorObliqueBeta'));
+    const direct=changeCalculatorObliqueGiven(x,obliqueInputs.wave);
+    near(direct.M,2);
+    near(direct.calculatorObliqueBeta,45);
+    near(changeCalculatorObliqueGiven(direct,known).calculatorObliqueRatio,ratio);
+  }
+  const link=makeCaseLink('https://example.com/','foundations',{...base,calculatorObliqueGiven:obliqueInputs.density,
+    calculatorObliqueBeta:45,calculatorObliqueRatio:12/7},'SI');
+  const token=new URLSearchParams(new URL(link).hash.split('?')[1]).get('case');
+  const restored=restoreCaseInputs(base,readCaseLink(token).inputs);
+  near(calculate('foundations',restored).result.s1.M,2);
+});
+
+test('oblique ratio inputs preserve a strong shock and reject incompatible ratios and wave angles',()=>{
+  const base={...defaults('foundations'),calculatorMode:calculatorModes.oblique,
+    calculatorObliqueGiven:obliqueInputs.strong,calculatorTurn:10,M:2};
+  const strong=changeCalculatorObliqueGiven(base,obliqueInputs.pressure);
+  const d=calculate('foundations',strong);
+  assert.equal(d.result.calculatorComparisons[0].title,'Strong shock');
+  near(d.result.s1.M,2);
+  near(d.result.calculatorSections[0].rows[0].value,10);
+  near(calculate('foundations',{...strong,calculatorObliqueBeta:45,calculatorObliqueRatio:1}).result.s1.M,Math.sqrt(2));
+  for (const [patch,error] of [
+    [{calculatorObliqueRatio:.99},/Static pressure ratio.*supported Mach range/],
+    [{calculatorObliqueGiven:obliqueInputs.density,calculatorObliqueRatio:6.1},/Density ratio.*supported Mach range/],
+    [{calculatorObliqueBeta:0},/Shock angle/],
+    [{calculatorObliqueBeta:90,calculatorObliqueRatio:1},/upstream Mach number between/],
+    [{calculatorObliqueBeta:.1},/upstream Mach number between/],
+  ])assert.throws(()=>calculate('foundations',{...strong,...patch}),error);
 });
 
 test('oblique calculator reports the attached-shock limit and rejects invalid inverse inputs',()=>{

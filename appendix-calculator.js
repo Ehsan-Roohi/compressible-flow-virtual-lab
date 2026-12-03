@@ -137,6 +137,18 @@ export function calculatorHasMachChoice(x){
 }
 
 export function resolveCalculatorMach(x){
+  const obliqueRatio=x.calculatorMode===calculatorModes.oblique&&obliqueRatioKeys.get(x.calculatorObliqueGiven);
+  if(obliqueRatio){
+    const beta=x.calculatorObliqueBeta;
+    requireValue(Number.isFinite(beta)&&beta>0&&beta<=90,'Shock angle β must be greater than 0° and at most 90°.');
+    const normalMach=resolveCalculatorMach({...x,calculatorMode:calculatorModes.normal,
+      calculatorKnownInput:obliqueRatio,calculatorKnownValue:x.calculatorObliqueRatio});
+    const M=normalMach/Math.sin(rad(beta));
+    const {min,max}=calculatorMachRange(calculatorModes.oblique);
+    requireValue(containsRatio({min,max},M),
+      `The selected ratio and shock angle must give an upstream Mach number between ${min} and ${max}.`);
+    return Math.max(min,Math.min(max,M));
+  }
   const key=knownKey(x),rule=inverseInputs[key];
   if(!rule)return x.M;
   const value=x.calculatorKnownValue,g=x.gamma??1.4;
@@ -184,7 +196,42 @@ export function changeCalculatorKnownInput(x,selection){
 export const obliqueInputs={
   weak:'Turn angle (weak shock)',strong:'Turn angle (strong shock)',
   wave:'Wave angle',normalMach:'Upstream normal Mach number M₁ₙ',
+  pressure:inverseInputs.shockPressure.label,density:inverseInputs.shockDensity.label,temperature:inverseInputs.shockTemperature.label,
 };
+const obliqueRatioKeys=new Map([
+  [obliqueInputs.pressure,'shockPressure'],[obliqueInputs.density,'shockDensity'],[obliqueInputs.temperature,'shockTemperature'],
+]);
+const obliqueRatioInput={key:'calculatorObliqueRatio',label:obliqueInputs.pressure,value:1.75,min:1,unit:'',slider:false};
+export function calculatorObliqueRatioField(x){
+  const rule=inverseInputs[obliqueRatioKeys.get(x.calculatorObliqueGiven)];
+  return rule?{...obliqueRatioInput,label:rule.label}:null;
+}
+export {obliqueRatioInput};
+
+export function changeCalculatorObliqueGiven(x,selection){
+  const next={...x,calculatorObliqueGiven:selection};
+  const ratioKey=obliqueRatioKeys.get(selection);
+  if(!ratioKey&&!obliqueRatioKeys.has(x.calculatorObliqueGiven))return next;
+
+  const g=x.gamma??1.4;
+  let M,jump;
+  try{
+    M=resolveCalculatorMach(x);
+    jump=obliqueJumpFromInput(M,g,x,shockLimit(M,g)).jump;
+  }catch{/* An invalid or detached state cannot seed the equivalent input. */}
+  if(ratioKey){
+    const beta=jump?.beta??rad(40);
+    next.calculatorObliqueBeta=deg(beta);
+    const normalMach=Math.max(1,(jump?M:2)*Math.sin(beta));
+    next.calculatorObliqueRatio=inverseInputs[ratioKey].ratio(normalMach,Number.isFinite(g)&&g>1?g:1.4);
+  }else if(jump){
+    next.M=M;
+    next.calculatorObliqueBeta=deg(jump.beta);
+    next.calculatorObliqueNormalMach=Math.max(1,M*Math.sin(jump.beta));
+    next.calculatorTurn=deg(jump.theta);
+  }
+  return next;
+}
 export const conicalInputs={cone:'Cone half-angle',wave:'Wave angle',surfaceMach:'Surface Mach number M꜀'};
 
 const row = (label, value, unit = '') => ({label,value,unit});

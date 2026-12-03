@@ -1,4 +1,4 @@
-import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,resolveCalculatorMach} from './appendix-calculator.js?v=20261203-pitot-pressure-ratio';
+import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,calculatorObliqueRatioField,obliqueRatioInput,resolveCalculatorMach} from './appendix-calculator.js?v=20261203-oblique-ratio-inputs';
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
@@ -106,6 +106,7 @@ export const labs={
   M('M',2),T,P,g,
   ...calculatorKnownDefaults,
   {key:'calculatorObliqueGiven',label:'Known input',value:obliqueInputs.weak,options:Object.values(obliqueInputs)},
+  obliqueRatioInput,
   input('calculatorTurn','Flow deflection angle',10,0,90,.1,'θ (°)'),
   input('calculatorObliqueBeta','Wave angle',40,0,90,.1,'β (°)'),
   input('calculatorObliqueNormalMach','Upstream normal Mach number',1.3,1,50,.01,'M₁ₙ'),
@@ -420,19 +421,21 @@ export function inputDefinitions(id,x={}){
  }
  if(id==='foundations'){
   const mode=x.calculatorMode??calculatorModes.isentropic,range=calculatorMachRange(mode);
+  const ratioField=mode===calculatorModes.oblique?calculatorObliqueRatioField(x):null;
   const obliqueField={
    [obliqueInputs.wave]:'calculatorObliqueBeta',[obliqueInputs.normalMach]:'calculatorObliqueNormalMach',
   }[x.calculatorObliqueGiven]??'calculatorTurn';
   const coneField={
    [conicalInputs.wave]:'calculatorConeBeta',[conicalInputs.surfaceMach]:'calculatorConeSurfaceMach',
   }[x.calculatorConeGiven]??'calculatorConeAngle';
-  const visibleFields=mode===calculatorModes.oblique?['calculatorObliqueGiven',obliqueField]:
+  const visibleFields=mode===calculatorModes.oblique?['calculatorObliqueGiven',
+   ...(ratioField?['calculatorObliqueRatio','calculatorObliqueBeta']:[obliqueField])]:
    mode===calculatorModes.conical?['calculatorConeGiven',coneField]:[];
   const knownFields=calculatorKnownFields(x);
-  const inverse=knownFields.some(f=>f.key==='calculatorKnownValue');
+  const inverse=ratioField||knownFields.some(f=>f.key==='calculatorKnownValue');
   const fields=labs.foundations.inputs
    .filter(f=>f.key==='calculatorMode'||f.key==='T1'||f.key==='p1'||visibleFields.includes(f.key)||f.key==='M'&&!inverse)
-   .map(f=>f.key==='M'?{...expandedInput(id,f),...range,sliderMin:range.min,sliderMax:range.max,
+   .map(f=>f.key===ratioField?.key?ratioField:f.key==='M'?{...expandedInput(id,f),...range,sliderMin:range.min,sliderMax:range.max,
       ...(mode===calculatorModes.normal?{label:'Upstream Mach number',unit:'M₁'}:{})}:f);
   return groupStationInputs(stateInputFields(id,x,[fields[0],
    ...gasInputFields(x,id).map(f=>f.key==='gamma'?{...f,readOnly:false}:f),...knownFields,...fields.slice(1)]));
