@@ -4,7 +4,7 @@ import {
 } from './physics.js';
 import {cone,coneFromShock} from './cone.js';
 import {coneAttachmentLimit} from './cone-limits.js';
-import {bisect,gas,positive,requireValue} from './numerics.js';
+import {bisect,requireValue} from './numerics.js';
 import {conicalRelations,sonicRelations} from './reference-relations.js?v=20261119-cone-limit-help';
 
 export const calculatorModes = {
@@ -54,12 +54,8 @@ const ductRatios=(kind,temperatureSplit)=>({
   [kind+'Speed']:ductInput('Speed ratio u/u*',kind,'u'),
   [kind+'Entropy']:ductInput(entropyLabel,kind,'entropyToStar',sonicSplit),
 });
-const pitotPressureFields=[
-  {key:'calculatorPitotPressure',label:'Pitot pressure',value:120,unit:'kPa',min:0,max:Number.MAX_VALUE,slider:false},
-  {key:'calculatorPitotStaticPressure',label:'Static pressure',value:101,unit:'kPa',min:0,max:Number.MAX_VALUE,slider:false},
-];
 const inverseInputs={
-  subsonicPitot:{label:'Pitot tube – Subsonic',fields:pitotPressureFields},
+  subsonicPitot:{label:'Pitot pressure ratio p₀/p',ratio:(m,g)=>isentropic(m,g).p0p,maxMach:1,defaultMach:.5},
   area:{label:'Area ratio A/A*',ratio:(m,g)=>m===0?Infinity:m===1?1:areaMach(m,g),split:sonicSplit},
   pressure:{label:'Static pressure ratio p/p₀',ratio:(m,g)=>1/isentropic(m,g).p0p},
   temperature:{label:'Static temperature ratio T/T₀',ratio:(m,g)=>1/isentropic(m,g).T0T},
@@ -89,12 +85,15 @@ export const calculatorKnownDefaults=[
   {key:'calculatorKnownInput',label:'Known input',value:'mach'},
   {key:'calculatorKnownValue',value:2,slider:false},
   {key:'calculatorMachBranch',label:'Mach branch',value:'Supersonic',options:machBranches},
-  ...pitotPressureFields,
 ];
 const knownKeys=mode=>inverseKeysByMode[mode??calculatorModes.isentropic]??[];
 const knownKey=x=>knownKeys(x.calculatorMode).includes(x.calculatorKnownInput)?x.calculatorKnownInput:'mach';
 
-export const calculatorUsesSubsonicPitot=x=>knownKey(x)==='subsonicPitot';
+export function restoreCalculatorPitotInputs(x){
+  const {calculatorPitotPressure:pitot,calculatorPitotStaticPressure:staticPressure}=x;
+  if(knownKey(x)!=='subsonicPitot'||!Number.isFinite(pitot)||!Number.isFinite(staticPressure)||staticPressure<=0)return x;
+  return {...x,calculatorKnownValue:pitot/staticPressure,p1:staticPressure,inletPressureType:'Static pressure'};
+}
 
 export function calculatorKnownFields(x){
   const keys=knownKeys(x.calculatorMode);
@@ -105,15 +104,15 @@ export function calculatorKnownFields(x){
   return [
     {...selector,options:['mach',...keys],selection:selected,
       optionLabels:{mach:machLabel,...Object.fromEntries(keys.map(key=>[key,inverseInputs[key].label]))}},
-    ...(rule?.fields??(rule?[{...value,label:rule.label,unit:rule.unit??'',min:0},
+    ...(rule?[{...value,label:rule.label,unit:rule.unit??'',min:0},
       ...(rule.split?[{...branch,options:rule.split.labels,
-        selection:rule.split.labels.includes(x.calculatorMachBranch)?x.calculatorMachBranch:rule.split.labels[1]}]:[])]:[])),
+        selection:rule.split.labels.includes(x.calculatorMachBranch)?x.calculatorMachBranch:rule.split.labels[1]}]:[])]:[]),
   ];
 }
 
 function inverseMachRange(mode,rule){
   const {min,max}=calculatorMachRange(mode);
-  return {min:rule.minMach??min,max};
+  return {min:rule.minMach??min,max:rule.maxMach??max};
 }
 
 function inverseIntervals(x,rule,g){
@@ -137,21 +136,7 @@ export function calculatorHasMachChoice(x){
   return inverseIntervals(x,rule,g).every(interval=>containsRatio(interval,value));
 }
 
-function subsonicPitotMach(x){
-  const {gamma}=gas(x.gamma??1.4);
-  const {calculatorPitotPressure:pitot,calculatorPitotStaticPressure:staticPressure}=x;
-  positive(pitot,'Pitot pressure');
-  positive(staticPressure,'Static pressure');
-  requireValue(pitot>=staticPressure,'Pitot pressure must be at least as high as static pressure.');
-  const ratio=pitot/staticPressure,sonicRatio=isentropic(1,gamma).p0p;
-  if(sameEndpoint(ratio,sonicRatio))return 1;
-  requireValue(ratio<sonicRatio,'Pressure ratio exceeds the sonic limit. For supersonic Pitot measurements, use Normal Shock.');
-  const logRatio=Math.log1p((pitot-staticPressure)/staticPressure);
-  return Math.sqrt(2*Math.expm1((gamma-1)/gamma*logRatio)/(gamma-1));
-}
-
 export function resolveCalculatorMach(x){
-  if(calculatorUsesSubsonicPitot(x))return subsonicPitotMach(x);
   const key=knownKey(x),rule=inverseInputs[key];
   if(!rule)return x.M;
   const value=x.calculatorKnownValue,g=x.gamma??1.4;
@@ -163,7 +148,8 @@ export function resolveCalculatorMach(x){
     const format=n=>Number(n.toPrecision(9));
     const range=max===Infinity?`at least ${format(min)}`:
       `between ${format(min)} and ${format(max)}${rule.unit??''} for the supported Mach range`;
-    throw Error(`${rule.label} must be finite and ${range}.`);
+    const guidance=key==='subsonicPitot'&&value>max?' For supersonic Pitot measurements, use Normal Shock.':'';
+    throw Error(`${rule.label} must be finite and ${range}.${guidance}`);
   }
   const split=rule.split?.mach(g);
   if(rule.split&&sameEndpoint(value,rule.ratio(split,g)))return split;
@@ -180,30 +166,13 @@ export function resolveCalculatorMach(x){
 export function changeCalculatorKnownInput(x,selection){
   const next={...x,calculatorKnownInput:selection};
   let M=x.M;
-  try{
-    M=resolveCalculatorMach(x);
-    if(calculatorUsesSubsonicPitot(x)){
-      next.p1=x.calculatorPitotStaticPressure;
-      next.inletPressureType='Static pressure';
-    }
-  }catch{/* Keep the last direct entry when an inverse value is invalid. */}
+  try{M=resolveCalculatorMach(x);}catch{/* Keep the last direct entry when an inverse value is invalid. */}
   if(Number.isFinite(M))next.M=M;
-  const g=x.gamma??1.4;
-  if(calculatorUsesSubsonicPitot(next)){
-    const {p1,inletPressureType}=next;
-    const validMach=Number.isFinite(M)&&M>=0;
-    const reference=validMach&&M<=1?M:.5;
-    const staticPressure=Number.isFinite(p1)&&p1>0
-      ?p1/(inletPressureType==='Stagnation pressure'?isentropic(validMach?M:reference,g).p0p:1)
-      :101;
-    next.calculatorPitotStaticPressure=staticPressure;
-    next.calculatorPitotPressure=staticPressure*isentropic(reference,g).p0p;
-    return next;
-  }
   const rule=inverseInputs[knownKey(next)];
   if(rule){
-    const {min,max}=inverseMachRange(x.calculatorMode,rule);
-    const reference=Number.isFinite(M)&&M>=min&&M<=max&&!(selection==='area'&&M===0)?M:2;
+    const {min,max}=inverseMachRange(x.calculatorMode,rule),g=x.gamma??1.4;
+    const validMach=Number.isFinite(M)&&M>=min&&M<=max&&!(selection==='area'&&M===0);
+    const reference=validMach?M:(rule.defaultMach??2);
     const value=rule.ratio(reference,g);
     next.calculatorKnownValue=value;
     const split=rule.split?.mach(g);

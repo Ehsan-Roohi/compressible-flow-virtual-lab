@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculate, defaults, inputDefinitions} from './labs.js';
 import {calculatorModes, shockCalculatorLabs, obliqueInputs, conicalInputs, conicalMachPlots, conicalAnglePlots,
-  calculatorHasMachChoice, changeCalculatorKnownInput} from './appendix-calculator.js';
+  calculatorHasMachChoice, changeCalculatorKnownInput, restoreCalculatorPitotInputs} from './appendix-calculator.js';
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,obliqueMachAxis,coneAngleAxis,coneFreestreamAxis} from './calculator-plot-axes.js';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js';
 import {chartSVG} from './graphics.js';
@@ -81,44 +81,45 @@ test('isentropic calculator inverts area on both branches and pressure and tempe
   assert.throws(()=>run(mode,given('temperature',1.01)),/supported Mach range/);
 });
 
-test('subsonic Pitot mode uses the measured pressures as the isentropic state',()=>{
+test('subsonic Pitot mode uses a dimensionless ratio and retains the reference pressure',()=>{
   const base=defaults('foundations');
-  const staticPressure=95,pitotPressure=staticPressure*1.05**3.5;
-  const x={...base,calculatorKnownInput:'subsonicPitot',calculatorPitotPressure:pitotPressure,
-    calculatorPitotStaticPressure:staticPressure,inletPressureType:'Stagnation pressure',p1:400};
+  const ratio=1.05**3.5,staticPressure=95,pitotPressure=staticPressure*ratio;
+  const x={...base,...given('subsonicPitot',ratio),p1:staticPressure};
   const solved=calculate('foundations',x);
   near(solved.inputs.M,.5);
   near(solved.result.p,95000);
   near(solved.result.p0,1000*pitotPressure);
   const fields=inputDefinitions('foundations',x);
   const keys=fields.map(f=>f.key);
-  assert.equal(fields.find(f=>f.key==='calculatorKnownInput').optionLabels.subsonicPitot,'Pitot tube – Subsonic');
-  for(const key of ['calculatorPitotPressure','calculatorPitotStaticPressure','T1'])assert.ok(keys.includes(key));
-  for(const key of ['calculatorKnownValue','calculatorMachBranch','M','p1','inletPressureType'])assert.ok(!keys.includes(key));
+  const ratioField=fields.find(f=>f.key==='calculatorKnownValue');
+  assert.equal(fields.find(f=>f.key==='calculatorKnownInput').optionLabels.subsonicPitot,'Pitot pressure ratio p₀/p');
+  assert.equal(ratioField.unit,'');
+  for(const key of ['calculatorPitotPressure','calculatorPitotStaticPressure','calculatorMachBranch','M'])assert.ok(!keys.includes(key));
   const direct=changeCalculatorKnownInput(x,'mach');
   near(direct.M,.5);
   near(direct.p1,staticPressure);
-  assert.equal(direct.inletPressureType,'Static pressure');
-  const seeded=changeCalculatorKnownInput({...direct,p1:pitotPressure,inletPressureType:'Stagnation pressure'},'subsonicPitot');
-  near(seeded.calculatorPitotStaticPressure,staticPressure);
-  near(seeded.calculatorPitotPressure,pitotPressure);
-  const link=makeCaseLink('https://example.com/','foundations',x,'US');
-  const token=new URLSearchParams(new URL(link).hash.split('?')[1]).get('case');
-  const restored=restoreCaseInputs(base,readCaseLink(token).inputs);
-  near(calculate('foundations',restored).result.p0,1000*pitotPressure);
+  near(changeCalculatorKnownInput(direct,'subsonicPitot').calculatorKnownValue,ratio);
+  near(changeCalculatorKnownInput({...direct,M:2},'subsonicPitot').calculatorKnownValue,ratio);
+  const legacy={...base,calculatorKnownInput:'subsonicPitot',calculatorPitotPressure:pitotPressure,
+    calculatorPitotStaticPressure:staticPressure,inletPressureType:'Stagnation pressure',p1:400};
+  for(const inputs of [x,legacy]){
+    const link=makeCaseLink('https://example.com/','foundations',inputs,'US');
+    const token=new URLSearchParams(new URL(link).hash.split('?')[1]).get('case');
+    const restored=restoreCaseInputs(base,restoreCalculatorPitotInputs(readCaseLink(token).inputs));
+    near(calculate('foundations',restored).result.p0,1000*pitotPressure);
+  }
+  const givenTotal=calculate('foundations',{...x,p1:pitotPressure,inletPressureType:'Stagnation pressure'});
+  near(givenTotal.result.p,95000);
 });
 
-test('subsonic Pitot mode honors the selected gamma and stops at the sonic pressure ratio',()=>{
-  const at=(pitot,staticPressure=100,gamma=1.4)=>run(calculatorModes.isentropic,{
-    calculatorKnownInput:'subsonicPitot',calculatorPitotPressure:pitot,calculatorPitotStaticPressure:staticPressure,gamma,
-  });
-  near(at(100).inputs.M,0);
-  near(at(100*1.2**3.5).inputs.M,1);
-  near(at(100*(1+.8**2/3)**2.5,100,5/3).inputs.M,.8);
-  assert.throws(()=>at(99),/at least as high as static pressure/);
-  assert.throws(()=>at(200),/sonic limit.*Normal Shock/);
-  assert.throws(()=>at(100,0),/Static pressure.*positive/);
-  assert.throws(()=>at(NaN),/Pitot pressure.*positive/);
+test('subsonic Pitot ratio honors the selected gamma and stops at the sonic pressure ratio',()=>{
+  const at=(ratio,gamma=1.4)=>run(calculatorModes.isentropic,{...given('subsonicPitot',ratio),gamma});
+  near(at(1).inputs.M,0);
+  near(at(1.2**3.5).inputs.M,1);
+  near(at((1+.8**2/3)**2.5,5/3).inputs.M,.8);
+  assert.throws(()=>at(.99),/between 1 and/);
+  assert.throws(()=>at(2),/supported Mach range.*Normal Shock/);
+  assert.throws(()=>at(NaN),/must be finite/);
 });
 
 test('normal shock inverts an independently computed Pitot pressure ratio and reports both new results',()=>{

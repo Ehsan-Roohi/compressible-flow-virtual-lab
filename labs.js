@@ -1,4 +1,4 @@
-import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,calculatorUsesSubsonicPitot,resolveCalculatorMach} from './appendix-calculator.js?v=20261203-pitot-pressure-units';
+import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,resolveCalculatorMach} from './appendix-calculator.js?v=20261203-pitot-pressure-ratio';
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
@@ -429,10 +429,9 @@ export function inputDefinitions(id,x={}){
   const visibleFields=mode===calculatorModes.oblique?['calculatorObliqueGiven',obliqueField]:
    mode===calculatorModes.conical?['calculatorConeGiven',coneField]:[];
   const knownFields=calculatorKnownFields(x);
-  const pitot=calculatorUsesSubsonicPitot(x);
-  const inverse=pitot||knownFields.some(f=>f.key==='calculatorKnownValue');
+  const inverse=knownFields.some(f=>f.key==='calculatorKnownValue');
   const fields=labs.foundations.inputs
-   .filter(f=>f.key==='calculatorMode'||f.key==='T1'||f.key==='p1'&&!pitot||visibleFields.includes(f.key)||f.key==='M'&&!inverse)
+   .filter(f=>f.key==='calculatorMode'||f.key==='T1'||f.key==='p1'||visibleFields.includes(f.key)||f.key==='M'&&!inverse)
    .map(f=>f.key==='M'?{...expandedInput(id,f),...range,sliderMin:range.min,sliderMax:range.max,
       ...(mode===calculatorModes.normal?{label:'Upstream Mach number',unit:'M₁'}:{})}:f);
   return groupStationInputs(stateInputFields(id,x,[fields[0],
@@ -527,13 +526,7 @@ export function calculate(id,x,publishedPressure){
    result,chart:result.chart,scene:null,rows,checks:{},shockDetails:[],notice:null,version:'0.1.0'};
  }
  const finite=id==='tube'&&x.tubeDomain===finiteTubeMode&&![pistonExperiment,singlePistonExperiment,valveExperiment,sinusoidalExperiment].includes(x.unsteadyExperiment);
- if(id==='foundations'){
-  x={...x,M:resolveCalculatorMach(x)};
-  if(calculatorUsesSubsonicPitot(x)){
-   x.p1=x.calculatorPitotStaticPressure;
-   x.inletPressureType='Static pressure';
-  }
- }
+ if(id==='foundations')x={...x,M:resolveCalculatorMach(x)};
  x=normalizeStateInputs(id,id==='nozzle'?resolveNozzleCase(x):x);
  if(id==='foundations'&&x.calculatorMode&&x.calculatorMode!==calculatorModes.isentropic)
   return calculateAppendix(x,gasInfo(x));
