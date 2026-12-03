@@ -11,7 +11,6 @@ const examples = byId('examplesPanel');
 const calculatorTable = byId('calculatorTablePanel');
 const sweep = byId('nozzleSweep');
 const sweepDetails = byId('sweepDetails');
-const wallSetup = byId('wallSetupPanel');
 const chapters = byId('chapters');
 const menu = byId('chapterMenu');
 const primary = byId('chapterPrimary');
@@ -92,10 +91,8 @@ function updateLayout() {
   }
   if (mobile) {
     if (grid.firstElementChild !== visual) controls.before(visual);
-    if (wallSetup.parentElement !== controls) controls.querySelector('.card-head').after(wallSetup);
   } else {
     if (controls.nextElementSibling !== visual) controls.after(visual);
-    if (wallSetup.parentElement === controls) grid.before(wallSetup);
   }
 
   if (mobile && lab === 'nozzle') {

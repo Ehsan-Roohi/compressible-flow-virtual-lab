@@ -75,7 +75,7 @@ test('Switching to multiple panels and adding a panel preserves the plate geomet
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8'),elements=new Map(),button={};
  const box={querySelector(s){if(s==='.segment-add')return button;if(!elements.has(s))elements.set(s,{});return elements.get(s);},querySelectorAll(){return [];}};
  const context=vm.createContext({unitView:createUnitView(),$:()=>box,inputs:structuredClone(preset),airfoilGeometry,constrainedSurface,automaticSurface,segmentSurface,surfaceSegments,fmt:String,renderInputs(){},schedule(){},request:0});
- const functions=source.slice(source.indexOf('function segmentEditor('),source.indexOf('function arrangeWallInputs('));
+ const functions=source.slice(source.indexOf('function segmentEditor('),source.indexOf('function arrangeGeometryInputs('));
  vm.runInContext(functions,context);const before=airfoilGeometry(preset);
  context.changeAirfoilGeometry('plateDefinition','Multiple panels');
  airfoilGeometry(context.inputs).upper.forEach((p,i)=>{near(p.x,before.upper[i].x);near(p.y,before.upper[i].y);});

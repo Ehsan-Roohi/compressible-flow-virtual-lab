@@ -144,7 +144,6 @@ h1{font-weight:650;letter-spacing:-.7px}h2{font-size:16px;font-weight:650}h3{fon
 
 .additional-plot{border-top:1px solid #dce5e8;padding:14px 0;margin-top:14px}.additional-plot h3{margin:0 20px 8px;font-size:15px}.additional-plot svg{width:100%;display:block}
 
-.fanno-geometry-settings{grid-column:1/-1;margin:16px 0 4px;padding-top:12px;border-top:1px solid #dce5e8}.fanno-geometry-settings summary{cursor:pointer;color:var(--teal);font-size:14px;font-weight:600}.fanno-geometry-settings .input-group:last-child{border-bottom:0}
 
 #examplesPanel[hidden]{display:none}#examplesPanel{padding:16px 18px}#examplesPanel .input-group{margin:0;padding:0;border:0}#examplesPanel label{font-size:15px;font-weight:600}#examplesPanel select{width:100%;margin-top:8px}
 
@@ -400,7 +399,6 @@ body[data-lab="foundations"] .visual-column{container-type:inline-size}
   #chapterPrimary .range-labels { margin: 0; }
   #chapterShortcuts { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px var(--card-inset); }
   #chapterShortcuts button { padding: 5px 9px; font-size: 14px; }
-  .controls > #wallSetupPanel:not([hidden]) { margin: 0 var(--card-inset) 10px; }
   #inputTitle:focus-visible, #resultsTitle:focus-visible { outline: 2px solid var(--teal); }
 }
 
