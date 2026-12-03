@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculate, defaults, inputDefinitions} from './labs.js';
-import {calculatorModes, shockCalculatorLabs, obliqueInputs, conicalInputs, conicalMachPlots, conicalAnglePlots} from './appendix-calculator.js';
+import {calculatorModes, shockCalculatorLabs, obliqueInputs, conicalInputs, conicalMachPlots, conicalAnglePlots,
+  calculatorHasMachChoice, changeCalculatorKnownInput} from './appendix-calculator.js';
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,obliqueMachAxis,coneAngleAxis,coneFreestreamAxis} from './calculator-plot-axes.js';
-import {makeCaseLink,readCaseLink} from './case-link.js';
+import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js';
 import {chartSVG} from './graphics.js';
 import {plotOptions} from './plot-options.js';
 
@@ -56,6 +57,84 @@ test('the appendix ratios retain the book conventions and derive correct dimensi
   const pm=run(calculatorModes.expansion);
   near(pm.result.relations.pmAngle,26.3797608);
   near(pm.result.relations.machAngle,30);
+});
+
+const given=(calculatorKnownInput,calculatorKnownValue,calculatorMachBranch='Supersonic')=>
+  ({calculatorKnownInput,calculatorKnownValue,calculatorMachBranch});
+
+test('isentropic calculator inverts area on both branches and pressure and temperature ratios uniquely',()=>{
+  const mode=calculatorModes.isentropic;
+  near(run(mode,given('area',2,'Subsonic')).inputs.M,.30590383419);
+  near(run(mode,given('area',2)).inputs.M,2.19719812165);
+  near(run(mode,given('area',1)).inputs.M,1);
+  for(const [key,value] of [['pressure',1/1.8**3.5],['temperature',1/1.8]]){
+    const solved=run(mode,{...given(key,value),p1:400,T1:540,
+      inletPressureType:'Stagnation pressure',temperatureInput:'Stagnation temperature'});
+    near(solved.inputs.M,2);
+    near(solved.result.T,300);
+    near(solved.result.p,400000/1.8**3.5);
+    near(solved.result.p0,400000);
+    near(solved.result.T0,540);
+  }
+  near(run(mode,given('pressure',1)).inputs.M,0);
+  assert.throws(()=>run(mode,given('area',.9)),/at least 1/);
+  assert.throws(()=>run(mode,given('temperature',1.01)),/supported Mach range/);
+});
+
+test('normal shock inverts an independently computed Pitot pressure ratio and reports both new results',()=>{
+  const mode=calculatorModes.normal,pitot=4.8**3.5*(2/9)**2.5;
+  const solved=run(mode,given('pitot',pitot));
+  near(solved.inputs.M,2);
+  near(solved.result.s2.p0/solved.result.s1.p,pitot);
+  const rows=solved.result.calculatorSections[0].rows;
+  near(rows.find(r=>r.label==='Pitot pressure ratio p₀₂/p₁').value,pitot);
+  near(rows.find(r=>r.label==='Downstream Mach number M₂').value,1/Math.sqrt(3));
+  near(run(mode,given('pitot',1.2**3.5)).inputs.M,1);
+  assert.throws(()=>run(mode,given('pitot',1.8)),/Pitot pressure ratio.*supported Mach range/);
+});
+
+test('Fanno and Rayleigh invert the two Mach branches and collapse to a single branch at the limits',()=>{
+  const fanno=calculatorModes.fanno,rayleigh=calculatorModes.rayleigh;
+  const fannoTarget=(1-4)/5.6+(6/7)*Math.log(8/3);
+  near(run(fanno,given('friction',fannoTarget)).inputs.M,2);
+  near(run(fanno,given('friction',fannoTarget,'Subsonic')).inputs.M,.657257993,1e-6);
+  near(run(fanno,given('friction',0)).inputs.M,1);
+  const lowFanno=run(fanno,given('friction',2)).inputs;
+  assert.ok(lowFanno.M<1);
+  assert.equal(calculatorHasMachChoice(lowFanno),false);
+  assert.equal(calculatorHasMachChoice(run(fanno,given('friction',.3)).inputs),true);
+  const rayleighTarget=4.8*4*1.8/6.6**2;
+  near(run(rayleigh,given('rayleighTemperature',rayleighTarget)).inputs.M,2);
+  near(run(rayleigh,given('rayleighTemperature',rayleighTarget,'Subsonic')).inputs.M,1/Math.sqrt(3));
+  near(run(rayleigh,given('rayleighTemperature',1)).inputs.M,1);
+  const lowRayleigh=run(rayleigh,given('rayleighTemperature',.2)).inputs;
+  assert.ok(lowRayleigh.M<1);
+  assert.equal(calculatorHasMachChoice(lowRayleigh),false);
+  assert.equal(calculatorHasMachChoice(run(rayleigh,given('rayleighTemperature',1)).inputs),false);
+  assert.throws(()=>run(rayleigh,given('rayleighTemperature',1.01)),/supported Mach range/);
+});
+
+test('Prandtl–Meyer angle inversion honors the selected gas and sonic and angle limits',()=>{
+  const mode=calculatorModes.expansion;
+  near(run(mode,given('turn',26.379760813416457)).inputs.M,2);
+  near(run(mode,given('turn',0)).inputs.M,1);
+  const g=5/3,k=Math.sqrt((g+1)/(g-1));
+  const angle=(k*Math.atan(Math.sqrt(8)/k)-Math.atan(Math.sqrt(8)))*180/Math.PI;
+  near(run(mode,{...given('turn',angle),gamma:g}).inputs.M,3);
+  assert.throws(()=>run(mode,given('turn',180)),/supported Mach range/);
+});
+
+test('calculator known-input changes preserve the flow state and inverse fields survive shared links',()=>{
+  const defaultsForCalculator=defaults('foundations');
+  const x=changeCalculatorKnownInput({...defaultsForCalculator,M:.4},'area');
+  assert.equal(x.calculatorMachBranch,'Subsonic');
+  const keys=inputDefinitions('foundations',x).map(f=>f.key);
+  assert.ok(keys.includes('calculatorKnownValue')&&keys.includes('calculatorMachBranch')&&!keys.includes('M'));
+  near(changeCalculatorKnownInput(x,'mach').M,.4);
+  const link=makeCaseLink('https://example.com/','foundations',x,'SI');
+  const token=new URLSearchParams(new URL(link).hash.split('?')[1]).get('case');
+  const restored=restoreCaseInputs(defaultsForCalculator,readCaseLink(token).inputs);
+  near(calculate('foundations',restored).inputs.M,.4);
 });
 
 test('oblique calculator selects a branch and recovers it from wave angle or normal Mach number',()=>{

@@ -1,5 +1,5 @@
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
-import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs} from './appendix-calculator.js?v=20261128-shock-cone-axes';
+import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput} from './appendix-calculator.js?v=20261203-calculator-inverses';
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,coneFreestreamAxis,coneAngleAxis,obliqueMachAxis} from './calculator-plot-axes.js?v=20261128-shock-cone-axes';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
 import {createUnitView} from './unit-system.js?v=20261129-supply-pressure-difference';
@@ -54,7 +54,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261201-full-two-gas-tube';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261203-calculator-inverses';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -231,7 +231,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261201-full-two-gas-tube',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261203-calculator-inverses',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -783,7 +783,7 @@ arrangeWallInputs();arrangeCompactGeometry(id,$('wallSetupPanel'));arrangeFannoG
 const commitOutletMach=id==='rayleigh'&&x.key==='targetMach';
 n.oninput=()=>{
 if(id==='foundations'&&x.key==='calculatorMode'){
- inputs.calculatorMode=n.value;
+ inputs={...changeCalculatorKnownInput(inputs,'mach'),calculatorMode:n.value};
  const {min,max}=calculatorMachRange(n.value);
  if(!Number.isFinite(inputs.M)||inputs.M<min||inputs.M>max)inputs.M=2;
  clearTimeout(timer);
@@ -792,8 +792,9 @@ if(id==='foundations'&&x.key==='calculatorMode'){
  solve();
  return;
 }
-if(id==='foundations'&&['calculatorObliqueGiven','calculatorConeGiven'].includes(x.key)){
- inputs[x.key]=n.value;
+if(id==='foundations'&&['calculatorKnownInput','calculatorObliqueGiven','calculatorConeGiven'].includes(x.key)){
+ if(x.key==='calculatorKnownInput')inputs=changeCalculatorKnownInput(inputs,n.value);
+ else inputs[x.key]=n.value;
  clearTimeout(timer);
  renderInputs();
  $('value-'+x.key)?.focus({preventScroll:true});
@@ -905,7 +906,7 @@ if(id==='rayleigh'&&x.key==='ductProblem'){
  stopSweep();request++;
  inputs=defaults('rayleigh',{ductProblem:n.value});
  renderInputs();$('value-ductProblem')?.focus({preventScroll:true});schedule();return;
-}if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(r)r.value=n.value;if(id==='tube'&&['tubeInput','unsteadyExperiment','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
+}if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(r)r.value=n.value;if(id==='foundations')syncCalculatorMachBranch();if(id==='tube'&&['tubeInput','unsteadyExperiment','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
  if(x.key==='tubeSolutionMethod')plotSelection.tube=n.value==='Nonlinear'?undefined:'tube-method-waves';
  if(x.key==='unsteadyExperiment'){
   inputs.tubeLeftBoundary=inputs.tubeRightBoundary='Closed end';
@@ -919,7 +920,7 @@ if(commitOutletMach){
  n.oninput=null;
  n.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();n.blur();}};
 }
-if(r)r.oninput=()=>{stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;const previousFirst=inputs.thetaUpper;inputs[x.key]=unitView.inputValue(Number(r.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper'){inputs.thetaLower+=previousFirst-inputs.thetaUpper;renderInputs();}n.value=r.value;if(id==='nozzle'&&x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch'))){renderInputs();}syncRayleighHeat();schedule(x.key==='backRatio'||(id==='rayleigh'&&x.key==='q'));};}syncNozzleBackPressureBranch();syncSweep();syncRayleighHeat();refreshChapterLayout();}
+if(r)r.oninput=()=>{stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;const previousFirst=inputs.thetaUpper;inputs[x.key]=unitView.inputValue(Number(r.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper'){inputs.thetaLower+=previousFirst-inputs.thetaUpper;renderInputs();}n.value=r.value;if(id==='nozzle'&&x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch'))){renderInputs();}syncRayleighHeat();schedule(x.key==='backRatio'||(id==='rayleigh'&&x.key==='q'));};}syncCalculatorMachBranch();syncNozzleBackPressureBranch();syncSweep();syncRayleighHeat();refreshChapterLayout();}
 function schedule(stream=false){clearTimeout(timer);timer=setTimeout(()=>solve({stream}),id==='cone'?240:70);}
 function pendingAirfoilScene(){
  if(id!=='airfoil')return '<div class="error-display" style="color:#7f927d">Solving the physical model…</div>';
@@ -941,6 +942,10 @@ function syncNozzleBackPressureBranch(){
  if(!branch)return;
  branch.closest('.input-group').hidden=!current?.inputs?.nozzleBackPressureAmbiguous;
  branch.value=inputs.nozzleBackPressureBranch;
+}
+function syncCalculatorMachBranch(){
+ const branch=$('value-calculatorMachBranch');
+ if(branch)branch.closest('.input-group').hidden=!calculatorHasMachChoice(inputs);
 }
 function clearCurrentResult(){
  current=null;

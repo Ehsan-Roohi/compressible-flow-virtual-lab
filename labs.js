@@ -1,4 +1,4 @@
-import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs} from './appendix-calculator.js?v=20261128-shock-cone-axes';
+import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,resolveCalculatorMach} from './appendix-calculator.js?v=20261203-calculator-inverses';
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
@@ -103,6 +103,7 @@ export const labs={
  foundations:{chapter:1,title:'Calculator',tag:'GAS-DYNAMIC RELATIONS',description:'Select a book appendix and evaluate its relations for a specified inlet state.',inputs:[
   {key:'calculatorMode',label:'Calculation type',value:calculatorModes.isentropic,options:Object.values(calculatorModes)},
   M('M',2),T,P,g,
+  ...calculatorKnownDefaults,
   {key:'calculatorObliqueGiven',label:'Known input',value:obliqueInputs.weak,options:Object.values(obliqueInputs)},
   input('calculatorTurn','Flow deflection angle',10,0,90,.1,'θ (°)'),
   input('calculatorObliqueBeta','Wave angle',40,0,90,.1,'β (°)'),
@@ -422,11 +423,14 @@ export function inputDefinitions(id,x={}){
   }[x.calculatorConeGiven]??'calculatorConeAngle';
   const visibleFields=mode===calculatorModes.oblique?['calculatorObliqueGiven',obliqueField]:
    mode===calculatorModes.conical?['calculatorConeGiven',coneField]:[];
-  const fields=labs.foundations.inputs.filter(f=>f.key==='calculatorMode'||!f.key.startsWith('calculator')||visibleFields.includes(f.key))
-   .filter(f=>f.key!=='gamma')
-   .map(f=>f.key==='M'?{...expandedInput(id,f),...range,sliderMin:range.min,sliderMax:range.max}:f);
+  const knownFields=calculatorKnownFields(x);
+  const inverse=knownFields.some(f=>f.key==='calculatorKnownValue');
+  const fields=labs.foundations.inputs
+   .filter(f=>f.key==='calculatorMode'||f.key==='T1'||f.key==='p1'||visibleFields.includes(f.key)||f.key==='M'&&!inverse)
+   .map(f=>f.key==='M'?{...expandedInput(id,f),...range,sliderMin:range.min,sliderMax:range.max,
+      ...(mode===calculatorModes.normal?{label:'Upstream Mach number',unit:'M₁'}:{})}:f);
   return groupStationInputs(stateInputFields(id,x,[fields[0],
-   ...gasInputFields(x,id).map(f=>f.key==='gamma'?{...f,readOnly:false}:f),...fields.slice(1)]));
+   ...gasInputFields(x,id).map(f=>f.key==='gamma'?{...f,readOnly:false}:f),...knownFields,...fields.slice(1)]));
  }
  if(id==='critical-mach'){
   const automatic=(x.criticalPressureSource??automaticPressure)===automaticPressure;
@@ -517,6 +521,7 @@ export function calculate(id,x,publishedPressure){
    result,chart:result.chart,scene:null,rows,checks:{},shockDetails:[],notice:null,version:'0.1.0'};
  }
  const finite=id==='tube'&&x.tubeDomain===finiteTubeMode&&![pistonExperiment,singlePistonExperiment,valveExperiment,sinusoidalExperiment].includes(x.unsteadyExperiment);
+ if(id==='foundations')x={...x,M:resolveCalculatorMach(x)};
  x=normalizeStateInputs(id,id==='nozzle'?resolveNozzleCase(x):x);
  if(id==='foundations'&&x.calculatorMode&&x.calculatorMode!==calculatorModes.isentropic)
   return calculateAppendix(x,gasInfo(x));

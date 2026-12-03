@@ -1,6 +1,6 @@
 import {
   deg, rad, state, normalShock, rayleighRatios, fannoRatios, obliqueShock,
-  shockLimit, turnAngle, isentropicRelations, linspace,
+  shockLimit, turnAngle, isentropicRelations, linspace, areaMach, isentropic, prandtlMeyer,
 } from './physics.js';
 import {cone,coneFromShock} from './cone.js';
 import {coneAttachmentLimit} from './cone-limits.js';
@@ -33,6 +33,107 @@ const modesByMach = {
   [calculatorModes.conical]: {min:1.01,max:10},
 };
 export const calculatorMachRange = mode => modesByMach[mode] ?? modesByMach[calculatorModes.isentropic];
+
+const pitotRatio=(shock,g)=>shock.p*isentropic(shock.M2,g).p0p;
+const inverseInputs={
+  area:{label:'Area ratio A/A*',ratio:(m,g)=>m===0?Infinity:m===1?1:areaMach(m,g),branched:true},
+  pressure:{label:'Static pressure ratio p/p₀',ratio:(m,g)=>1/isentropic(m,g).p0p},
+  temperature:{label:'Static temperature ratio T/T₀',ratio:(m,g)=>1/isentropic(m,g).T0T},
+  pitot:{label:'Pitot pressure ratio p₀₂/p₁',ratio:(m,g)=>pitotRatio(normalShock(m,g),g)},
+  friction:{label:'Friction parameter to sonic state fᴅL*/D',ratio:(m,g)=>m===1?0:fannoRatios(m,g).F,branched:true},
+  rayleighTemperature:{label:'Stagnation temperature ratio T₀/T₀*',ratio:(m,g)=>m===1?1:rayleighRatios(m,g).T0,branched:true},
+  turn:{label:'Prandtl–Meyer angle ν',unit:'°',ratio:(m,g)=>deg(prandtlMeyer(m,g))},
+};
+const inverseKeysByMode={
+  [calculatorModes.isentropic]:['area','pressure','temperature'],
+  [calculatorModes.normal]:['pitot'],
+  [calculatorModes.fanno]:['friction'],
+  [calculatorModes.rayleigh]:['rayleighTemperature'],
+  [calculatorModes.expansion]:['turn'],
+};
+const machBranches=['Subsonic','Supersonic'];
+export const calculatorKnownDefaults=[
+  {key:'calculatorKnownInput',label:'Known input',value:'mach'},
+  {key:'calculatorKnownValue',value:2,slider:false},
+  {key:'calculatorMachBranch',label:'Mach branch',value:'Supersonic',options:machBranches},
+];
+const knownKeys=mode=>inverseKeysByMode[mode??calculatorModes.isentropic]??[];
+const knownKey=x=>knownKeys(x.calculatorMode).includes(x.calculatorKnownInput)?x.calculatorKnownInput:'mach';
+
+export function calculatorKnownFields(x){
+  const keys=knownKeys(x.calculatorMode);
+  if(!keys.length)return [];
+  const selected=knownKey(x),rule=inverseInputs[selected];
+  const [selector,value,branch]=calculatorKnownDefaults;
+  const machLabel=x.calculatorMode===calculatorModes.normal?'Upstream Mach number M₁':'Mach number M';
+  return [
+    {...selector,options:['mach',...keys],selection:selected,
+      optionLabels:{mach:machLabel,...Object.fromEntries(keys.map(key=>[key,inverseInputs[key].label]))}},
+    ...(rule?[{...value,label:rule.label,unit:rule.unit??'',min:0},
+      ...(rule.branched?[branch]:[])]:[]),
+  ];
+}
+
+function inverseIntervals(x,rule,g){
+  const {min,max}=calculatorMachRange(x.calculatorMode);
+  const intervals=rule.branched?[[min,1,machBranches[0]],[1,max,machBranches[1]]]:[[min,max]];
+  return intervals.map(([lo,hi,branch])=>{
+    const a=rule.ratio(lo,g),b=rule.ratio(hi,g);
+    return {lo,hi,branch,min:Math.min(a,b),max:Math.max(a,b)};
+  });
+}
+
+const sameEndpoint=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&
+  Math.abs(a-b)<=4*Number.EPSILON*Math.max(Math.abs(a),Math.abs(b));
+const containsRatio=({min,max},value)=>Number.isFinite(value)&&
+  (value>=min||sameEndpoint(value,min))&&(value<=max||sameEndpoint(value,max));
+
+export function calculatorHasMachChoice(x){
+  const rule=inverseInputs[knownKey(x)],g=x.gamma??1.4,value=x.calculatorKnownValue;
+  if(!rule?.branched||!Number.isFinite(g)||g<=1||value===rule.ratio(1,g))return false;
+  return inverseIntervals(x,rule,g).every(interval=>containsRatio(interval,value));
+}
+
+export function resolveCalculatorMach(x){
+  const key=knownKey(x),rule=inverseInputs[key];
+  if(!rule)return x.M;
+  const value=x.calculatorKnownValue,g=x.gamma??1.4;
+  const intervals=inverseIntervals(x,rule,g);
+  const choices=intervals.filter(interval=>containsRatio(interval,value));
+  if(!choices.length){
+    const min=Math.min(...intervals.map(interval=>interval.min));
+    const max=Math.max(...intervals.map(interval=>interval.max));
+    const format=n=>Number(n.toPrecision(9));
+    const range=max===Infinity?`at least ${format(min)}`:
+      `between ${format(min)} and ${format(max)}${rule.unit??''} for the supported Mach range`;
+    throw Error(`${rule.label} must be finite and ${range}.`);
+  }
+  if(rule.branched&&value===rule.ratio(1,g))return 1;
+  const {lo,hi,branch,min,max}=choices.find(interval=>interval.branch===x.calculatorMachBranch)??choices.at(-1);
+  if(key==='area'&&branch==='Subsonic'){
+    // Solve for M × (A/A*) on [0, 1] to retain accuracy for large area ratios.
+    const scaled=bisect(m=>m-(2*isentropic(m/value,g).T0T/(g+1))**((g+1)/(2*(g-1))),0,1,{ftol:0}).value;
+    return scaled/value;
+  }
+  const target=Math.max(min,Math.min(max,value));
+  return bisect(m=>rule.ratio(m,g)-target,lo,hi,{ftol:0}).value;
+}
+
+export function changeCalculatorKnownInput(x,selection){
+  const next={...x,calculatorKnownInput:selection};
+  let M=x.M;
+  try{M=resolveCalculatorMach(x);}catch{/* Keep the last direct entry when an inverse value is invalid. */}
+  if(Number.isFinite(M))next.M=M;
+  const rule=inverseInputs[knownKey(next)];
+  if(rule){
+    const {min,max}=calculatorMachRange(x.calculatorMode),g=x.gamma??1.4;
+    const reference=Number.isFinite(M)&&M>=min&&M<=max&&!(selection==='area'&&M===0)?M:2;
+    const value=rule.ratio(reference,g);
+    next.calculatorKnownValue=value;
+    if(rule.branched&&reference!==1)next.calculatorMachBranch=reference<1?'Subsonic':'Supersonic';
+  }
+  return next;
+}
 
 export const obliqueInputs={
   weak:'Turn angle (weak shock)',strong:'Turn angle (strong shock)',
@@ -234,6 +335,8 @@ function shockCalculator(inlet,g,R,oblique){
   const downstream=state(jump.M2,inlet.T*jump.T,inlet.p*jump.p,g,R);
   sections.push(section(title||'Shock ratios',[
     ...(oblique?[row('Shock angle β',deg(jump.beta),'°')]:[]),...shockRows(jump),
+    ...(!oblique?[row('Downstream Mach number M₂',jump.M2),
+      row('Pitot pressure ratio p₀₂/p₁',pitotRatio(jump,g))]:[]),
   ]));
   const comparison=stateComparison(inlet,downstream,'After shock',title);
   if(oblique){
