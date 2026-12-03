@@ -437,8 +437,11 @@ export function inputDefinitions(id,x={}){
    .filter(f=>f.key==='calculatorMode'||f.key==='T1'||f.key==='p1'||visibleFields.includes(f.key)||f.key==='M'&&!inverse)
    .map(f=>f.key===ratioField?.key?ratioField:f.key==='M'?{...expandedInput(id,f),...range,sliderMin:range.min,sliderMax:range.max,
       ...(mode===calculatorModes.normal?{label:'Upstream Mach number',unit:'M₁'}:{})}:f);
-  return groupStationInputs(stateInputFields(id,x,[fields[0],
-   ...gasInputFields(x,id).map(f=>f.key==='gamma'?{...f,readOnly:false}:f),...knownFields,...fields.slice(1)]));
+  const [calculation,...remaining]=fields;
+  const obliqueFields=mode===calculatorModes.oblique?remaining.filter(f=>visibleFields.includes(f.key)):[];
+  return groupStationInputs(stateInputFields(id,x,[calculation,...obliqueFields,
+   ...gasInputFields(x,id).map(f=>f.key==='gamma'?{...f,readOnly:false}:f),
+   ...knownFields,...remaining.filter(f=>!obliqueFields.includes(f))]));
  }
  if(id==='critical-mach'){
   const automatic=(x.criticalPressureSource??automaticPressure)===automaticPressure;
