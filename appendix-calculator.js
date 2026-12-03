@@ -55,8 +55,8 @@ const ductRatios=(kind,temperatureSplit)=>({
   [kind+'Entropy']:ductInput(entropyLabel,kind,'entropyToStar',sonicSplit),
 });
 const pitotPressureFields=[
-  {key:'calculatorPitotPressure',label:'Pitot pressure',value:120,unit:'kPa',min:0,slider:false},
-  {key:'calculatorPitotStaticPressure',label:'Static pressure',value:101,unit:'kPa',min:0,slider:false},
+  {key:'calculatorPitotPressure',label:'Pitot pressure',value:120,unit:'kPa',min:0,max:Number.MAX_VALUE,slider:false},
+  {key:'calculatorPitotStaticPressure',label:'Static pressure',value:101,unit:'kPa',min:0,max:Number.MAX_VALUE,slider:false},
 ];
 const inverseInputs={
   subsonicPitot:{label:'Pitot tube – Subsonic',fields:pitotPressureFields},
