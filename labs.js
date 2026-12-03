@@ -439,9 +439,9 @@ export function inputDefinitions(id,x={}){
       ...(mode===calculatorModes.normal?{label:'Upstream Mach number',unit:'M₁'}:{})}:f);
   const [calculation,...remaining]=fields;
   const obliqueFields=mode===calculatorModes.oblique?remaining.filter(f=>visibleFields.includes(f.key)):[];
-  return groupStationInputs(stateInputFields(id,x,[calculation,...obliqueFields,
+  return groupStationInputs(stateInputFields(id,x,[calculation,
    ...gasInputFields(x,id).map(f=>f.key==='gamma'?{...f,readOnly:false}:f),
-   ...knownFields,...remaining.filter(f=>!obliqueFields.includes(f))]));
+   ...obliqueFields,...knownFields,...remaining.filter(f=>!obliqueFields.includes(f))]));
  }
  if(id==='critical-mach'){
   const automatic=(x.criticalPressureSource??automaticPressure)===automaticPressure;
