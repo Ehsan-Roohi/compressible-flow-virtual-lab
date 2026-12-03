@@ -413,7 +413,7 @@ body[data-lab="foundations"] .visual-column{container-type:inline-size}
   padding: 0 var(--card-inset) 7px;
 }
 .export-disclosure > summary, .sampling-settings > summary,
-.reference-detail > summary, .airfoil-detail > summary {
+.airfoil-detail > summary {
   display: list-item; cursor: pointer; color: var(--teal); width: fit-content;
 }
 .export-disclosure > summary { font-size: 13px; padding-block: 3px; }
@@ -440,7 +440,7 @@ body[data-lab="foundations"] .visual-column{container-type:inline-size}
 }
 .scene-tools .export-filename { width: min(13rem, 42vw); }
 .export-disclosure summary:focus-visible, .sampling-settings summary:focus-visible,
-.reference-detail summary:focus-visible, .airfoil-detail summary:focus-visible {
+.airfoil-detail summary:focus-visible {
   outline: 2px solid var(--teal); outline-offset: 2px;
 }
 .scene-tools .export-disclosure { text-align: start; }
@@ -462,11 +462,9 @@ body[data-lab="foundations"] .visual-column{container-type:inline-size}
 }
 .result-actions.export-disclosure button { flex: none; }
 .sampling-settings { grid-column: 1 / -1; margin: 6px 0; }
-.sampling-settings > summary, .reference-detail > summary, .airfoil-detail > summary {
+.sampling-settings > summary, .airfoil-detail > summary {
   font-size: 14px; padding: 6px 0;
 }
-.flow-relations-panel:has(.reference-detail) { border: 0; border-radius: 0; margin-bottom: 6px; }
-.reference-detail[open] > summary { margin-bottom: 3px; }
 .airfoil-detail { margin-inline: var(--card-inset); border-top: 1px solid var(--line); }
 .airfoil-detail .airfoil-scroll { margin-inline: 0; }
 .airfoil-potential-key { margin: 2px 0 10px; color: var(--text-secondary); font-size: 13px; }
