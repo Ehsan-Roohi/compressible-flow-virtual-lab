@@ -177,6 +177,7 @@ h1{font-weight:650;letter-spacing:-.7px}h2{font-size:16px;font-weight:650}h3{fon
 .work-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"visual" "controls" "outputs"}
 .work-grid:not(:has(>.output-column>:not([hidden]))){grid-template-areas:"visual" "controls"}
 @media(min-width:801px){
+  html{scrollbar-gutter:stable}
   .work-grid{
     grid-template-columns:var(--input-column-width) minmax(0,1fr);
     grid-template-areas:"controls visual" "controls outputs";
