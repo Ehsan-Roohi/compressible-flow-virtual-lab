@@ -136,7 +136,7 @@ h1{font-weight:650;letter-spacing:-.7px}h2{font-size:16px;font-weight:650}h3{fon
 
 @media(min-width:801px){.sidebar nav{margin-top:24px}}
 
-[hidden]{display:none!important}.lab-header #description{font-size:13px}.model-details{margin:12px 0 0 auto;padding:14px 18px;max-width:520px;background:white;border:1px solid #dce5e8;border-radius:6px;font-size:13px;line-height:1.6}.model-details p{font-size:13px}.scene-caption #sceneMeta{display:none}
+[hidden]{display:none!important}.model-details{margin:12px 0 0 auto;padding:14px 18px;max-width:520px;background:white;border:1px solid #dce5e8;border-radius:6px;font-size:13px;line-height:1.6}.model-details p{font-size:13px}.scene-caption #sceneMeta{display:none}
 
 .scene[data-kind=state]{aspect-ratio:640/170}
 .scene:has(>svg:is([data-rayleigh-contour],[data-fanno-contour])){aspect-ratio:auto}
@@ -175,6 +175,7 @@ main{max-width:none;margin:0;padding:0 clamp(8px,1.2vw,16px) 12px;min-width:0}
 .lab-header p{margin-top:5px}
 .work-grid,.visual-column,.output-column,.work-grid:has(.method-comparison)>.output-column{gap:var(--workspace-gap)}
 .card-head{padding:11px var(--card-inset) 8px}
+.card > p.control-hint, #regionTable > p.control-hint { margin-inline: var(--card-inset); }
 .controls{padding-bottom:10px}
 .controls form{padding-inline:var(--card-inset)}
 .controls form>.input-group{padding-block:8px}
@@ -396,7 +397,6 @@ body[data-lab="foundations"] .compare-btn{width:auto;margin:5px var(--card-inset
   body[data-lab] .lab-heading-row { display: block; }
   body[data-lab] #labTitle { font-size: 24px; }
   body[data-lab] .lab-header .model-pill { display: none; }
-  body[data-lab] .lab-header:has(#modelDetails[hidden]) #description { display: none; }
   body[data-lab] .scene-card > .card-head { align-items: center; padding-block: 3px; }
 }
 #chapterPrimary[hidden], #chapterShortcuts[hidden] { display: none; }
