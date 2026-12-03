@@ -54,8 +54,12 @@ function bundle(w,origin,step,g,R,allocate){
  }
  return fronts.sort((a,b)=>a.m-b.m);
 }
+export const regularReflectionExample='regular-reflection';
 export function trackingPreset(name){
  const common={wallShape:'Custom wall',boundaryMode:'Channel',channelSolver:'Shock–Expansion',fluid:'Air',gamma:1.4,R:287,T1:300,p1:100,M1:3,channelHeight:1,trackingStep:.5,trackingStation:1,trackingRefine:'Off'};
+ if(name===regularReflectionExample)return {...common,M1:3.6,p1:101.325,T1:288.15,
+  inletPressureType:'Static pressure',temperatureInput:'Static temperature',
+  channelHeight:.4,wallSegments:[{angle:10,length:1.3}],upperWallSegments:[{angle:0,length:1.3}]};
  if(name==='reflection')return {...common,wallSegments:[{angle:5,length:6}],upperWallSegments:[{angle:0,length:6}]};
  if(name==='shock-fan')return {...common,wallSegments:[{angle:2,length:4}],upperWallSegments:[{angle:2,length:4}]};
  if(name==='fans')return {...common,wallSegments:[{angle:-3,length:4}],upperWallSegments:[{angle:3,length:4}]};

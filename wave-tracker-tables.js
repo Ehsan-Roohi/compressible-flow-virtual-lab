@@ -6,10 +6,18 @@ export function drawableTrackingEvents(r){
 export function defaultTrackingEvent(r){
  const es=r.tracking.events,visible=drawableTrackingEvents(r);return (es.find(e=>e.bookCase&&visible.has(e.index))??es.find(e=>e.match&&e.incoming.includes('Oblique shock')&&visible.has(e.index))??es.find(e=>e.type==='Wall reflection'&&visible.has(e.index))??es.find(e=>visible.has(e.index))??es[0])?.index??null;
 }
+export function reflectedShockAngleToWall(event){
+ const wave=event?.type==='Wall reflection'&&event.incoming.includes('Oblique shock')&&
+  event.waves.find(w=>w.kind==='Oblique shock');
+ return wave?degrees(Math.abs(wave.before.theta+wave.side*wave.beta-event.theta)):null;
+}
 export function selectTrackingEvent(r,index){
  const e=r.tracking.events.find(e=>e.index===Number(index))??r.tracking.events[0];
  r.selectedTrackingEvent=e?.index??null;
- r.regions=e?.bookRegions??(e?.match?{'Region 1':r.s1,'Region 2':e.lower,'Region 3':e.upper,'Region 4':e.match.a.after,'Region 5':e.match.b.after}:e?{'Region 1':e.before,'Region 2':e.after}:{'Region 1':r.s1});
+ const fromInletShock=reflectedShockAngleToWall(e)!==null&&r.tracking.events.some(incident=>
+  incident.type==='Wall corner'&&incident.waves[0]?.kind==='Oblique shock'&&
+  incident.before.stateId===r.s1.stateId&&incident.after.stateId===e.before.stateId);
+ r.regions=e?.bookRegions??(fromInletShock?{'Region 1':r.s1,'Region 2':e.before,'Region 3':e.after}:e?.match?{'Region 1':r.s1,'Region 2':e.lower,'Region 3':e.upper,'Region 4':e.match.a.after,'Region 5':e.match.b.after}:e?{'Region 1':e.before,'Region 2':e.after}:{'Region 1':r.s1});
  return e;
 }
 function incomingText(e){

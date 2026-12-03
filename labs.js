@@ -24,7 +24,7 @@ import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './cha
 import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261117-example-numbers';
 import {channelHeightModes,channelHeightLimits,channelSupportsHeightDesign,countShockReflections,solveChannelHeight} from './channel-height.js?v=20261203-channel-height-by-reflections';
 import {solveWaveTracker,trackingPlots} from './wave-tracker.js?v=20261109-wedge-cone';
-import {defaultTrackingEvent,selectTrackingEvent,trackingSummaryRows} from './wave-tracker-tables.js?v=20261115-visible-regions';
+import {defaultTrackingEvent,selectTrackingEvent,trackingSummaryRows} from './wave-tracker-tables.js?v=20261203-regular-reflection-default';
 import {solveRegularChannel,regularChannelPlots} from './regular-channel.js?v=20261120-moc-slip-angle';
 import {solveChannelMOC,mocProfilePlots} from './channel-moc.js?v=20261120-wall-methods';
 import {fittedShockFanSlipLayer} from './channel-moc-shocks.js?v=20261120-moc-slip-angle';

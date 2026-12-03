@@ -4,7 +4,8 @@ import {channelHeightModes,countShockReflections} from './channel-height.js';
 import {geometryInputKeys} from './compact-geometry.js';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js';
 import {defaults,calculate,inputDefinitions} from './labs.js';import {chapter6Example} from './regular-channel.js';
-import {trackingPreset} from './wave-tracker.js';import {selectTrackingEvent,trackingInspectionHTML} from './wave-tracker-tables.js';
+import {regularReflectionExample,trackingPreset} from './wave-tracker.js';
+import {reflectedShockAngleToWall,selectTrackingEvent,trackingInspectionHTML} from './wave-tracker-tables.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(a),Math.abs(b)));
 test('Channel selection exposes exactly two methods and migrates both former methods',()=>{
  const x={...defaults('wall'),...trackingPreset('reflection')},f=inputDefinitions('wall',x).find(z=>z.key==='channelSolver');assert.deepEqual(f.options,['Shock–Expansion','Method of characteristics','Compare both']);assert.equal(f.value,'Shock–Expansion');
@@ -18,6 +19,26 @@ test('Fan approximation is marked at the affected event and propagates to later 
  const r=solveShockExpansionChannel(trackingPreset('shock-fan')),es=r.tracking.events;
  assert.ok(es.slice(0,2).every(e=>e.approximate===false));const e=es.find(e=>e.match);assert.equal(e.approximate,true);assert.equal(e.match.a.after.approximate,true);assert.equal(e.match.b.after.approximate,true);selectTrackingEvent(r,e.index);assert.match(trackingInspectionHTML(r,String),/Approximate fan-front/);assert.ok(es.filter(e=>e.type==='Wall reflection').every(e=>e.approximate));
  const pure=solveShockExpansionChannel(trackingPreset('reflection'));assert.equal(pure.tracking.hasFanApproximation,false);assert.ok(pure.tracking.events.every(e=>!e.approximate));
+});
+test('Mach 3.6 sea-level reflection preset solves the incident wave and one reflected shock',()=>{
+ const x={...defaults('wall'),...trackingPreset(regularReflectionExample),bookExample:regularReflectionExample};
+ const result=calculate('wall',x).result;
+ const [incident,reflected]=result.tracking.events;
+ assert.equal(result.status,'ok');
+ assert.deepEqual(result.tracking.events.map(e=>e.type),['Wall corner','Wall reflection']);
+ assert.equal(result.selectedTrackingEvent,reflected.index);
+ assert.equal(reflected.side,'upper');
+ near(result.s1.M,3.6);
+ near(result.s1.p/1000,101.325);
+ near(result.s1.T,288.15);
+ near(incident.waves[0].beta*180/Math.PI,23.898912505);
+ near(reflectedShockAngleToWall(reflected),17.5120470699);
+ near(reflected.after.M,2.49035543904);
+ near(reflected.after.p/1000,480.19005521);
+ near(reflected.after.T,461.991962208);
+ near(reflected.after.theta,0);
+ assert.equal(reflectedShockAngleToWall(incident),null);
+ assert.deepEqual(result.regions,{'Region 1':result.s1,'Region 2':incident.after,'Region 3':reflected.after});
 });
 test('MOC keeps its own isentropic method and controls',()=>{
  const x={...defaults('wall'),...trackingPreset('fans'),channelSolver:'Method of characteristics',mocResolution:31},d=calculate('wall',x);assert.ok(d.result.moc);assert.ok(!d.result.tracking);const fields=inputDefinitions('wall',x);assert.ok(fields.some(f=>f.key==='mocResolution'));assert.ok(!fields.some(f=>f.key==='trackingStep'));

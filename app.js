@@ -35,8 +35,8 @@ import {comparisonHTML} from './channel-comparison.js?v=20261120-wall-methods';
 import {fittedInspectionHTML,fittedPointHTML,selectedFittedPoint,fittedExportRows} from './channel-moc-shocks-tables.js';
 import {probeFittedMOC} from './channel-moc-shocks-graphics.js?v=20261120-wall-methods';
 import {channelSolverName} from './channel-solver.js?v=20261114-custom-final';
-import {trackingPreset} from './wave-tracker.js?v=20261109-wedge-cone';
-import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261117-example-numbers';
+import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261203-regular-reflection-default';
+import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,reflectedShockAngleToWall,selectTrackingEvent,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261203-regular-reflection-default';
 import {probeTracking} from './wave-tracker-graphics.js?v=20261118-wave-density';
 import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult} from './chapter6-book.js?v=20261128-normal-shock-labels';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
@@ -55,7 +55,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261203-channel-height-by-reflections';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261203-regular-reflection-default';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -263,7 +263,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261203-channel-height-by-reflections',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261203-regular-reflection-default',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -275,6 +275,13 @@ function canonicalExample(value){
  return code==='6-8'?'6-7':code;
 }
 const expansionChannelPreset={wallShape:'Custom wall',boundaryMode:'Channel',channelSolver:'Method of characteristics',M1:3,channelHeight:1,wallSegments:[{angle:-8,length:6}],upperWallSegments:[{angle:8,length:6}],mocResolution:81,mocStation:1,mocLines:'Shown',bookExample:'expansion'};
+const trackedChannelExamples=[
+ {value:'reflection',label:'Shock reflections'},
+ {value:'shock-fan',label:'Shock + expansion'},
+ {value:'fans',label:'Two expansion fans'},
+ {value:regularReflectionExample,label:'Regular shock reflection',
+  note:'Air at Mach 3.6 and standard sea-level conditions encounters a 10° ramp. Find the reflected shock angle to the horizontal wall and the flow state behind the reflected shock.'},
+];
 const chapter9TriangleGeometry={airfoilShape:'Asymmetric double wedge',thickness:.1,peak:.5,camber:.05};
 const chapter9TriangleSegments=presetSegments(chapter9TriangleGeometry);
 const chapter9Triangle={...chapter9TriangleGeometry,geometryInput:'Angles & lengths',upperSegments:chapter9TriangleSegments.upper,
@@ -283,11 +290,11 @@ function chapter6WallDefaults(selection){
  if(selection.customInteraction===multiRampMode)return {...multiRampProblemPreset,bookExample:'6–P1b'};
  if(selection.wallShape==='Custom wall'){
   if(selection.bookExample==='expansion')return expansionChannelPreset;
-  if(['reflection','shock-fan','fans'].includes(selection.bookExample))return {...trackingPreset(selection.bookExample),bookExample:selection.bookExample};
+  if(trackedChannelExamples.some(example=>example.value===selection.bookExample))return {...trackingPreset(selection.bookExample),bookExample:selection.bookExample};
   const selected=getChapter6BookExample(selection.bookExample);
   if(selected?.inputs.wallShape===selection.wallShape&&selected.inputs.boundaryMode===selection.boundaryMode)return selected.inputs;
-  if(selection.boundaryMode==='Channel')return {wallShape:'Custom wall',boundaryMode:'Channel'};
-  return {wallShape:'Custom wall',wallSegments:wallPresets['Custom wall']};
+  if(selection.boundaryMode==='Single wall')return {wallShape:'Custom wall',wallSegments:wallPresets['Custom wall']};
+  return {...trackingPreset(regularReflectionExample),bookExample:regularReflectionExample};
  }
  return chapter6ResetExample('wall',selection)?.inputs;
 }
@@ -316,7 +323,7 @@ function openLab(){
   if(requestedExample==='7-12')example='7-1';
   if(requestedExample==='sinusoidal-ten-cycles')example='7-10';
  }
- const wallSolver=id==='wall'&&next==='wall'?inputs.channelSolver:undefined;
+ let wallSolver=id==='wall'&&next==='wall'?inputs.channelSolver:undefined;
  const chapter6Target=getChapter6BookExample(example)?.lab;
  if(['wall','airfoil','collision'].includes(next)&&chapter6Target&&chapter6Target!==next){location.hash=chapter6ExampleHash(example);return;}
  if(['oblique','expansion'].includes(next)){pendingLegacyCorner=next;location.hash='wall';return;}
@@ -363,8 +370,8 @@ function openLab(){
   pendingLegacyCorner=null;
  }
  if(id==='wall'&&(pendingCustomChannel||(params.get('geometry')==='custom-wall'&&activeChapter6WallGeometry(inputs)!=='Custom wall'))){
-  const boundaryMode=pendingCustomChannel?'Channel':'Single wall';
-  inputs=defaults('wall',{wallShape:'Custom wall',boundaryMode,channelSolver:wallSolver??inputs.channelSolver});
+  inputs=defaults('wall',{wallShape:'Custom wall'});
+  wallSolver=undefined;
   pendingCustomChannel=false;
  }
  if(caseToken!==null){
@@ -1211,6 +1218,9 @@ function renderTrackingPanel(d){
  if(!d.inspectTrackingEvent){panel.innerHTML=`<div class="final-result-summary"><strong>Final-stream matching · schematic</strong><span>φ = ${fmt(final.slipAngle,6)}° to horizontal · p₄ = p₅ = ${fmt(final.regions[4].p/1000,6)} kPa</span><p>The table and pressure–deflection diagram below belong to this matching reference. Internal shock–fan interactions are not resolved.</p></div>`;return;}
  const events=d.result.tracking.events,drawable=drawableTrackingEvents(d.result);
  panel.innerHTML=`<div class="tracking-event-picker"><label for="trackingEventSelect">Inspect event</label><select id="trackingEventSelect">${events.map(e=>`<option value="${e.index}" ${!drawable.has(e.index)?'disabled':''} ${e.index===d.result.selectedTrackingEvent?'selected':''}>E${e.index} · ${e.type}${e.side?' · '+e.side+' wall':''} · x = ${measure(e.x,'m',5)}${!drawable.has(e.index)?' · downstream field not drawn':''}</option>`).join('')}</select><p class="control-hint">Diagram and table: selected computed event. All angles are measured from the horizontal. Events without drawn downstream regions are unavailable.${d.result.status==='partial'?' The tracked field is incomplete; the stop message applies only to this event-driven calculation.':''}</p></div>`;
+ const reflectionAngle=reflectedShockAngleToWall(events.find(e=>e.index===d.result.selectedTrackingEvent));
+ if(reflectionAngle!==null)panel.insertAdjacentHTML('beforeend',
+  `<p><strong>Reflected shock angle Φ to wall</strong> ${measure(reflectionAngle,'°',6)}</p>`);
  $('trackingEventSelect').onchange=()=>{selectTrackingEvent(d.result,$('trackingEventSelect').value);d.scene={kind:'wall',...d.result,inspectEvent:true};d.shockDetails=trackingShockDetails(d.result);d.rows=[...d.rows.filter(r=>r.panel),...trackingSummaryRows(d.result)];renderResult();};
 }
 function hasFannoFrictionAnswer(d){
@@ -2132,7 +2142,7 @@ function renderExamples(){
  if(id==='wall'){
   for(const [code,label,segments] of [['6–P1a','Single 15° inlet ramp',[{angle:15,length:1}]],['6–P1b','Two inlet ramps · 7° + 8° turns',[{angle:7,length:.5},{angle:15,length:.5}]]])entries.push({value:code,label,note:'M₁ = 2.5, p₁ = 11.6 kPa, T₁ = 216.65 K. Lengths and cowl clearance are illustrative; angles are absolute to horizontal. Sequential oblique shocks followed by a normal shock.',inputs:{...multiRampProblemPreset,inletLowerSegments:segments}});
   entries.push({value:'expansion',label:'Expanding channel',inputs:expansionChannelPreset});
-  for(const [value,label] of [['reflection','Shock reflections'],['shock-fan','Shock + expansion'],['fans','Two expansion fans']])entries.push({value,label,inputs:trackingPreset(value)});
+  entries.push(...trackedChannelExamples.map(example=>({...example,inputs:trackingPreset(example.value)})));
  }
 
  if(id==='airfoil')entries.push({value:'9-7',label:'Linearized triangular airfoil',note:'At Mach 2, the upper surface peaks at x/c = 0.5 and y/c = 0.1 above a flat lower surface. Vary incidence from −10° to +10° and compare lift and wave drag.',inputs:chapter9Triangle});
@@ -2199,7 +2209,7 @@ function exampleInputs(entry){
  const example={...base,...preset,bookExample:value};
  if(id==='rayleigh'&&preset.rayleighInput==='Outlet Mach + stagnation temperatures')example.rayleighInput=base.rayleighInput;
  if(id==='wall'){
-  example.channelSolver=channelSolverName(inputs.channelSolver);
+  example.channelSolver=channelSolverName(value===regularReflectionExample?preset.channelSolver:inputs.channelSolver);
   if(example.wallShape!=='Custom wall')example.boundaryMode='Single wall';
  }
  return example;
