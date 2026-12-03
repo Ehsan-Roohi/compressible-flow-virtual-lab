@@ -15,6 +15,10 @@
 }
 
 @media (min-width: 801px) {
+  #wallSetupPanel[data-compact-geometry="wall"] .wall-editor-grid > .input-group:has(#value-channelHeight) {
+    grid-column: 1 / -1;
+    width: min(100%, 34rem);
+  }
   #wallSetupPanel[data-compact-geometry]:not([hidden]) {
     display: grid;
     grid-template-columns: max-content minmax(0, 1fr);
