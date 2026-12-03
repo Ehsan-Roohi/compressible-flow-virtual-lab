@@ -81,6 +81,46 @@ test('isentropic calculator inverts area on both branches and pressure and tempe
   assert.throws(()=>run(mode,given('temperature',1.01)),/supported Mach range/);
 });
 
+test('subsonic Pitot mode uses the measured pressures as the isentropic state',()=>{
+  const base=defaults('foundations');
+  const staticPressure=95,pitotPressure=staticPressure*1.05**3.5;
+  const x={...base,calculatorKnownInput:'subsonicPitot',calculatorPitotPressure:pitotPressure,
+    calculatorPitotStaticPressure:staticPressure,inletPressureType:'Stagnation pressure',p1:400};
+  const solved=calculate('foundations',x);
+  near(solved.inputs.M,.5);
+  near(solved.result.p,95000);
+  near(solved.result.p0,1000*pitotPressure);
+  const fields=inputDefinitions('foundations',x);
+  const keys=fields.map(f=>f.key);
+  assert.equal(fields.find(f=>f.key==='calculatorKnownInput').optionLabels.subsonicPitot,'Pitot tube – Subsonic');
+  for(const key of ['calculatorPitotPressure','calculatorPitotStaticPressure','T1'])assert.ok(keys.includes(key));
+  for(const key of ['calculatorKnownValue','calculatorMachBranch','M','p1','inletPressureType'])assert.ok(!keys.includes(key));
+  const direct=changeCalculatorKnownInput(x,'mach');
+  near(direct.M,.5);
+  near(direct.p1,staticPressure);
+  assert.equal(direct.inletPressureType,'Static pressure');
+  const seeded=changeCalculatorKnownInput({...direct,p1:pitotPressure,inletPressureType:'Stagnation pressure'},'subsonicPitot');
+  near(seeded.calculatorPitotStaticPressure,staticPressure);
+  near(seeded.calculatorPitotPressure,pitotPressure);
+  const link=makeCaseLink('https://example.com/','foundations',x,'US');
+  const token=new URLSearchParams(new URL(link).hash.split('?')[1]).get('case');
+  const restored=restoreCaseInputs(base,readCaseLink(token).inputs);
+  near(calculate('foundations',restored).result.p0,1000*pitotPressure);
+});
+
+test('subsonic Pitot mode honors the selected gamma and stops at the sonic pressure ratio',()=>{
+  const at=(pitot,staticPressure=100,gamma=1.4)=>run(calculatorModes.isentropic,{
+    calculatorKnownInput:'subsonicPitot',calculatorPitotPressure:pitot,calculatorPitotStaticPressure:staticPressure,gamma,
+  });
+  near(at(100).inputs.M,0);
+  near(at(100*1.2**3.5).inputs.M,1);
+  near(at(100*(1+.8**2/3)**2.5,100,5/3).inputs.M,.8);
+  assert.throws(()=>at(99),/at least as high as static pressure/);
+  assert.throws(()=>at(200),/sonic limit.*Normal Shock/);
+  assert.throws(()=>at(100,0),/Static pressure.*positive/);
+  assert.throws(()=>at(NaN),/Pitot pressure.*positive/);
+});
+
 test('normal shock inverts an independently computed Pitot pressure ratio and reports both new results',()=>{
   const mode=calculatorModes.normal,pitot=4.8**3.5*(2/9)**2.5;
   const solved=run(mode,given('pitot',pitot));

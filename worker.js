@@ -1,5 +1,5 @@
-import {calculate} from './labs.js?v=20261203-normal-velocity';
-import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261203-reference-inputs';
+import {calculate} from './labs.js?v=20261203-subsonic-pitot';
+import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261203-subsonic-pitot';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 
 // Coalesce queued slider changes and discard superseded online lookups.
