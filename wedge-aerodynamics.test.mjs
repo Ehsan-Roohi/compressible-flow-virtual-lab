@@ -21,7 +21,7 @@ test('Detached face does not produce an invented net force coefficient',()=>{
 });
 test('Wedge outputs include the coefficients across free and nearby-wall modes, excluding pure cone',()=>{
  const x={...defaults('cone'),bodyGeometry:'Wedge',M:3,thetaCone:5,wedgeAlpha:0};
- for(const nearbyWall of ['None','Below wedge','Above wedge','Both walls']){const d=calculate('cone',{...x,nearbyWall,wallDistance:1}),a=d.result.wedge.aerodynamics;for(const [key,value]of [['C_D',a.CD],['C_L',a.CL],['upper-surface C_p',a.Cpu],['lower-surface C_p',a.Cpl]]){const r=d.rows.find(r=>r.label.endsWith(key));assert.ok(r);near(r.value,value);}}
+ for(const nearbyWall of ['None','Below wedge','Above wedge','Both walls']){const d=calculate('cone',{...x,nearbyWall,wallDistance:1}),a=d.result.wedge.aerodynamics;for(const [key,value]of [['C_D',a.CD],['C_L',a.CL],['upper C_p',a.Cpu],['lower C_p',a.Cpl]]){const r=d.rows.find(r=>r.label.endsWith(key));assert.ok(r);near(r.value,value);}}
  const compare=calculate('cone',{...x,bodyGeometry:'Compare both'});assert.ok(compare.rows.some(r=>r.label==='Wedge pressure-drag coefficient C_D'));
  const cone=calculate('cone',{...x,bodyGeometry:'Cone'});assert.ok(!cone.rows.some(r=>r.label.includes('Wedge pressure-drag')));
 });

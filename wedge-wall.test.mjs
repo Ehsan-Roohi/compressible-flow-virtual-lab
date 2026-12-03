@@ -12,6 +12,11 @@ test('Full wedge includes both face shocks and a regular reflected state with co
  const d=calculate('cone',input),q=d.result.wallReflection,n=obliqueShock(2,rad(10)),r=obliqueShock(n.M2,rad(10));
  near(q.regions[2].M,n.M2);near(q.regions[4].M,n.M2);near(q.regions[3].M,r.M2);near(q.regions[3].p,n.p*r.p);near(q.regions[3].theta,0);
  const a=q.regions[2],b=q.regions[3],un=a.u*Math.sin(q.shock.beta),vn=b.u*Math.sin(q.shock.beta-q.t);
+ const [before,after]=['Normal Mach before shock M₁ₙ','Normal Mach after shock M₂ₙ']
+  .map(label=>d.result.bodyTable.rows.find(row=>row.label===label).values);
+ assert.equal(before[0],null);assert.equal(after[0],null);
+ near(before[2],a.M*Math.sin(q.shock.beta));
+ near(after[2],b.M*Math.sin(q.shock.beta-q.t));
  near(b.rho*vn/(a.rho*un),1);near((b.p+1.4*4*b.rho*vn*vn)/(a.p+1.4*4*a.rho*un*un),1);near(b.T*(1+.2*b.M*b.M),a.T*(1+.2*a.M*a.M));
  assert.ok(q.hit<q.end&&q.end<q.next);near(q.mi*q.hit,-q.H);near(-q.H+q.mr*(q.next-q.hit),-q.mt*q.next);
  assert.equal(d.result.bodyTable.columns.length,4);assert.equal(d.shockDetails.length,3);assert.deepEqual(plotOptions(d),[]);

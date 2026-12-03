@@ -15,6 +15,26 @@ test('At incidence exceeding half-angle, a face expands; at equality it has no w
  const a=solveWedge({M:3,thetaCone:5,wedgeAlpha:8});assert.equal(a.faces[0].kind,'Expansion fan');assert.ok(a.faces[0].surface.p<1);assert.ok(a.faces[0].surface.M>3);near(a.faces[0].surface.p0,1);assert.equal(a.faces[1].kind,'Oblique shock');assert.equal(solveWedge({M:3,thetaCone:5,wedgeAlpha:5}).faces[0].kind,'No wave');
 });
 test('Detached face is omitted while the other face remains valid',()=>{const a=solveWedge({M:2,thetaCone:20,wedgeAlpha:10});assert.equal(a.status,'partial');assert.equal(a.faces[1].status,'detached');assert.equal(a.faces[1].surface,undefined);assert.ok(a.faces[0].surface);});
+test('Wedge table identifies each wave and reports normal Mach on both sides of each resolved shock',()=>{
+ const x={...defaults('cone'),bodyGeometry:'Wedge',M:5,thetaCone:15,wedgeAlpha:0,nearbyWall:'None',p1:7,T1:217};
+ const {bodyTable,wedge}=calculate('cone',x).result;
+ const values=(table,label)=>table.rows.find(row=>row.label===label).values;
+ const before='Normal Mach before shock M₁ₙ',after='Normal Mach after shock M₂ₙ';
+ assert.deepEqual(bodyTable.columns,['Upper · Oblique shock','Lower · Oblique shock']);
+ assert.ok(bodyTable.rows.every(r=>!r.label.includes('Surface')));
+ for(const [i,f] of wedge.faces.entries()){
+  near(values(bodyTable,before)[i],x.M*Math.sin(f.beta));
+  near(values(bodyTable,after)[i],f.surface.M*Math.sin(f.beta-Math.abs(f.turn)));
+  near(values(bodyTable,'Static pressure')[i],7*f.surface.p);
+ }
+ for(const [args,kind,column] of [[{M:3,thetaCone:5,wedgeAlpha:8},'Expansion fan',0],
+   [{M:3,thetaCone:5,wedgeAlpha:5},'No wave',0],[{M:2,thetaCone:20,wedgeAlpha:10},'Detached shock',1]]){
+  const t=calculate('cone',{...x,...args}).result.bodyTable;
+  assert.equal(t.columns[column],`${column?'Lower':'Upper'} · ${kind}`);
+  assert.equal(values(t,before)[column],null);
+  assert.equal(values(t,after)[column],null);
+ }
+});
 test('Comparison retains axial cone and incidence wedge as distinct physical models',()=>{
  const x={...defaults('cone'),M:2.5,thetaCone:10,bodyGeometry:'Compare both',wedgeAlpha:5},r=solveBodyLab(x),d=calculate('cone',x);assert.equal(r.cone.status,'ok');assert.ok(r.reason.includes('different incidence'));assert.ok(r.cone.beta<r.wedge.faces[1].beta);assert.equal(d.result.bodyTable.columns.length,3);assert.equal(plotOptions(d).filter(p=>p.key!=='pressure-turning').length,6);assert.ok(plotOptions(d).some(p=>p.key==='pressure-turning'));assert.ok(!d.result.referenceTable);const v=sceneSVG(d.scene,x);assert.match(v.svg,/Wedge · α = 5°/);assert.match(v.svg,/Cone · α = 0°/);assert.doesNotMatch(v.svg,/NaN|Infinity/);
  const c=coneGeometry(r.cone),z=r.cone.history[10],q=probeBody(d.scene,x,640+c.x+c.length*.5,30+c.y-c.length*.5*Math.tan(z.theta));near(q.M,z.M);
