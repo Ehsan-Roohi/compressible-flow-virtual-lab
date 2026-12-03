@@ -1,5 +1,4 @@
 const phone = matchMedia('(max-width: 800px)');
-const calculatorSidebar = matchMedia('(min-width: 1250px)');
 const byId = id => document.getElementById(id);
 const grid = document.querySelector('.work-grid');
 const controls = grid.querySelector('.controls');
@@ -85,23 +84,14 @@ function updateLayout() {
   const active = document.activeElement;
   restoreChapterControls();
   closeMenu();
+  if (results.previousElementSibling !== examples) examples.after(results);
   if (lab === 'foundations') {
     if (calculatorTable.parentElement !== visual) chartCard.before(calculatorTable);
-    if (calculatorSidebar.matches) {
-      if (results.previousElementSibling !== examples) examples.after(results);
-    } else if (results.nextElementSibling !== calculatorTable) {
-      calculatorTable.before(results);
-    }
   } else {
-    if (results.previousElementSibling !== examples) examples.after(results);
     if (calculatorTable.nextElementSibling !== examples) examples.before(calculatorTable);
   }
   if (mobile) {
-    if (lab === 'foundations') {
-      if (controls.nextElementSibling !== visual) controls.after(visual);
-    } else if (grid.firstElementChild !== visual) {
-      controls.before(visual);
-    }
+    if (grid.firstElementChild !== visual) controls.before(visual);
     if (wallSetup.parentElement !== controls) controls.querySelector('.card-head').after(wallSetup);
   } else {
     if (controls.nextElementSibling !== visual) controls.after(visual);
@@ -123,10 +113,6 @@ phone.addEventListener('change', () => {
   updateLayout();
   refreshChapterLayout();
 });
-calculatorSidebar.addEventListener('change', () => {
-  if (lab === 'foundations') updateLayout();
-});
-
 export function setChapterLayout(id) {
   lab = id;
   updateLayout();
