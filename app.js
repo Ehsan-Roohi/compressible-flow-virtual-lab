@@ -263,7 +263,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261203-normal-velocity',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261203-subsonic-pitot',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
