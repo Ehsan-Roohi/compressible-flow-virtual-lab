@@ -1269,7 +1269,7 @@ function renderRegionTable(d){
 function renderFlowRelations(d){
  const box=$('flowRelationsPanel'),t=d.result.fannoRelations??(d.result.ductSystem||d.result.twoStagePiston||d.result.valveClosure?null:d.result.referenceTable);box.hidden=!t;
  if(!t){box.innerHTML='';return;}
- const heading=['fanno','rayleigh'].includes(d.id)?'':`<h3>${t.title}</h3>`;
+ const heading=d.id==='fanno'?'':`<h3>${t.title}</h3>`;
  box.innerHTML=`${heading}<div class="flow-relations-scroll"><table><thead><tr><th scope="col">Parameter</th>${t.columns.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr><th scope="row">${unitView.axisLabel(r.label)}</th>${r.values.map(v=>`<td>${displayValue(v,unitView.axisUnit(r.label),8)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${t.note&&!hasNozzleDesignRegimes(d)?`<p>${t.note}</p>`:''}`;
  addDataExport(box,'relations',()=>({
   relations:t.rows.map(r=>({property:unitView.axisLabel(r.label),unit:unitView.label(unitView.axisUnit(r.label)),...Object.fromEntries(t.columns.map((c,i)=>[c,unitView.value(r.values[i],unitView.axisUnit(r.label))]))}))
