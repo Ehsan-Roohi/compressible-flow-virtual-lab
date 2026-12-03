@@ -2,6 +2,8 @@ import {valveExperiment} from './valve-closure.js';
 import {isentropic,nozzle} from './physics.js?v=20261129-absolute-back-pressure';
 import {absoluteNozzleBackPressure,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {isShockTube,tubeDriverGas} from './tube-input.js?v=20261201-shock-tube-gases';
+import {gas,positive,requireValue} from './numerics.js';
+import {expandedInput} from './input-ranges.js';
 const total=type=>String(type).startsWith('Stagnation');
 export const stateInputDefaults={nozzlePressureType:'Stagnation pressure',nozzleTemperatureType:'Stagnation temperature',driverPressureType:'Static pressure',driverTemperatureType:'Static temperature',supplyTemperatureType:'Stagnation temperature',inverseTemperatureType:'Stagnation temperature',outletTemperatureType:'Stagnation temperature',outletPressureType:'Static pressure'};
 const reference=x=>x.ductSolve==='Upstream reference + sonic outlet'||x.ductProblem==='Upstream adjustment to sonic outlet';
@@ -33,6 +35,35 @@ export function stateInputFields(id,x,fields){
  }
  return out;
 }
+
+const normalMachRange=expandedInput('normal',{key:'M1'});
+function normalShockMachFromSpeed(x){
+ const {gamma,R,cp}=gas(x.gamma??1.4,x.R??287);
+ const speed=x.inletSpeed,useTotal=total(x.temperatureInput);
+ positive(speed,'Inlet flow speed');
+ positive(x.T1,useTotal?'Inlet stagnation temperature':'Inlet static temperature');
+ const temperature=useTotal?x.T1-speed**2/(2*cp):x.T1;
+ requireValue(temperature>0,'Inlet flow speed exceeds the available stagnation enthalpy.');
+ const calculated=speed/Math.sqrt(gamma*R*temperature);
+ // Keep inclusive Mach endpoints when switching representations introduces roundoff.
+ const {min,max}=normalMachRange;
+ const mach=[min,max].find(bound=>Math.abs(calculated-bound)<=1e-12*bound)??calculated;
+ requireValue(mach>=min&&mach<=max,`Inlet flow speed must correspond to an upstream Mach number from ${min} to ${max} for this laboratory.`);
+ return mach;
+}
+
+export function changeNormalVelocityInput(raw,velocityInput){
+ const next={...raw,velocityInput};
+ try{
+  const inlet=normalizeStateInputs('normal',raw);
+  if(velocityInput==='Flow speed'){
+   const speed=inlet.M1*Math.sqrt((inlet.gamma??1.4)*(inlet.R??287)*inlet.T1);
+   if(Number.isFinite(speed))next.inletSpeed=speed;
+  }else if(Number.isFinite(inlet.M1))next.M1=inlet.M1;
+ }catch{ /* Keep the alternate entry available when the current inputs are incomplete or invalid. */ }
+ return next;
+}
+
 export function normalizeStateInputs(id,raw){
  if(raw._stateInputsResolved)return raw;
  let x={...raw,_stateInputsResolved:true};const g=x.gamma??1.4;
@@ -68,6 +99,7 @@ export function normalizeStateInputs(id,raw){
   x.inletPressureType='Static pressure';x.temperatureInput='Static temperature';
   return x;
  }
+ if(id==='normal'&&x.velocityInput==='Flow speed')x.M1=normalShockMachFromSpeed(x);
  const M=id==='tube'?0:['foundations','airfoil','cone','linear'].includes(id)?x.M:x.M1;
  if(Number.isFinite(M)){
   const iso=isentropic(M,g);

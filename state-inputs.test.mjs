@@ -2,6 +2,8 @@ import test from 'node:test';import assert from 'node:assert/strict';
 import {calculate,defaults,inputDefinitions} from './labs.js';
 import * as p from './physics.js';
 import {reservoirExamples} from './reservoir-examples.js';
+import {changeNormalVelocityInput} from './state-inputs.js';
+import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js';
 const near=(a,b,t=3e-7)=>assert.ok(Math.abs(a-b)<t*Math.max(1,Math.abs(a),Math.abs(b)),`${a} != ${b}`);
 const run=(id,x={})=>calculate(id,{...defaults(id),...x});
 function states(z,a=[]){if(z&&typeof z==='object'){if(['M','T','p','rho'].every(k=>typeof z[k]==='number'))a.push(z);for(const v of Object.values(z))if(v&&typeof v==='object')states(v,a);}return a;}
@@ -13,6 +15,44 @@ for(const id of ['foundations','normal','wall','collision','airfoil','cone'])tes
   near(d.inputs.p1,base.inputs.p1);near(d.inputs.T1,base.inputs.T1);same(base,d);
  }
  const fs=inputDefinitions(id,x);for(const k of ['temperatureInput','inletPressureType'])assert.equal(fs.filter(f=>f.key===k).length,1);
+});
+test('normal shock accepts speed with independently specified static or stagnation pressure and temperature',()=>{
+ const x={...defaults('normal'),M1:3.5,T1:180,p1:300,gamma:1.4,R:287};
+ const base=run('normal',x),speed=3.5*Math.sqrt(1.4*287*180);
+ for(const totalPressure of [false,true])for(const totalTemperature of [false,true]){
+  const raw={...x,velocityInput:'Flow speed',inletSpeed:speed,M1:2,
+   p1:totalPressure?base.scene.s1.p0/1000:x.p1,T1:totalTemperature?base.scene.s1.T0:x.T1,
+   inletPressureType:totalPressure?'Stagnation pressure':'Static pressure',
+   temperatureInput:totalTemperature?'Stagnation temperature':'Static temperature'};
+  const d=run('normal',raw);
+  for(const station of ['s1','s2'])for(const key of ['M','u','p','T','p0','T0'])
+   near(d.scene[station][key],base.scene[station][key]);
+  near(changeNormalVelocityInput(raw,'Mach number').M1,x.M1);
+ }
+});
+test('normal shock preserves the sonic and high-Mach limits when alternating velocity inputs',()=>{
+ for(const M1 of [1,3.5,50]){
+  const raw={...defaults('normal'),M1,temperatureInput:'Stagnation temperature',T1:900,gamma:1.3,R:315};
+  const speedCase=changeNormalVelocityInput(raw,'Flow speed');
+  near(speedCase.inletSpeed,run('normal',raw).scene.s1.u);
+  near(run('normal',speedCase).scene.s1.M,M1);
+ }
+ assert.throws(()=>run('normal',{velocityInput:'Flow speed',inletSpeed:120}),/speed must correspond to an upstream Mach number/);
+ assert.throws(()=>run('normal',{velocityInput:'Flow speed',inletSpeed:NaN}),/Inlet flow speed must be finite/);
+ assert.throws(()=>run('normal',{velocityInput:'Flow speed',inletSpeed:900,temperatureInput:'Stagnation temperature',T1:200}),/stagnation enthalpy/);
+});
+test('normal velocity selection shows only the chosen field and survives a case link',()=>{
+ const base=defaults('normal'),speed=changeNormalVelocityInput(base,'Flow speed');
+ const keys=x=>inputDefinitions('normal',x).map(field=>field.key);
+ assert.ok(keys(base).includes('M1')&&!keys(base).includes('inletSpeed'));
+ assert.ok(keys(speed).includes('inletSpeed')&&!keys(speed).includes('M1'));
+ const url=makeCaseLink('https://example.com/','normal',speed,'US');
+ const params=new URLSearchParams(new URL(url).hash.split('?')[1]);
+ const entry=readCaseLink(params.get('case'));
+ const restored=restoreCaseInputs(base,entry.inputs);
+ assert.equal(entry.units,'US');
+ assert.equal(restored.velocityInput,'Flow speed');
+ near(run('normal',restored).scene.s1.M,base.M1);
 });
 test('True cone dimensional freestream uses converted inputs',()=>{
  const x=defaults('cone'),a=run('cone',x),i=p.isentropic(x.M,x.gamma),b=run('cone',{...x,p1:x.p1*i.p0p,T1:x.T1*i.T0T,inletPressureType:'Stagnation pressure',temperatureInput:'Stagnation temperature'});same(a,b);

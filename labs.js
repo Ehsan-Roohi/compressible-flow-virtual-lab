@@ -15,7 +15,7 @@ import {airfoilRegionLabel} from './airfoil-region-labels.js';
 import {shockFanMode,shockFanPreset,solveShockFan} from './shock-fan-example.js?v=20261120-shock-fan-contours';
 import {ramjetMode,ramjetOrientations,solveRamjetInlet,ramjetPlots} from './ramjet-inlet.js?v=20261113-inlet-clearance';
 import {ductProfile} from './duct-contours.js?v=20261128-duct-station-labels';
-import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-inputs.js?v=20261201-shock-tube-gases';
+import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-inputs.js?v=20261203-normal-velocity';
 import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261130-rayleigh-inlet-mach-label';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {rayleighHeatFromInput} from './rayleigh-input.js?v=20261129-rayleigh-sonic-branch';
@@ -51,6 +51,7 @@ const defaultMocTargets=nozzleMocTargetValues(nozzleMocExamples[0].inputs);
 const g=input('gamma','Specific heat ratio',1.4,1.1,1.67,.01,'γ');
 const M=(key='M1',value=2)=>input(key,'Inlet Mach number',value,.1,8,.01,'M');
 const cornerView={key:'cornerView',label:'Drawing style',value:'Analytical contours',options:['Analytical contours','Textbook schematic'],optionLabels:{'Textbook schematic':'Schematic'}};
+const inletVelocity={key:'velocityInput',label:'Inlet velocity',value:'Mach number',options:['Mach number','Flow speed']};
 const T=input('T1','Inlet temperature',300,100,1500,1,'K');
 const P=input('p1','Inlet pressure',101,1,1000,1,'kPa');
 const row=(label,value,unit='')=>({label,value,unit});
@@ -119,7 +120,7 @@ export const labs={
  {...M('M2',.7),label:'Proposed outlet Mach',section:'Outlet state'},input('T2','Outlet temperature',280,50,3000,1,'K'),input('p2','Outlet pressure',150,.1,3000,1,'kPa'),input('A2','Outlet area',5,.1,100,.1,'cm²'),
  {...input('Qdot','Heat into fluid',0,-100,100,.1,'kW'),section:'Heat, work and force'},input('Wdot','Shaft work out',0,-100,100,.1,'kW'),input('Fx','Wall / support force on fluid',0,-2000,2000,1,'N'),g,input('R','Gas constant',287,100,2200,1,'J/(kg·K)')
  ],model:'Steady one-inlet / one-outlet control volume · ideal gas · uniform sections',equation:'ṁ = ρuA · p₁A₁ − p₂A₂ + Fₓ = ṁ₂u₂ − ṁ₁u₁ · Q̇ − Ẇ + ṁ₁h₀₁ − ṁ₂h₀₂ = 0',limitations:'Both velocities point in +x. Fₓ is the net non-port axial force on the fluid, including wall / support effects; force on the hardware is its opposite. Port pressures are absolute. Heat into the fluid and shaft work out are positive. Potential energy is neglected. Endpoint colors show prescribed states, not a solved interior field. Passing balances is necessary but does not establish an internal flow solution. An entropy-decrease check applies to adiabatic, mass-balanced cases.'},
- normal:{chapter:3,title:'Normal shock wave',tag:'RANKINE–HUGONIOT',description:'Resolve the jump in pressure, temperature, density and Mach number across a compression shock.',inputs:[M(),T,P,g],model:'Stationary normal shock · calorically perfect gas',equation:'M₂² = [1 + (γ − 1)M₁²/2] / [γM₁² − (γ − 1)/2]',limitations:'Shock thickness is schematic. Molecular structure, viscosity and real-gas effects are not resolved.'},
+ normal:{chapter:3,title:'Normal shock wave',tag:'RANKINE–HUGONIOT',description:'Resolve the jump in pressure, temperature, density and Mach number across a compression shock.',inputs:[inletVelocity,M(),{...input('inletSpeed','Inlet flow speed',2*Math.sqrt(1.4*287*300),0,Number.MAX_VALUE,.1,'m/s'),slider:false},T,P,g],model:'Stationary normal shock · calorically perfect gas',equation:'M₂² = [1 + (γ − 1)M₁²/2] / [γM₁² − (γ − 1)/2]',limitations:'Shock thickness is schematic. Molecular structure, viscosity and real-gas effects are not resolved.'},
  rayleigh:{chapter:4,title:'Rayleigh heat-transfer lab',tag:'THERMAL CHOKING',description:'Add or remove heat, follow the correct Mach branch, and locate the sonic heat limit.',inputs:[M('M1',.5),T,P,input('q','Heat transfer per unit mass',100,-100,1000,1,'kJ/kg'),g],model:'Steady, constant-area, frictionless flow · fixed inlet · q positive for heating',equation:'T₀₂ = T₀₁ + q/cₚ   ·   qmax = cₚ(T₀* − T₀₁)',limitations:'The numerical reference is authoritative. Neural-network predictions are not enabled. A sonic inlet under cooling requires an explicit branch; use a slightly subsonic/supersonic inlet here.'},
  fanno:{chapter:5,title:'Fanno friction lab',tag:'FRICTIONAL CHOKING',description:'Explore how wall friction drives either Mach branch toward the sonic state.',inputs:[M('M1',.5),T,P,input('lambda','Friction length fᴅ L / D',.2,0,3,.01,''),g],model:'Steady, adiabatic, constant-area flow · Darcy friction convention',equation:'F(M₂) = F(M₁) − fᴅL/D   ·   fᴅ = 4fꜰ',limitations:'Momentum flux decreases through wall shear. Constant gas properties and an imposed total friction parameter are assumed.'},
  wall:{chapter:6,title:'Supersonic Wave Lab',tag:'BUILD · TURN · INSPECT',description:'Build a piecewise-straight wall from segment angles and lengths, then inspect its compression shocks, expansion fans and local flow states.',inputs:[
@@ -317,6 +318,10 @@ function experimentInputs(id,x={}){
  if(id==='collision')return labs.collision.inputs.filter(f=>f.key!=='geometryMode').map(f=>f.key==='thetaUpper'?{...f,label:x.interactionType==='Same-direction shocks'?'First wall angle θ₁':'Lower-wall angle θₗ'}:f.key==='thetaLower'?(x.interactionType==='Same-direction shocks'?{...f,label:'Second-wall angle θ₂',min:(x.thetaUpper??10)+f.min,max:(x.thetaUpper??10)+f.max,displayOffset:x.thetaUpper??10,help:'Absolute wall angle measured from the horizontal.'}:{...f,label:'Upper-wall angle θᵤ',min:-f.max,max:-f.min,displayScale:-1,help:'Signed wall angle measured from the horizontal; clockwise is negative.'}):f.key==='cornerSpacing'?{...f,help:x.interactionType==='Same-direction shocks'?'Axial distance between the two lower-wall corners.':'Upper corner x minus lower corner x. The lower corner is at x = 0.'}:f);
  if(id==='balances')return labs.balances.inputs.filter(f=>f.key!=='M2'||x.balanceMode!=='Solve outlet speed').map(f=>f.key==='p2'&&x.balanceMode==='Solve outlet speed'?{...f,section:'Outlet state'}:f);
  if(id==='cone')return labs.cone.inputs.filter(f=>(!['nearbyWall','wallDistance'].includes(f.key)||x.bodyGeometry==='Wedge'&&(f.key==='nearbyWall'||x.nearbyWall&&x.nearbyWall!=='None'))&&(f.key!=='wedgeAlpha'||x.bodyGeometry==='Wedge'||x.bodyGeometry==='Compare both')).map(f=>f.key==='thetaCone'?{...f,label:x.bodyGeometry==='Wedge'?'Wedge half-angle':x.bodyGeometry==='Compare both'?'Common body half-angle':'Cone half-angle'}:f.key==='T1'?{...f,label:'Freestream temperature'}:f.key==='p1'?{...f,label:'Freestream pressure'}:f);
+ if(id==='normal'){
+  const unused=x.velocityInput==='Flow speed'?'M1':'inletSpeed';
+  return labs.normal.inputs.filter(f=>f.key!==unused);
+ }
  if(id!=='nozzle')return ['oblique','expansion'].includes(id)?[...labs[id].inputs,cornerView]:labs[id].inputs;
  const type=x.nozzleType??'Converging–diverging';
  const cd=type==='Converging–diverging';
@@ -366,7 +371,7 @@ function singleFannoFrictionFields(x,includeLength){
  ];
 }
 function ductInputDefinitions(id,x={}){let fields=rawInputDefinitions(id,x);if(id==='rayleigh'&&x.ductProblem!=='Upstream adjustment to sonic outlet'&&x.ductSolve!=='Upstream reference + sonic outlet')fields=fields.flatMap(f=>f.key==='p1'?[{key:'inletPressureType',label:'Inlet pressure type',value:'Static pressure',options:['Static pressure','Stagnation pressure']},{...f,label:x.inletPressureType==='Stagnation pressure'?'Inlet stagnation pressure':'Inlet static pressure'}]:f.key==='reservoirP0'?[{key:'reservoirPressureType',label:'Supply pressure type',value:'Stagnation pressure',options:['Stagnation pressure','Static pressure']},...(x.reservoirPressureType==='Static pressure'&&x.ductProblem==='Reservoir-fed duct'?[input('supplyReferenceMach','Supply reference Mach (static pressure)',.4,.000001,.999999,.01,'Mref')]:[]),{...f,label:x.reservoirPressureType==='Static pressure'?'Supply reference static pressure':f.label}]:[f]);if(!['rayleigh','fanno'].includes(id)||(x.ductProblem??'Single duct')!=='Single duct')return fields;
-const choices=[{key:'velocityInput',label:'Inlet velocity specified as',value:'Mach number',options:['Mach number','Flow speed']},{key:'temperatureInput',label:'Inlet temperature specified as',value:'Static temperature',options:['Static temperature','Stagnation temperature']}];
+const choices=[inletVelocity,{key:'temperatureInput',label:'Inlet temperature specified as',value:'Static temperature',options:['Static temperature','Stagnation temperature']}];
 if(fields.some(f=>f.key==='M1'))fields=fields.flatMap(f=>f.key==='M1'?[choices[0],x.velocityInput==='Flow speed'?input('inletSpeed','Inlet flow speed',200,.000001,100000,.1,'m/s'):f]:[f]);
 if(fields.some(f=>f.key==='T1'))fields=fields.flatMap(f=>f.key==='T1'?[choices[1],x.temperatureInput==='Stagnation temperature'?input('inletT0','Inlet stagnation temperature',350,1,100000,.1,'K'):f]:[f]);
 if(id!=='fanno')return fields;

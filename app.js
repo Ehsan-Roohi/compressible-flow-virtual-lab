@@ -13,6 +13,7 @@ import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=2026
 import {probeAirfoilField} from './airfoil-field.js?v=20261121-airfoil-local-field';
 import {shockFanMode} from './shock-fan-example.js?v=20261118-wave-density';
 import {hasWallMethodChoice} from './wall-methods.js?v=20261120-wall-methods';
+import {changeNormalVelocityInput} from './state-inputs.js?v=20261203-normal-velocity';
 import {compactTypedInputs} from './typed-inputs.js?v=20261114-compact-inputs';
 import {probeWedgeWall} from './wedge-wall.js?v=20261114-region-markers';
 import {ramjetMode,ramjetLimit} from './ramjet-inlet.js?v=20261114-restored-inlet-text';
@@ -54,7 +55,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261203-reference-inputs';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261203-normal-velocity';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -262,7 +263,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261203-reference-inputs',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261203-normal-velocity',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -811,6 +812,14 @@ if(id==='rayleigh'){const heatInput=$('value-q');if(heatInput)heatInput.closest(
 }
 const commitOutletMach=id==='rayleigh'&&x.key==='targetMach';
 n.oninput=()=>{
+if(id==='normal'&&x.key==='velocityInput'){
+ inputs=changeNormalVelocityInput(inputs,n.value);
+ request++;
+ renderInputs();
+ $('value-velocityInput')?.focus({preventScroll:true});
+ schedule();
+ return;
+}
 if(id==='foundations'&&x.key==='calculatorMode'){
  inputs={...changeCalculatorKnownInput(inputs,'mach'),calculatorMode:n.value};
  const {min,max}=calculatorMachRange(n.value);
@@ -1247,7 +1256,7 @@ function renderRegionTable(d){
   $('regionTable').append(summary);
  }return;}
 
- if(['normal','rayleigh','fanno'].includes(d.id)&&!d.result.ductSystem){const rows=[['Mach number','',z=>z.M],['Static pressure','kPa',z=>z.p/1000],['Static temperature','K',z=>z.T],['Density','kg/m³',z=>z.rho],['Flow speed','m/s',z=>z.u],['Stagnation pressure','kPa',z=>z.p0/1000],['Stagnation temperature','K',z=>z.T0]];$('regionTablePanel').hidden=false;$('regionTableTitle').textContent=['rayleigh','fanno'].includes(d.id)?'Inlet and outlet properties':'Upstream and downstream properties';$('regionTable').innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th><th>${['rayleigh','fanno'].includes(d.id)?'Inlet':'Upstream'}</th><th>${['rayleigh','fanno'].includes(d.id)?'Outlet':'Downstream'}</th></tr></thead><tbody>${rows.map(([name,unit,get])=>`<tr><th>${name}<span>${unitView.label(unit)}</span></th><td>${displayValue(get(d.scene.s1),unit,6)}</td><td>${displayValue(d.scene.s2?get(d.scene.s2):NaN,unit,6)}</td></tr>`).join('')}</tbody></table></div>`;return;}
+ if(['normal','rayleigh','fanno'].includes(d.id)&&!d.result.ductSystem){const rows=[['Mach number','',z=>z.M],['Static pressure','kPa',z=>z.p/1000],['Static temperature','K',z=>z.T],['Density','kg/m³',z=>z.rho],['Flow speed','m/s',z=>z.u],...(d.id==='normal'?[['Speed of sound','m/s',z=>z.a]]:[]),['Stagnation pressure','kPa',z=>z.p0/1000],['Stagnation temperature','K',z=>z.T0]];$('regionTablePanel').hidden=false;$('regionTableTitle').textContent=['rayleigh','fanno'].includes(d.id)?'Inlet and outlet properties':'Upstream and downstream properties';$('regionTable').innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th><th>${['rayleigh','fanno'].includes(d.id)?'Inlet':'Upstream'}</th><th>${['rayleigh','fanno'].includes(d.id)?'Outlet':'Downstream'}</th></tr></thead><tbody>${rows.map(([name,unit,get])=>`<tr><th>${name}<span>${unitView.label(unit)}</span></th><td>${displayValue(get(d.scene.s1),unit,6)}</td><td>${displayValue(d.scene.s2?get(d.scene.s2):NaN,unit,6)}</td></tr>`).join('')}</tbody></table></div>`;return;}
 
  if(d.result.tubeComparison){
   const {rows,note}=d.result.tubeComparison,table=$('regionTable');

@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261203-reference-inputs';
+import {calculate} from './labs.js?v=20261203-normal-velocity';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261203-reference-inputs';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 
