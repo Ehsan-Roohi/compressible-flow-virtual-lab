@@ -92,8 +92,25 @@ test('Nozzle station properties sit below the visualization and replace repeated
     assert.ok(!labels(design).includes(label),label);
 });
 
+test('The area-ratio example computes the supersonic exit state from the textbook inputs',()=>{
+  const {inputs,result}=bookCase('10-1');
+  assert.equal(inputs.nozzleSolve,nozzleSolveModes[2]);
+  assert.equal(inputs.nozzleDesignTarget,nozzleDesignTargets[1]);
+  assert.equal(inputs.nozzleDesignAreaRatio,10.25);
+  assert.equal(inputs.p0,506.625);
+  near(inputs.T0*1.8,600,1e-10);
+  assert.equal(result.regime,'Ideally expanded');
+  assert.equal(result.minimumMach,1);
+  near(result.Me,3.95004,1e-5);
+  near(result.exitPressure/101325,.03521,1e-5);
+  near(result.exitTemperature*1.8,145.611,1e-3);
+  const keys=inputDefinitions('nozzle',inputs).map(field=>field.key);
+  assert.ok(keys.includes('nozzleDesignAreaRatio'));
+  assert.ok(!keys.includes('nozzleDesignMach'));
+});
+
 test('Chapter 8 presets reproduce the converging, choked throat and internal-shock examples',()=>{
-  assert.deepEqual(nozzleExamples.map(e=>e.value),['8-1a','8-2a','8-2b','8-2c','8-3','8-4']);
+  assert.deepEqual(nozzleExamples.map(e=>e.value),['10-1','8-1a','8-2a','8-2b','8-2c','8-3','8-4']);
   const a=bookCase('8-1a').result,choked=bookCase('8-1b'),b=choked.result;
   assert.equal(choked.inputs.bookExample,'8-1a');
   assert.equal(b.backRatio,0.4);
