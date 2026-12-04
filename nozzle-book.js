@@ -1,5 +1,6 @@
 import {areaMach,cdNozzlePressureRatios,isentropic,machFromArea,nozzle} from './physics.js?v=20261129-nozzle-pressure-target';
 import {gas,positive,requireValue} from './numerics.js';
+import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 
 export const nozzleSolveModes = [
   'Specified back pressure', 'Required reservoir pressure', 'Design exit Mach'
@@ -44,6 +45,9 @@ export const nozzleExamples = [
     inputs:{nozzleSolve:nozzleSolveModes[2],nozzleDesignTarget:nozzleDesignTargets[1],
       nozzleDesignAreaRatio:10.25,nozzleSizingInput:nozzleSizingInputs[0],p0:5*101.325,T0:600/1.8},
     note:'Find the supersonic exit Mach number, static pressure and static temperature for Aₑ/Aₜ = 10.25, p₀ = 5 atm and T₀ = 600 °R. The throat area is a reference value.'},
+  {value:'10-2', label:'Isentropic nozzle · compare exit regimes',
+    inputs:{areaRatio:2,p0:101.325,T0:288,nozzleBackPressureInput:nozzleBackPressureInputs.regime,nozzleFlowRegime:nozzleFlowRegimes.design},
+    note:'Compare the throat and exit states for a supersonic exit and for a sonic throat with a subsonic exit. Use Flow regime to switch cases.'},
   {value:'8-1a', label:'Converging nozzle', inputs:{...converging,backRatio:350/500},
     note:'With a 500 kPa reservoir, compare 350 kPa back pressure (pᵦ/p₀ = 0.70, unchoked) with 200 kPa (pᵦ/p₀ = 0.40, choked). Use the pressure sweep or enter the ratio to compare exit Mach and pressure.'},
   {value:'8-2a', label:'Perfectly expanded', inputs:{...cd,backRatio:pressureRatio(machFromArea(3))},
@@ -98,6 +102,12 @@ export function resolveNozzleCase(raw){
   const x=normalizeNozzleSolveMode(raw);
   if(x.nozzleType!=='Converging–diverging')return x;
   const {gamma:g=1.4,R=287,T0=400}=x;
+  if(nozzleUsesFlowRegime(x)){
+    const selection=x.nozzleFlowRegime??nozzleFlowRegimes.design;
+    const regime=Object.keys(nozzleFlowRegimes).find(key=>nozzleFlowRegimes[key]===selection);
+    requireValue(regime,'Choose a nozzle flow regime.');
+    return {...x,nozzleFlowRegime:selection,backRatio:cdNozzlePressureRatios(x.areaRatio,g)[regime]};
+  }
   if(x.nozzleSolve===nozzleSolveModes[1]&&x.nozzlePressureTarget!==nozzlePressureTargets.massFlow){
     positive(x.nozzleExitPressure,'Back pressure');
     requireValue(Number.isFinite(x.areaRatio)&&x.areaRatio>1,'Require exit-to-throat area ratio greater than 1.');

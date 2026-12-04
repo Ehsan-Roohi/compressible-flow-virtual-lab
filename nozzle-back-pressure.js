@@ -1,7 +1,11 @@
 import {areaMach,isentropic,machFromArea,nozzle} from './physics.js?v=20261129-absolute-back-pressure';
 import {bisect,positive,requireValue} from './numerics.js';
 
-export const nozzleBackPressureInputs={ratio:'Pressure ratio',absolute:'Absolute pressure'};
+export const nozzleBackPressureInputs={ratio:'Pressure ratio',absolute:'Absolute pressure',regime:'Flow regime'};
+export const nozzleFlowRegimes={
+ design:'Supersonic exit · perfectly expanded',
+ onset:'Sonic throat · subsonic exit',
+};
 export const nozzleBackPressureBranches={choked:'Choked flow',unchoked:'Unchoked or no flow'};
 
 export function nozzleHasSpecifiedBackPressure({nozzleType,nozzleSolve,outletCondition}){
@@ -11,6 +15,10 @@ export function nozzleHasSpecifiedBackPressure({nozzleType,nozzleSolve,outletCon
 
 export function nozzleUsesAbsoluteBackPressure(x){
  return nozzleHasSpecifiedBackPressure(x)&&x.nozzleBackPressureInput===nozzleBackPressureInputs.absolute;
+}
+
+export function nozzleUsesFlowRegime(x){
+ return x.nozzleType==='Converging–diverging'&&nozzleHasSpecifiedBackPressure(x)&&x.nozzleBackPressureInput===nozzleBackPressureInputs.regime;
 }
 
 const same=(a,b)=>Number.isFinite(b)&&Math.abs(a-b)<=64*Number.EPSILON*Math.max(Math.abs(a),Math.abs(b));

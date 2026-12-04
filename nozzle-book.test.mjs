@@ -7,7 +7,7 @@ import {plotOptions} from './plot-options.js';
 import {chartSVG} from './graphics.js';
 import {createUnitView} from './unit-system.js';
 import {nozzleBookInputs, nozzleBookPlotKey, nozzleExamples, nozzleModeDefaults, nozzleSolveModes, nozzleDesignTargets, nozzlePressureTargets, nozzleSizingInputs, normalizeNozzleSolveMode} from './nozzle-book.js';
-import {nozzleBackPressureInputs, nozzleBackPressureBranches} from './nozzle-back-pressure.js';
+import {nozzleBackPressureInputs, nozzleBackPressureBranches, nozzleFlowRegimes} from './nozzle-back-pressure.js';
 
 function plots(overrides = {}) {
   return plotOptions(calculate('nozzle', {...defaults('nozzle'), ...nozzleBookInputs, ...overrides}));
@@ -109,8 +109,31 @@ test('The area-ratio example computes the supersonic exit state from the textboo
   assert.ok(!keys.includes('nozzleDesignMach'));
 });
 
+test('Example 10–2 switches isentropic exit regimes without a pressure input',()=>{
+  const {inputs,result}=bookCase('10-2',{backRatio:.7});
+  assert.equal(inputs.nozzleBackPressureInput,nozzleBackPressureInputs.regime);
+  assert.equal(inputs.nozzleFlowRegime,nozzleFlowRegimes.design);
+  assert.deepEqual([inputs.areaRatio,inputs.p0,inputs.T0],[2,101.325,288]);
+  assert.equal(result.regime,'Ideally expanded');
+  near(result.Me,2.19719812,1e-8);
+  near(result.backPressure/1000,9.51772533,1e-8);
+  const subsonic=bookCase('10-2',{nozzleFlowRegime:nozzleFlowRegimes.onset,backRatio:.7}).result;
+  assert.equal(subsonic.regime,'Sonic throat · subsonic exit');
+  assert.equal(result.minimumMach,1);
+  assert.equal(subsonic.minimumMach,1);
+  near(subsonic.Me,.305903834,1e-8);
+  near(subsonic.backPressure/1000,94.95799056,1e-8);
+  assert.equal(bookCase('10-2',{areaRatio:3}).result.Me,bookCase('8-2a').result.Me);
+  const fields=inputDefinitions('nozzle',inputs);
+  assert.deepEqual(fields.find(f=>f.key==='nozzleFlowRegime').options,Object.values(nozzleFlowRegimes));
+  assert.ok(!fields.some(f=>['backRatio','nozzleAbsoluteBackPressure'].includes(f.key)));
+  const converging=inputDefinitions('nozzle',{...inputs,nozzleType:'Converging'});
+  assert.ok(!converging.some(f=>f.key==='nozzleFlowRegime'));
+  assert.ok(!converging.find(f=>f.key==='nozzleBackPressureInput').options.includes(nozzleBackPressureInputs.regime));
+});
+
 test('Chapter 8 presets reproduce the converging, choked throat and internal-shock examples',()=>{
-  assert.deepEqual(nozzleExamples.map(e=>e.value),['10-1','8-1a','8-2a','8-2b','8-2c','8-3','8-4']);
+  assert.deepEqual(nozzleExamples.map(e=>e.value),['10-1','10-2','8-1a','8-2a','8-2b','8-2c','8-3','8-4']);
   const a=bookCase('8-1a').result,choked=bookCase('8-1b'),b=choked.result;
   assert.equal(choked.inputs.bookExample,'8-1a');
   assert.equal(b.backRatio,0.4);
