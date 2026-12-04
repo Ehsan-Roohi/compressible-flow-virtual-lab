@@ -7,7 +7,7 @@ import {chartSVG} from './graphics.js';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js';
 import {finiteTubeMode} from './finite-tube.js';
 import {createUnitView} from './unit-system.js';
-import {trackingPreset} from './wave-tracker.js';
+import {regularReflectionExample,trackingPreset} from './wave-tracker.js';
 import {deg} from './physics.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(a),Math.abs(b)));
 test('Every registered experiment offers distinct finite selectable plots with units',()=>{
@@ -78,6 +78,14 @@ test('nozzle cross plots pair the matching sides of a normal shock',()=>{
  assert.ok(i>0);
  assert.deepEqual(states.slice(i-1,i+1),[[m[i-1][1],p[i-1][1]],[m[i][1],p[i][1]]]);
  assert.ok(!experimentPlotsOnAxis(plots,'quantity:nozzle-M').some(o=>o.key==='nozzle-book-pressure'));
+});
+test('The regular reflection example offers only the pressure–deflection diagram',()=>{
+ const inputs={...defaults('wall'),...trackingPreset(regularReflectionExample),bookExample:regularReflectionExample};
+ const plots=plotOptions(calculate('wall',inputs));
+ assert.deepEqual(plots.map(plot=>plot.key),['pressure-turning']);
+ assert.equal(plots[0].chart.xlabel,'Flow direction θ (°)');
+ assert.match(plots[0].chart.ylabel,/^p\/p/);
+ assert.deepEqual(experimentPlotSetups(plots),[]);
 });
 test('Tracked channels plot shock jumps at their actual centreline crossing locations',()=>{
  const inputs={...defaults('wall'),...trackingPreset('regular-reflection'),trackingStation:.5};

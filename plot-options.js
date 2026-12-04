@@ -14,6 +14,7 @@ import {ductLongitudinalPlots,rayleighDistributionNote,fannoDistributionNote} fr
 import {bodyPlots} from './wedge-cone.js?v=20261203-wedge-flow-properties';
 import {comparisonPlots} from './channel-comparison.js?v=20261120-wall-methods';
 import {channelTrackingPlots} from './channel-plots.js?v=20261204-channel-plot-profiles';
+import {regularReflectionExample} from './wave-tracker.js?v=20261203-regular-reflection-default';
 import {regularChannelPlots} from './regular-channel.js?v=20261120-moc-slip-angle';
 import {mocProfilePlots} from './channel-moc.js?v=20261120-wall-methods';
 import {channelPlots} from './wave-channel.js?v=20261109-wedge-cone';
@@ -250,8 +251,11 @@ function trackedPlotOptions(d){
  selectTrackingEvent(result,result.selectedTrackingEvent??defaultTrackingEvent(result));
  const source={...d,result};
  const turning=pressureTurningPlot(source);
+ const polar=turning?annotateTurningRegions(source,turning):null;
+ if(d.inputs.bookExample===regularReflectionExample)
+  return polar?[polar]:[];
  const profiles=channelTrackingPlots(result,d.inputs.trackingStation);
- return turning?[{...annotateTurningRegions(source,turning),plotSetup:'channel-polar'},...profiles]:profiles;
+ return polar?[{...polar,plotSetup:'channel-polar'},...profiles]:profiles;
 }
 
 function ductPlotOptions(data,time){
