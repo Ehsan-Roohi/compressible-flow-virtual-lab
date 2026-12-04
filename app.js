@@ -63,6 +63,10 @@ const coneBookPreset={
  bodyGeometry:'Cone',fluid:'Air',M:2,thetaCone:9,p1:7,T1:217,
  temperatureInput:'Static temperature',inletPressureType:'Static pressure',
 };
+const wedgeDragPreset={
+ ...coneBookPreset,bookExample:'wedge-drag',bodyGeometry:'Wedge',M:5,thetaCone:15,
+ wedgeAlpha:0,nearbyWall:'None',
+};
 const rayleighBookExamples={
  '4–1':rayleighBookInputs,
  '4–2':{ductProblem:'Single duct',rayleighInput:'Outlet Mach',M1:1.5,targetMach:3,p1:68.95,T1:300},
@@ -126,7 +130,8 @@ function defaults(id,selection={}){
    nozzleMocTarget:selection.nozzleMocTarget??inputs.nozzleMocTarget};
  }
  if(id==='normal')return {...inputs,...normalBookPreset};
- if(id==='cone')return {...inputs,...coneBookPreset,bookExample:'10-1'};
+ if(id==='cone')return selection.bodyGeometry==='Wedge'
+  ?{...inputs,...wedgeDragPreset}:{...inputs,...coneBookPreset,bookExample:'10-1'};
  return id==='tube'?{...inputs,tubeDomain:finiteTubeMode,pistonDomain:closedPistonMode,pistonDelay:.001,...(pistonExamplePresets[selection.unsteadyExperiment]??movingNormalShockPreset)}:inputs;
 }
 const movingNormalShockPreset={
@@ -843,6 +848,14 @@ if(id==='normal'&&x.key==='velocityInput'){
  request++;
  renderInputs();
  $('value-velocityInput')?.focus({preventScroll:true});
+ schedule();
+ return;
+}
+if(id==='cone'&&x.key==='bodyGeometry'&&n.value==='Wedge'){
+ inputs=defaults(id,{bodyGeometry:n.value});
+ request++;
+ renderInputs();
+ $('value-bodyGeometry')?.focus({preventScroll:true});
  schedule();
  return;
 }
@@ -2168,6 +2181,10 @@ function renderExamples(){
   value:'10-1',label:'Conical shock',
   note:'Air at M∞ = 2, static p∞ = 7 kPa and static T∞ = 217 K flows over a cone with an 18° full angle (9° half-angle). Find the flow deflection just behind the shock and compare Mach number, pressure and temperature there and on the cone surface.',
   inputs:coneBookPreset,
+ },{
+  value:wedgeDragPreset.bookExample,label:'Pressure drag on a wedge',
+  note:'Find the pressure-drag coefficient of a symmetric 15° half-angle wedge at Mach 5. Take the base pressure equal to freestream static pressure.',
+  inputs:wedgeDragPreset,
  }];
  if(id==='balances')entries=[['nozzle','Balanced nozzle'],['shock','Normal shock']].map(([value,label])=>({value,label,inputs:{...controlVolumePreset(value,{gamma:inputs.gamma,R:inputs.R}),fluid:inputs.fluid,gamma:inputs.gamma,R:inputs.R}}));
  if(id==='balances')entries.push({value:'perturb',label:'Increase outlet pressure 10%',apply:()=>{inputs={...inputs,p2:inputs.p2*1.1,bookExample:'perturb'};}});
