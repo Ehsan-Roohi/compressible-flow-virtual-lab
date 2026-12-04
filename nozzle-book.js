@@ -2,15 +2,22 @@ import {areaMach,cdNozzlePressureRatios,isentropic,machFromArea,nozzle} from './
 import {gas,positive,requireValue} from './numerics.js';
 
 export const nozzleSolveModes = [
-  'Specified back pressure', 'Required reservoir pressure', 'Design exit Mach', 'Supply pressure for target mass flow'
+  'Specified back pressure', 'Required reservoir pressure', 'Design exit Mach'
 ];
+const formerMassFlowMode='Supply pressure for target mass flow';
 export const nozzleDesignTargets = ['Exit Mach number', 'Exit-to-throat area ratio'];
 export const nozzleSizingInputs = ['Throat area', 'Target mass flow'];
 export const nozzlePressureTargets = {
   onset: 'Onset of choking · subsonic exit',
   exitShock: 'Normal shock at exit',
   design: 'Perfectly expanded',
+  massFlow: 'Target mass flow',
 };
+
+export function normalizeNozzleSolveMode(inputs){
+  if(inputs.nozzleSolve!==formerMassFlowMode)return inputs;
+  return {...inputs,nozzleSolve:nozzleSolveModes[1],nozzlePressureTarget:nozzlePressureTargets.massFlow};
+}
 
 export const nozzleBookPlotKey = 'nozzle-book-pressure';
 export const nozzleBookInputs = Object.freeze({
@@ -52,18 +59,20 @@ export const nozzleExamples = [
 ];
 
 export function nozzleModeDefaults(base,selection={}){
+  selection=normalizeNozzleSolveMode(selection);
   const {nozzleType='Converging–diverging',nozzleSolve=nozzleSolveModes[0],outletCondition='Matched isentropic',sonicBranch='supersonic'}=selection;
+  const massFlow=nozzleSolve===nozzleSolveModes[1]&&selection.nozzlePressureTarget===nozzlePressureTargets.massFlow;
   const chokedPreset=selection.bookExample==='8-1b';
   const bookExample=chokedPreset?'8-1a':selection.bookExample;
   const example=nozzleExamples.find(e=>e.value===bookExample);
   const choice=example??nozzleExamples.find(e=>e.value===(
     nozzleType==='Converging'?'8-1a':nozzleType==='Diverging'?
       (outletCondition==='Specified back pressure'?'8-4':sonicBranch==='subsonic'?'8-2b':'8-2a'):
-      nozzleSolve===nozzleSolveModes[1]?'8-2c':nozzleSolve===nozzleSolveModes[2]?'8-3':'8-4'
+      nozzleSolve===nozzleSolveModes[1]&&!massFlow?'8-2c':nozzleSolve===nozzleSolveModes[2]?'8-3':'8-4'
   ));
   const inputs={...base,...nozzleBookInputs,nozzleSolve:nozzleSolveModes[0],...choice.inputs,bookExample:choice.value};
-  if(!example&&nozzleType==='Converging–diverging'&&nozzleSolve===nozzleSolveModes[3]){
-    return {...inputs,nozzleSolve,bookExample:''};
+  if(!example&&nozzleType==='Converging–diverging'&&massFlow){
+    return {...inputs,nozzleSolve,nozzlePressureTarget:nozzlePressureTargets.massFlow,bookExample:''};
   }
   if(!example&&nozzleType==='Converging–diverging'&&nozzleSolve===nozzleSolveModes[2]&&
      (selection.nozzleDesignTarget===nozzleDesignTargets[1]||selection.nozzleSizingInput===nozzleSizingInputs[1])){
@@ -85,10 +94,11 @@ function sonicMassFluxPerPressure(T0,gamma,R){
   return Math.sqrt(gamma*sonic.T0T/(R*T0))/sonic.p0p;
 }
 
-export function resolveNozzleCase(x){
+export function resolveNozzleCase(raw){
+  const x=normalizeNozzleSolveMode(raw);
   if(x.nozzleType!=='Converging–diverging')return x;
   const {gamma:g=1.4,R=287,T0=400}=x;
-  if(x.nozzleSolve===nozzleSolveModes[1]){
+  if(x.nozzleSolve===nozzleSolveModes[1]&&x.nozzlePressureTarget!==nozzlePressureTargets.massFlow){
     positive(x.nozzleExitPressure,'Back pressure');
     requireValue(Number.isFinite(x.areaRatio)&&x.areaRatio>1,'Require exit-to-throat area ratio greater than 1.');
     const nozzlePressureTarget=x.nozzlePressureTarget??nozzlePressureTargets.onset;
@@ -112,7 +122,7 @@ export function resolveNozzleCase(x){
     return {...design,minAreaCm2:area*1e4,nozzlePressureType:'Stagnation pressure',
       nozzleTemperatureType:'Stagnation temperature'};
   }
-  if(x.nozzleSolve===nozzleSolveModes[3]){
+  if(x.nozzleSolve===nozzleSolveModes[1]){
     positive(x.nozzleTargetMassFlow,'Target mass flow');
     positive(x.nozzleAbsoluteBackPressure,'Back pressure');
     positive(x.minAreaCm2,'Throat area');

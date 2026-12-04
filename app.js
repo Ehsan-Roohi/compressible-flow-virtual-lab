@@ -48,7 +48,7 @@ import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
 import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261204-custom-wall-pressure-angle';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261204-nozzle-area-example';
+import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261204-nozzle-reservoir-targets';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261203-geometry-controls';
 import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261203-channel-height-by-reflections';
 import {rayleighBookInputs} from './rayleigh-book.js';
@@ -56,7 +56,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261204-naca0012-critical-mach';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261204-nozzle-reservoir-targets';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -270,7 +270,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261204-naca0012-critical-mach',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261204-nozzle-reservoir-targets',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -399,6 +399,7 @@ function openLab(){
    $('caseLinkStatus').hidden=false;
   }
  }
+ if(id==='nozzle')inputs=normalizeNozzleSolveMode(inputs);
  inputs.fluid=gasInfo(inputs).name;
  if(id==='collision')inputs.geometryMode='Custom geometry';
  if(id==='wall')inputs.channelSolver=channelSolverName(openedSharedCase?inputs.channelSolver:wallSolver??inputs.channelSolver);
@@ -926,6 +927,17 @@ if(id==='nozzle'&&x.key==='nozzleBackPressureInput'){
 }
 if(id==='nozzle'&&x.key==='nozzlePressureTarget'){
  stopSweep();request++;
+ if(n.value===nozzlePressureTargets.massFlow){
+  inputs.nozzleAbsoluteBackPressure=inputs.nozzleExitPressure;
+  if(current?.id==='nozzle'&&!solvePending&&current.inputs.nozzlePressureTarget===inputs.nozzlePressureTarget){
+   const result=current.result;
+   if(result.massFlow>0)inputs.nozzleTargetMassFlow=result.massFlow;
+   inputs.T0=result.T0;
+  }
+  inputs.nozzleTemperatureType='Stagnation temperature';
+ }else if(inputs.nozzlePressureTarget===nozzlePressureTargets.massFlow){
+  inputs.nozzleExitPressure=inputs.nozzleAbsoluteBackPressure;
+ }
  inputs.nozzlePressureTarget=n.value;
  inputs.bookExample='';
  renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
@@ -957,14 +969,7 @@ if(id==='nozzle'&&['nozzleDesignTarget','nozzleSizingInput'].includes(x.key)){
 if(id==='nozzle'&&['nozzleType','nozzleSolve','outletCondition'].includes(x.key)){
  const previousNozzleView=inputs.nozzleView;
  stopSweep();request++;
- if(x.key==='nozzleSolve'&&n.value===nozzleSolveModes[3]&&current?.id==='nozzle'&&!solvePending){
-  const result=current.result;
-  inputs={...inputs,nozzleSolve:n.value,bookExample:'',minAreaCm2:result.minArea*1e4,
-   areaRatio:result.exitAreaRatio,T0:result.T0,nozzleTemperatureType:'Stagnation temperature',
-   nozzleTargetMassFlow:result.massFlow>0?result.massFlow:inputs.nozzleTargetMassFlow,
-   nozzleAbsoluteBackPressure:result.backRatio*result.p0/1000};
-  selectNozzleExamplePlot();
- }else selectNozzleInputs({nozzleType:inputs.nozzleType,nozzleSolve:inputs.nozzleSolve,sonicBranch:inputs.sonicBranch,[x.key]:n.value});
+ selectNozzleInputs({nozzleType:inputs.nozzleType,nozzleSolve:inputs.nozzleSolve,sonicBranch:inputs.sonicBranch,[x.key]:n.value});
  inputs.nozzleView=previousNozzleView;
  renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
 }

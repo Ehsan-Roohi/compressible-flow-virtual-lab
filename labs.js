@@ -2,7 +2,7 @@ import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculat
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,resolveNozzleCase} from './nozzle-book.js?v=20261129-supply-pressure-difference';
+import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261204-nozzle-reservoir-targets';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261201-shock-tube-gases';
 import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261201-full-two-gas-tube';
@@ -331,25 +331,27 @@ function experimentInputs(id,x={}){
   return labs.normal.inputs.filter(f=>f.key!==unused);
  }
  if(id!=='nozzle')return ['oblique','expansion'].includes(id)?[...labs[id].inputs,cornerView]:labs[id].inputs;
+ x=normalizeNozzleSolveMode(x);
  const type=x.nozzleType??'Converging–diverging';
  const cd=type==='Converging–diverging';
  const inverse=cd&&x.nozzleSolve===nozzleSolveModes[1];
  const design=cd&&x.nozzleSolve===nozzleSolveModes[2];
- const supply=cd&&x.nozzleSolve===nozzleSolveModes[3];
+ const supply=inverse&&x.nozzlePressureTarget===nozzlePressureTargets.massFlow;
  const specified=nozzleHasSpecifiedBackPressure(x),absolute=nozzleUsesAbsoluteBackPressure(x);
  const sizeByFlow=design&&x.nozzleSizingInput===nozzleSizingInputs[1];
  const targetAreaRatio=x.nozzleDesignTarget===nozzleDesignTargets[1];
  return labs.nozzle.inputs.filter(f=>{
   if(f.key==='nozzleSolve')return cd;
   if(['nozzleDesignTarget','nozzleSizingInput'].includes(f.key))return design;
-  if(['nozzlePressureTarget','nozzleExitPressure'].includes(f.key))return inverse;
+  if(f.key==='nozzlePressureTarget')return inverse;
+  if(f.key==='nozzleExitPressure')return inverse&&!supply;
   if(f.key==='nozzleDesignMach')return design&&!targetAreaRatio;
   if(f.key==='nozzleDesignAreaRatio')return design&&targetAreaRatio;
   if(f.key==='nozzleTargetMassFlow')return supply||sizeByFlow;
   if(f.key==='nozzleAbsoluteBackPressure')return supply||absolute;
   if(f.key==='nozzleBackPressureInput')return specified;
   if(f.key==='nozzleBackPressureBranch')return cd&&absolute&&x.nozzlePressureType==='Static pressure';
-  if(f.key==='p0'&&(inverse||supply))return false;
+  if(f.key==='p0'&&inverse)return false;
   if(f.key==='minAreaCm2'&&sizeByFlow)return false;
   if(f.key==='backRatio')return specified&&!absolute;
   if(f.key==='areaRatio'&&design)return false;
@@ -467,8 +469,9 @@ export function inputDefinitions(id,x={}){
  return groupStationInputs(ordered);
 }
 export function nozzleInfo(x){
+ x=normalizeNozzleSolveMode(x);
  const base=labs.nozzle,type=x.nozzleType??'Converging–diverging';
- if(type==='Converging–diverging'&&x.nozzleSolve===nozzleSolveModes[3])return {...base,
+ if(type==='Converging–diverging'&&x.nozzleSolve===nozzleSolveModes[1]&&x.nozzlePressureTarget===nozzlePressureTargets.massFlow)return {...base,
   description:'Find the reservoir stagnation pressure that delivers the target mass flow at the specified back pressure.'};
  if(type==='Converging–diverging'&&x.nozzleSolve===nozzleSolveModes[2]&&x.nozzleSizingInput===nozzleSizingInputs[1])
   return {...base,description:'Find the throat and exit areas for the target mass flow and a perfectly expanded supersonic exit.'};
@@ -749,14 +752,13 @@ export function calculate(id,x,publishedPressure){
    chart={title:jet.status==='expansion'?`Expansion fan · ${prop.toLowerCase()}`:jet.status==='shock'?`Across external shock · ${prop.toLowerCase()}`:`Exit state · ${prop.toLowerCase()}`,xlabel:jet.status==='expansion'?'Upper-lip flow turn θ (°)':jet.status==='shock'?'Across shock · schematic coordinate':'Reference coordinate',ylabel:prop==='Pressure'?'p/p₀, inlet':prop==='Mach number'?'Mach number':'Temperature (K)',series:[{name:prop,points:pts}]};
    if(prop==='Pressure')chart.series.push({name:'Ambient pressure',points:[[pts[0][0],ambient/result.p0],[pts.at(-1)[0],ambient/result.p0]]});
   }
-  if(type==='Converging–diverging'&&[nozzleSolveModes[1],nozzleSolveModes[3]].includes(x.nozzleSolve)){
+  if(type==='Converging–diverging'&&x.nozzleSolve===nozzleSolveModes[1]){
    rows.unshift(row('Required reservoir stagnation pressure',result.p0/1000,'kPa'));
-   if(x.nozzleSolve===nozzleSolveModes[1])result.referenceTable.note=`Target condition · ${x.nozzlePressureTarget}`;
-   if(x.nozzleSolve===nozzleSolveModes[3]){
+   if(x.nozzlePressureTarget===nozzlePressureTargets.massFlow){
     rows.splice(1,0,row('Back pressure',x.nozzleAbsoluteBackPressure,'kPa'),
      {...row('Pressure difference p₀ − pᵦ',x.nozzleSupplyPressureDifference,'Pa'),pressureDifference:true});
     rows.push(row('Back-to-reservoir pressure ratio',result.backRatio,'pᵦ/p₀'));
-   }
+   }else result.referenceTable.note=`Target condition · ${x.nozzlePressureTarget}`;
   }
   if(type==='Converging–diverging'&&x.nozzleSolve===nozzleSolveModes[2]){
    rows.unshift(row('Exit area',result.exitArea,'m²'),row('Exit-to-throat area ratio',result.exitAreaRatio,'Aₑ/Aₜ'));

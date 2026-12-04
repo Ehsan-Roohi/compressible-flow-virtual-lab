@@ -6,7 +6,7 @@ import {calculate, defaults, inputDefinitions} from './labs.js';
 import {plotOptions} from './plot-options.js';
 import {chartSVG} from './graphics.js';
 import {createUnitView} from './unit-system.js';
-import {nozzleBookInputs, nozzleBookPlotKey, nozzleExamples, nozzleModeDefaults, nozzleSolveModes, nozzleDesignTargets, nozzlePressureTargets, nozzleSizingInputs} from './nozzle-book.js';
+import {nozzleBookInputs, nozzleBookPlotKey, nozzleExamples, nozzleModeDefaults, nozzleSolveModes, nozzleDesignTargets, nozzlePressureTargets, nozzleSizingInputs, normalizeNozzleSolveMode} from './nozzle-book.js';
 import {nozzleBackPressureInputs, nozzleBackPressureBranches} from './nozzle-back-pressure.js';
 
 function plots(overrides = {}) {
@@ -307,12 +307,17 @@ test('design sizing recovers throat and exit areas from mass flow and either exi
 });
 
 test('supply pressure inverts the forward flow on unchoked and choked branches',()=>{
- const base={...nozzleModeDefaults(defaults('nozzle'),{nozzleSolve:nozzleSolveModes[3]}),
+ const settings={nozzleSolve:nozzleSolveModes[1],nozzlePressureTarget:nozzlePressureTargets.massFlow};
+ const base={...nozzleModeDefaults(defaults('nozzle'),settings),
   p0:600,T0:360,minAreaCm2:3,areaRatio:3};
- assert.equal(base.nozzleSolve,nozzleSolveModes[3]);
- const keys=inputDefinitions('nozzle',base).map(f=>f.key);
+ assert.equal(base.nozzleSolve,settings.nozzleSolve);
+ assert.equal(base.nozzlePressureTarget,settings.nozzlePressureTarget);
+ const fields=inputDefinitions('nozzle',base);
+ assert.equal(fields.find(f=>f.key==='nozzleSolve').options.length,3);
+ assert.ok(fields.find(f=>f.key==='nozzlePressureTarget').options.includes(settings.nozzlePressureTarget));
+ const keys=fields.map(f=>f.key);
  for(const key of ['minAreaCm2','areaRatio','nozzleTargetMassFlow','nozzleAbsoluteBackPressure','T0'])assert.ok(keys.includes(key));
- for(const key of ['p0','backRatio','nozzleTemperatureType','nozzlePressureType'])assert.ok(!keys.includes(key));
+ for(const key of ['p0','backRatio','nozzleExitPressure','nozzleTemperatureType','nozzlePressureType'])assert.ok(!keys.includes(key));
  const forward={...base,nozzleSolve:nozzleSolveModes[0]};
  const onset=calculate('nozzle',forward).result.onset;
  for(const backRatio of [.999,.99,onset,.65,.1]){
@@ -331,7 +336,8 @@ test('supply pressure inverts the forward flow on unchoked and choked branches',
 });
 
 test('Small target mass flows retain a readable pressure difference in SI and US results',()=>{
- const id='nozzle',inputs={...defaults(id),nozzleSolve:nozzleSolveModes[3],minAreaCm2:500,areaRatio:6.79,T0:333.15,nozzleAbsoluteBackPressure:13.111};
+ const id='nozzle',inputs={...defaults(id),nozzleSolve:nozzleSolveModes[1],nozzlePressureTarget:nozzlePressureTargets.massFlow,
+  minAreaCm2:500,areaRatio:6.79,T0:333.15,nozzleAbsoluteBackPressure:13.111};
  const us=createUnitView('US');
  for(const [flow,delta] of [[.03,.02847206200996],[.2,1.26543350591626]]){
   const data=calculate(id,{...inputs,nozzleTargetMassFlow:flow});
@@ -341,4 +347,15 @@ test('Small target mass flows retain a readable pressure difference in SI and US
   assert.equal(us.row(difference).unit,'psi');
   near(us.row(difference).value,delta/6894.757293168,1e-14);
  }
+});
+
+test('Old mass-flow supply cases map to the shared reservoir-pressure mode',()=>{
+ const legacy={...defaults('nozzle'),nozzleSolve:'Supply pressure for target mass flow',
+  nozzlePressureTarget:nozzlePressureTargets.onset,nozzleAbsoluteBackPressure:13.111,nozzleTargetMassFlow:110.72,
+  minAreaCm2:500,areaRatio:6.789620535714286,T0:333.15};
+ const migrated=normalizeNozzleSolveMode(legacy);
+ assert.deepEqual(migrated,{...legacy,nozzleSolve:nozzleSolveModes[1],nozzlePressureTarget:nozzlePressureTargets.massFlow});
+ assert.equal(nozzleModeDefaults(defaults('nozzle'),legacy).nozzlePressureTarget,nozzlePressureTargets.massFlow);
+ assert.deepEqual(calculate('nozzle',legacy),calculate('nozzle',migrated));
+ near(calculate('nozzle',legacy).result.p0/1000,1000,.05);
 });
