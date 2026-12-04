@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {calculatorModes, conicalInputs} from './appendix-calculator.js';
 import {geometryInputKeys} from './compact-geometry.js';
+import {automaticPressure} from './critical-mach-pressure.js';
 import {fannoSystemMode} from './fanno-system.js';
 import {fannoRayleighMode} from './fanno-rayleigh.js';
 import {ductFrictionInputs, heatedFrictionMode} from './heated-friction-duct.js';
@@ -26,7 +27,8 @@ test('airfoil reference dimensions and cone body angles belong to geometry, with
   assert.deepEqual(visibleGeometry('cone', {bodyGeometry:'Wedge', nearbyWall:'Below wedge'}), ['bodyGeometry', 'nearbyWall', 'wallDistance', 'thetaCone']);
   assert.deepEqual(visibleGeometry('airfoil', {airfoilShape:'Flat plate'}), ['airfoilShape', 'airfoilMethod', 'bookAirfoilChord', 'airfoilSpan']);
   assert.deepEqual(visibleGeometry('airfoil', {airfoilShape:'Connected flat plates'}), ['airfoilShape', 'airfoilMethod', 'airfoilSpan']);
-  assert.deepEqual(visibleGeometry('critical-mach'), ['criticalNacaCode']);
+  assert.deepEqual(visibleGeometry('critical-mach'), []);
+  assert.deepEqual(visibleGeometry('critical-mach', {criticalPressureSource:automaticPressure}), ['criticalNacaCode']);
 });
 
 test('nozzle and duct geometry follows the chosen design and dimensional input options', () => {

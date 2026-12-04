@@ -7,6 +7,8 @@ import {calculate, chapters, defaults, inputDefinitions} from './labs.js';
 import {chartSVG} from './graphics.js';
 import {plotOptions} from './plot-options.js';
 
+const automaticInputs = (patch = {}) => ({...defaults('critical-mach'), criticalPressureSource: automaticPressure, ...patch});
+
 test('each Chapter 9 correction gives a distinct sonic crossing for the same pressure input', () => {
  const expected = [0.6235950054, 0.6032137495, 0.5771217558];
  const gamma = 1.4;
@@ -29,20 +31,23 @@ test('the critical Mach lab keeps the airfoil route first and exposes only its r
  const chapter = chapters.find(([number]) => number === 9);
  assert.deepEqual(chapter[3], ['airfoil', 'critical-mach']);
  const id = 'critical-mach';
- const automaticFields = inputDefinitions(id, defaults(id));
+ const automaticFields = inputDefinitions(id, automaticInputs());
  assert.deepEqual(automaticFields.map(({key}) => key),
   ['fluid', 'gamma', 'criticalPressureSource', 'criticalNacaCode', 'criticalAlpha', 'compressibilityCorrection']);
  assert.ok(automaticFields[0].options.includes('Custom gas'));
  assert.equal(automaticFields[1].readOnly, true);
- const inputs = {...defaults(id), criticalPressureSource: manualPressure};
+ const inputs = defaults(id);
  assert.deepEqual(inputDefinitions(id, inputs).map(({key}) => key),
   ['fluid', 'gamma', 'criticalPressureSource', 'minimumIncompressibleCp', 'compressibilityCorrection']);
  const customGamma = inputDefinitions(id, {...inputs, fluid: 'Custom gas'}).find(({key}) => key === 'gamma');
  assert.equal(customGamma.readOnly, false);
- assert.equal(inputs.compressibilityCorrection, criticalMachMethods[0]);
+ assert.deepEqual([inputs.criticalNacaCode, inputs.criticalAlpha, inputs.criticalPressureSource, inputs.minimumIncompressibleCp,
+  inputs.gamma, inputs.compressibilityCorrection], ['0012', 0, manualPressure, -.43, 1.4, compareCriticalMach]);
  const data = calculate(id, inputs);
- assert.equal(data.rows[0].value, data.result.mach);
- assert.equal(data.rows[1].value, data.result.pressureCoefficient);
+ assert.equal(data.result.pressureInput, null);
+ assert.deepEqual(data.result.corrections.map(result => Number(result.mach.toFixed(5))), [.73711, .72290, .70005]);
+ assert.equal(data.rows[0].value, data.result.corrections[0].mach);
+ assert.equal(data.rows[1].value, data.result.corrections[0].pressureCoefficient);
  assert.equal(plotOptions(data)[0].chart, data.chart);
  assert.throws(() => calculate(id, {...inputs, minimumIncompressibleCp: 0}), /negative value/);
  assert.throws(() => calculate(id, {...inputs, gamma: 1}), /greater than 1/);
@@ -81,7 +86,7 @@ test('comparison shows the same three solutions on one chart with a shared sonic
 });
 
 test('automatic mode uses the minimum measured pressure of both surfaces at the exact angle', async () => {
- const id = 'critical-mach', inputs = {...defaults(id), criticalAlpha: 2.9, compressibilityCorrection: compareCriticalMach};
+ const id = 'critical-mach', inputs = automaticInputs({criticalNacaCode: '4412', criticalAlpha: 2.9});
  const points = (min, at) => Array.from({length: 11}, (_, i) => [i / 10, i === at ? min : 0]);
  const fixture = JSON.stringify({source: {type: 'experiment'}, mach: .059, reynolds: 1.8e6, cases: [
   {alphaDeg: 2, branch1: points(-4, 3), branch2: points(-3, 4)},
@@ -111,7 +116,7 @@ test('automatic mode uses the minimum measured pressure of both surfaces at the 
 });
 
 test('symmetric NACA 0012 uses the zero-angle zone without consuming the next angle', async () => {
- const inputs = {...defaults('critical-mach'), criticalNacaCode: '0012'};
+ const inputs = automaticInputs({criticalNacaCode: '0012'});
  const points = Array.from({length: 11}, (_, i) => `${i / 10} ${i === 2 ? -.42 : 0}`).join('\n');
  const fixture = `# Upper surface only\nvariables="x/c","cp"\nzone, t="alpha=0"\n${points}\nzone, t="alpha=10"\n0.1 -5\n`;
  const match = await readPublishedPressure(inputs, async () => fixture);
@@ -134,7 +139,7 @@ test('the new sources supply measured minima at the documented angles', async ()
  let downloads = 0;
  const read = async () => { downloads++; throw Error('Offline'); };
  for (const {code, alpha, cp, x, side, label, download} of cases) {
-  const inputs = {...defaults(id), criticalNacaCode: code, criticalAlpha: alpha};
+  const inputs = automaticInputs({criticalNacaCode: code, criticalAlpha: alpha});
   const measurement = await readPublishedPressure(inputs, read);
   assert.equal(measurement.measuredCp, cp);
   assert.equal(measurement.cp, cp * Math.sqrt(1 - measurement.source.mach ** 2));
@@ -144,7 +149,7 @@ test('the new sources supply measured minima at the documented angles', async ()
   assert.match(measurement.source.dataUrl, download);
   assert.equal(calculate(id, inputs, measurement).result.pressureInput.kind, 'published');
  }
- const inputs = {...defaults(id), criticalNacaCode: '2412', criticalAlpha: 4};
+ const inputs = automaticInputs({criticalNacaCode: '2412', criticalAlpha: 4});
  assert.equal(await readPublishedPressure(inputs, read), null);
  assert.equal(calculate(id, inputs).result.pressureInput.alpha, 4);
  assert.equal(downloads, 0);
@@ -161,7 +166,7 @@ const aspireFixture = (mach, nearNose = 0) => {
 };
 
 test('ASPIRE reads both surfaces and uses the Mach in the CSV rather than the rounded file tag', async () => {
- const inputs = {...defaults('critical-mach'), criticalNacaCode: 'NACA 0015', criticalAlpha: 0};
+ const inputs = automaticInputs({criticalNacaCode: 'NACA 0015', criticalAlpha: 0});
  const read = async url => {
   assert.match(url, /NACA%200015_A0_M0\.13_Re1\.5e6_A\.csv$/);
   return aspireFixture(.12);
@@ -179,7 +184,7 @@ test('ASPIRE reads both surfaces and uses the Mach in the CSV rather than the ro
 });
 
 test('the alternate report for 4412 runs after an unavailable primary source', async () => {
- const inputs = {...defaults('critical-mach'), criticalAlpha: 1.2};
+ const inputs = automaticInputs({criticalNacaCode: '4412', criticalAlpha: 1.2});
  const requests = [];
  const match = await readPublishedPressure(inputs, async url => {
   requests.push(url);
@@ -195,7 +200,7 @@ test('the alternate report for 4412 runs after an unavailable primary source', a
 });
 
 test('NACA 4412 does not use a geometric tunnel angle as its 2D angle', async () => {
- const id = 'critical-mach', inputs = {...defaults(id), criticalAlpha: 4};
+ const id = 'critical-mach', inputs = automaticInputs({criticalNacaCode: '4412', criticalAlpha: 4});
  assert.deepEqual(publishedPressureAngles('4412'), [-11, -10.9, -10.8, -7.5, -7.4, -7.3, -7.2, -5.7, -5.6, -5.4, -4, -3.9, -3.7, -2.3, -2.2, -2, -.6, -.5, 1.2, 2.9, 6.3, 6.4, 9.9, 10, 13.8]);
  let requests = 0;
  const published = await readPublishedPressure(inputs, async () => { requests++; });
@@ -208,7 +213,7 @@ test('NACA 4412 does not use a geometric tunnel angle as its 2D angle', async ()
 });
 
 test('Pinkerton table data retain the effective Reynolds number and geometric angle', async () => {
- const inputs = {...defaults('critical-mach'), criticalAlpha: -10.8};
+ const inputs = automaticInputs({criticalNacaCode: '4412', criticalAlpha: -10.8});
  const match = await readPublishedPressure(inputs);
  assert.equal(match.source.tunnelAlpha, -12);
  assert.equal(match.alpha, -10.8);
@@ -225,7 +230,7 @@ test('Pinkerton table data retain the effective Reynolds number and geometric an
 });
 
 test('missing, unavailable and mismatched measurements fall back to the existing Wing AeroStruct panel solution', async () => {
- const id = 'critical-mach', inputs = {...defaults(id), criticalAlpha: -.6};
+ const id = 'critical-mach', inputs = automaticInputs({criticalNacaCode: '4412', criticalAlpha: -.6});
  const unavailable = await readPublishedPressure(inputs, async () => { throw Error('Offline'); });
  assert.equal(unavailable, null);
  const {result} = calculate(id, inputs, unavailable);
@@ -244,7 +249,7 @@ test('missing, unavailable and mismatched measurements fall back to the existing
 });
 
 test('The panel minimum reports both surfaces only for symmetric sections at zero incidence', () => {
- const id = 'critical-mach', inputs = {...defaults(id), criticalPressureSource: automaticPressure};
+ const id = 'critical-mach', inputs = automaticInputs();
  const pressure = (code, alpha) => calculate(id, {...inputs, criticalNacaCode: code, criticalAlpha: alpha}, null).result.pressureInput;
  const symmetric = pressure('0012', 0);
  assert.equal(symmetric.kind, 'panel');

@@ -56,9 +56,10 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261204-channel-plot-axes';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261204-naca0012-critical-mach';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
+import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
 const coneBookPreset={
  bodyGeometry:'Cone',fluid:'Air',M:2,thetaCone:9,p1:7,T1:217,
@@ -269,7 +270,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261204-channel-plot-axes',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261204-naca0012-critical-mach',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -344,8 +345,9 @@ function openLab(){
    const saved=id==='foundations'?restoreCalculatorPitotInputs(stored):stored;
    for(const key in inputs)if(key in saved)inputs[key]=saved[key];
    if(id==='critical-mach'&&!Object.hasOwn(saved,'criticalPressureSource')&&
-      typeof saved.minimumIncompressibleCp==='number'&&saved.minimumIncompressibleCp!==defaults(id).minimumIncompressibleCp){
-    inputs.criticalPressureSource='Enter Cp manually';
+      typeof saved.minimumIncompressibleCp==='number'){
+    inputs.criticalPressureSource=saved.minimumIncompressibleCp===-.9?automaticPressure:manualPressure;
+    if(!Object.hasOwn(saved,'criticalNacaCode'))inputs.criticalNacaCode='4412';
    }
    if(id==='wall'&&canonicalExample(saved.bookExample)==='6-7')inputs.bookExample='6–7';
    if(id==='nozzle'){
@@ -2124,6 +2126,9 @@ function syncRayleighHeat(){
 
 function renderExamples(){
  const box=$('examplesPanel');let entries=[];
+ if(id==='critical-mach')entries=[{
+  value:'naca-0012',label:'NACA 0012',note:'At zero angle of attack, low-speed wind-tunnel data give a minimum pressure coefficient of −0.43.',inputs:defaults(id),
+ }];
  if(id==='tube')entries=[{value:'7–1',label:'Moving normal shock',note:'Air is initially at rest at 300 K and the shock pressure ratio is 10. Find the shock and induced gas speeds, then follow the reflection at the closed end.',inputs:movingNormalShockPreset}];
  if(id==='tube')entries.push({value:'7–2',label:'Single-stage piston',note:'A piston moving at 150 m/s compresses stationary air at 298 K. Find the resulting shock speed.',inputs:pistonExamplePresets['Single-stage piston']});
  if(id==='tube')entries.push({value:'7–3',label:'Two successive shocks',note:'The piston speed in helium rises from 25 to 50 m/s after 1 s. Find where and when the shocks merge, then follow the reflected wave.',inputs:pistonExamplePresets['Two-stage piston']});
@@ -2261,6 +2266,7 @@ function exampleInputs(entry){
 function exampleInputKeys(preset){
  const displayFields=['nozzleView','plotProperty','cornerView','mocStation','mocLines','comparisonStation','trackingStation'];
  if(id==='airfoil'&&preset.bookExample==='6–12')displayFields.push('airfoilMethod');
+ if(id==='critical-mach')displayFields.push('compressibilityCorrection');
  const keys=inputDefinitions(id,preset).map(field=>field.key).filter(key=>!displayFields.includes(key));
  if(id==='wall')keys.push('wallShape','boundaryMode','customInteraction');
  if(id==='airfoil')keys.push('geometryInput','lowerSegments');
