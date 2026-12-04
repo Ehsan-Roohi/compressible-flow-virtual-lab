@@ -8,6 +8,7 @@ import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from '.
 import {finiteTubeMode} from './finite-tube.js';
 import {createUnitView} from './unit-system.js';
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js';
+import {channelTrackingPlots} from './channel-plots.js';
 import {deg} from './physics.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(a),Math.abs(b)));
 test('Every registered experiment offers distinct finite selectable plots with units',()=>{
@@ -87,12 +88,25 @@ test('The regular reflection example offers only the pressure–deflection diagr
  assert.match(plots[0].chart.ylabel,/^p\/p/);
  assert.deepEqual(experimentPlotSetups(plots),[]);
 });
+test('Custom wall offers the pressure–deflection diagram across layouts and methods',()=>{
+ const single={...defaults('wall'),wallShape:'Custom wall',wallSegments:[{angle:-5,length:1}]};
+ const channel={...single,...trackingPreset('fans')};
+ const straight={...channel,wallSegments:[{angle:0,length:4}],upperWallSegments:[{angle:0,length:4}]};
+ for(const inputs of [single,{...single,channelSolver:'Method of characteristics'},channel,
+  {...channel,channelSolver:'Method of characteristics'},{...channel,channelSolver:'Compare both'},straight]){
+  const plots=plotOptions(calculate('wall',inputs));
+  assert.deepEqual(plots.map(plot=>plot.key),['pressure-turning']);
+  assert.equal(plots[0].chart.xlabel,'Flow direction θ (°)');
+  assert.match(plots[0].chart.ylabel,/^p\/p/);
+  assert.deepEqual(experimentPlotSetups(plots),[]);
+  assert.match(chartSVG(plots[0].chart).svg,/<svg/);
+ }
+});
 test('Tracked channels plot shock jumps at their actual centreline crossing locations',()=>{
  const inputs={...defaults('wall'),...trackingPreset('regular-reflection'),trackingStation:.5};
  const d=calculate('wall',inputs);
- const [axial,section,shocks,polar]=experimentPlotSetups(plotOptions(d));
- assert.deepEqual([axial.key,section.key,shocks.key,polar.key],
-  ['channel-axial','channel-section','channel-shocks','channel-polar']);
+ const [axial,section,shocks]=experimentPlotSetups(channelTrackingPlots(d.result,inputs.trackingStation));
+ assert.deepEqual([axial.key,section.key,shocks.key],['channel-axial','channel-section','channel-shocks']);
  const mach=axial.plots.find(o=>o.key==='channel-axial-M');
  const centre=mach.chart.series.find(s=>s.name==='Channel centreline').points;
  const [incident,reflected]=d.result.tracking.events;
@@ -130,12 +144,12 @@ test('Tracked section charts stop at the last accepted station and omit unavaila
   upperWallSegments:[{angle:5,length:6}],trackingStation:1};
  const d=calculate('wall',inputs);
  assert.equal(d.result.status,'partial');
- const [axial,transverse]=experimentPlotSetups(plotOptions({...d,inspectTrackingEvent:true}));
+ const [axial,transverse]=experimentPlotSetups(channelTrackingPlots(d.result,inputs.trackingStation));
  const extent=d.result.tracking.endX/d.result.geometry.end;
  for(const series of axial.plots[0].chart.series)near(series.points.at(-1)[0],extent);
  assert.equal(transverse.plots[0].conditions,`Section at x/L = ${Number(extent.toPrecision(5))}.`);
  const straight=calculate('wall',{...inputs,wallSegments:[{angle:0,length:6}],upperWallSegments:[{angle:0,length:6}]});
- assert.ok(!experimentPlotSetups(plotOptions(straight)).some(s=>s.key==='channel-shocks'));
+ assert.ok(!experimentPlotSetups(channelTrackingPlots(straight.result,inputs.trackingStation)).some(s=>s.key==='channel-shocks'));
 });
 test('airfoil cross plots align the same model and surface',()=>{
  const inputs={...defaults('airfoil'),airfoilMethod:'Compare both'};

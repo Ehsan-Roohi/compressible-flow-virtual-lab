@@ -44,7 +44,7 @@ import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tab
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,experimentPlotSetups} from './plot-options.js?v=20261204-reflection-pressure-angle';
+import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261204-custom-wall-pressure-angle';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261129-supply-pressure-difference';
@@ -1556,13 +1556,13 @@ function receiveConeSweep(data){
  coneSweeps.set(name,{key:data.coneSweep,plots:data.plots,error:data.error});
  if(current?.id==='foundations'&&calculatorMode(current)===calculatorModes.conical)updatePlotChoices();
 }
-function experimentChartView(original){
+function experimentChartView(original,fixedAxes){
  const selected=experimentXSelections.get(id);
  const setups=experimentPlotSetups(original).map(setup=>({...setup,axes:experimentXAxisOptions(setup.plots)}));
  const preferred=original.find(o=>o.key===plotSelection[id])??setups[0]?.plots[0]??original[0];
  const setup=setups.find(s=>s.axes.some(o=>o.key===selected))??setups.find(s=>s.plots.includes(preferred));
  const plots=setup?.plots??original;
- const axes=setup?.axes??experimentXAxisOptions(original);
+ const axes=fixedAxes?[]:setup?.axes??experimentXAxisOptions(original);
  const preferredPlot=plots.includes(preferred)?preferred:plots[0];
  activeExperimentXAxis=axes.some(o=>o.key===selected)?selected:preferredPlot&&plotCoordinateAxis(preferredPlot);
  const setupSelect=$('plotSetup');
@@ -1584,7 +1584,8 @@ function updatePlotChoices(){
  surfaceToggle.textContent=surfaceOpen?'Hide flow plots':'Plot flow properties';
  surfaceToggle.setAttribute('aria-expanded',String(surfaceOpen));
  const original=flowPlots(current,currentPlotTime());
- const view=isCalculator?calculatorChartView(original):experimentChartView(original);
+ const fixedAxes=isCustomWall(current);
+ const view=isCalculator?calculatorChartView(original):experimentChartView(original,fixedAxes);
  chartChoices=view.plots.map(unitView.plot);
  const select=$('plotQuantity'),label=$('plotYAxisLabel'),xSelect=$('plotXAxis');
  const showAxis=view.showAxis;
@@ -1612,7 +1613,7 @@ function updatePlotChoices(){
  const preferred=isCalculator?calculatorYSelections.get(calculatorPlotFamily):plotSelection[id];
  plotSelection[id]=chartChoices.find(o=>o.key===preferred)?.key??chartChoices[0].key;
  select.value=plotSelection[id];
- select.hidden=label.hidden=false;
+ select.hidden=label.hidden=fixedAxes;
  renderSelectedPlot();
 }
 function renderSelectedPlot(){

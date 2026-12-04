@@ -14,11 +14,11 @@ import {ductLongitudinalPlots,rayleighDistributionNote,fannoDistributionNote} fr
 import {bodyPlots} from './wedge-cone.js?v=20261203-wedge-flow-properties';
 import {comparisonPlots} from './channel-comparison.js?v=20261120-wall-methods';
 import {channelTrackingPlots} from './channel-plots.js?v=20261204-channel-plot-profiles';
-import {regularReflectionExample} from './wave-tracker.js?v=20261203-regular-reflection-default';
 import {regularChannelPlots} from './regular-channel.js?v=20261120-moc-slip-angle';
 import {mocProfilePlots} from './channel-moc.js?v=20261120-wall-methods';
 import {channelPlots} from './wave-channel.js?v=20261109-wedge-cone';
 import {wallPlots} from './wave-wall.js?v=20261109-wedge-cone';
+import {activeChapter6WallGeometry} from './chapter6-book.js?v=20261128-normal-shock-labels';
 import {airfoilPlots} from './airfoil.js?v=20261128-lab-axes';
 import {sonicRelations} from './reference-relations.js?v=20261109-wedge-cone';
 import {linspace,deg,rad,isentropic,isentropicRelations,state,normalShock,obliqueShock,expansion,rayleighRatios,fannoRatios,linearAirfoil} from './physics.js';
@@ -241,7 +241,9 @@ export function experimentPlotSetups(plots){
  })).filter(setup=>setup.plots.length);
 }
 
-function trackedPlotOptions(d){
+export const isCustomWall=({id,inputs})=>id==='wall'&&activeChapter6WallGeometry(inputs)==='Custom wall';
+
+function trackedPlotOptions(d,pressureOnly){
  const result={...d.result};
  if(result.finalStreamMatch&&!d.inspectTrackingEvent){
   const source={...d,result:result.finalStreamMatch};
@@ -252,8 +254,14 @@ function trackedPlotOptions(d){
  const source={...d,result};
  const turning=pressureTurningPlot(source);
  const polar=turning?annotateTurningRegions(source,turning):null;
- if(d.inputs.bookExample===regularReflectionExample)
-  return polar?[polar]:[];
+ if(pressureOnly){
+  if(polar)return [polar];
+  if(result.status!=='ok'||result.tracking.events.length)return [];
+  const label='Pressure–deflection diagram';
+  return [{key:'pressure-turning',label,chart:{title:label,xlabel:'Flow direction θ (°)',ylabel:'p/p₁',
+   scatter:true,zeroBaseline:false,series:[{name:'Uniform flow',points:[[deg(result.s1.theta),1]]}],
+  }}];
+ }
  const profiles=channelTrackingPlots(result,d.inputs.trackingStation);
  return polar?[{...polar,plotSetup:'channel-polar'},...profiles]:profiles;
 }
@@ -303,16 +311,17 @@ export function plotOptions(d,time=.001,{expandNozzleWall=false,includeSurfacePl
  if(d.id==='airfoil'||d.id==='cone'&&d.inputs.bodyGeometry==='Wedge')
   return includeSurfacePlots?basePlotOptions(d,time):[];
  if(d.result.multiRamp)return basePlotOptions(d,time);
+ const pressureOnly=isCustomWall(d);
  if(d.result.wallReference){
   const source={...d,result:d.result.wallReference};
   const turning=source.result.ramjet?ramjetPlots(source.result)[0]:pressureTurningPlot(source);
-  const plots=basePlotOptions(d,time);
+  const plots=pressureOnly?[]:basePlotOptions(d,time);
   if(turning)plots.push(annotateTurningRegions(source,{...turning,label:source.result.shockFan?
    'Pressure–deflection · Shock–Expansion':'Pressure–deflection · analytical reference'}));
   return plots;
  }
- if(d.result.tracking)return trackedPlotOptions(d);
- if(d.id==='collision'||d.result.shockFan){
+ if(d.result.tracking)return trackedPlotOptions(d,pressureOnly);
+ if(pressureOnly||d.id==='collision'||d.result.shockFan){
   const turning=pressureTurningPlot(d);
   return turning?[annotateTurningRegions(d,turning)]:[];
  }
