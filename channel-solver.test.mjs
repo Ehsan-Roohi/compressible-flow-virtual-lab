@@ -3,7 +3,7 @@ import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js'
 import {channelHeightModes,countShockReflections} from './channel-height.js';
 import {geometryInputKeys} from './compact-geometry.js';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js';
-import {defaults,calculate,inputDefinitions} from './labs.js';import {chapter6Example} from './regular-channel.js';
+import {defaults,calculate,inputDefinitions,trackingShockDetails} from './labs.js';import {chapter6Example} from './regular-channel.js';
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js';
 import {reflectedShockAngleToWall,selectTrackingEvent,trackingInspectionHTML} from './wave-tracker-tables.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(a),Math.abs(b)));
@@ -39,6 +39,21 @@ test('Mach 3.6 sea-level reflection preset solves the incident wave and one refl
  near(reflected.after.theta,0);
  assert.equal(reflectedShockAngleToWall(incident),null);
  assert.deepEqual(result.regions,{'Region 1':result.s1,'Region 2':incident.after,'Region 3':reflected.after});
+ const shocks=trackingShockDetails(result,{all:true});
+ assert.deepEqual(shocks.map(s=>s.title),['Incident shock · 1 → 2','Reflected shock · 2 → 3']);
+ for(const [index,shock]of shocks.entries()){
+  const wave=result.tracking.events[index].waves[0];
+  const ratio=label=>shock.rows.find(r=>r.label===label).ratio;
+  near(ratio('Static pressure p'),wave.after.p/wave.before.p);
+  near(ratio('Static temperature T'),wave.after.T/wave.before.T);
+  near(ratio('Density ρ'),wave.after.rho/wave.before.rho);
+  near(ratio('Stagnation pressure p₀'),wave.after.p0/wave.before.p0);
+  near(shock.extra.find(row=>row.label==='Shock angle β to upstream flow').value,wave.beta*180/Math.PI);
+ }
+ near(shocks[1].extra.find(row=>row.label==='Reflected shock angle Φ to wall').value,17.5120470699);
+ selectTrackingEvent(result,incident.index);
+ assert.equal(trackingShockDetails(result,{all:true}).length,2);
+ assert.equal(trackingShockDetails(result).length,1);
 });
 test('MOC keeps its own isentropic method and controls',()=>{
  const x={...defaults('wall'),...trackingPreset('fans'),channelSolver:'Method of characteristics',mocResolution:31},d=calculate('wall',x);assert.ok(d.result.moc);assert.ok(!d.result.tracking);const fields=inputDefinitions('wall',x);assert.ok(fields.some(f=>f.key==='mocResolution'));assert.ok(!fields.some(f=>f.key==='trackingStep'));
@@ -77,6 +92,7 @@ test('Direct channel height counts shock impacts at walls separately from other 
  const fan=calculate('wall',{...defaults('wall'),...trackingPreset('fans')});
  assert.ok(fan.result.tracking.events.some(e=>e.type==='Wall reflection'));
  assert.equal(countShockReflections(fan.result.tracking),0);
+ assert.deepEqual(trackingShockDetails(fan.result,{all:true}),[]);
 });
 
 test('Target shock reflections yield verified inlet heights and estimated ranges through the exit',()=>{

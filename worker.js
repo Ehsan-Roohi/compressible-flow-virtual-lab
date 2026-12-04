@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261203-regular-reflection-default';
+import {calculate} from './labs.js?v=20261204-tracked-shock-ratios';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261203-oblique-ratio-inputs';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 

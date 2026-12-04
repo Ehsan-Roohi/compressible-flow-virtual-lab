@@ -24,7 +24,7 @@ import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './cha
 import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261117-example-numbers';
 import {channelHeightModes,channelHeightLimits,channelSupportsHeightDesign,countShockReflections,solveChannelHeight} from './channel-height.js?v=20261203-channel-height-by-reflections';
 import {solveWaveTracker,trackingPlots} from './wave-tracker.js?v=20261109-wedge-cone';
-import {defaultTrackingEvent,selectTrackingEvent,trackingSummaryRows} from './wave-tracker-tables.js?v=20261203-regular-reflection-default';
+import {defaultTrackingEvent,reflectedShockAngleToWall,selectTrackingEvent,trackingSummaryRows} from './wave-tracker-tables.js?v=20261203-regular-reflection-default';
 import {solveRegularChannel,regularChannelPlots} from './regular-channel.js?v=20261120-moc-slip-angle';
 import {solveChannelMOC,mocProfilePlots} from './channel-moc.js?v=20261120-wall-methods';
 import {fittedShockFanSlipLayer} from './channel-moc-shocks.js?v=20261120-moc-slip-angle';
@@ -894,5 +894,21 @@ export function calculate(id,x,publishedPressure){
  return {id,inputs:x,gas:workingGas,model:result.ramjet?'Two successive weak oblique shocks · regular reflection from a horizontal wall':result.bodyLab?(result.bodyComparison?'2D wedge at selected incidence · axisymmetric cone at zero incidence':'2D symmetric wedge · weak attached shocks and centered expansions'):result.comparison?'Shock–Expansion and numerical MOC · common-domain comparison':id==='nozzle'?nozzleInfo(x).model:id==='wall'&&result.tracking?'Shock–Expansion · direct jump/polar relations · downstream propagation with finite expansion fronts':id==='wall'&&result.interaction?'Regular shock interaction · exact shock/expansion relations · matched pressure and slip direction':id==='wall'&&result.moc?.fitted?'Rotational numerical MOC · fitted regular shocks · streamline stagnation-pressure transport':id==='wall'&&result.moc?'Numerical isentropic 2D method of characteristics · shock-free expanding channels':id==='wall'&&result.channel?'Steady 2D custom channel · local wall streams · first-interaction limit':labs[id].model,result,rows,shockDetails,chart,scene,checks,notice,version:'0.1.0'};
 }
 
-export function trackingShockDetails(r){const e=r.tracking?.events.find(e=>e.index===r.selectedTrackingEvent);return (e?.waves??[]).filter(w=>w.kind==='Oblique shock').map((w,i)=>shockStateSection({kind:'oblique',title:`E${e.index} · ${e.type} · shock ${i+1}`,location:`x = ${Number(e.x.toPrecision(6))} m · y = ${Number(e.y.toPrecision(6))} m`,before:w.before,after:w.after,gamma:r.gamma,R:r.R,extra:[{label:'Shock angle β',value:p.deg(w.beta),unit:'°'},{label:'Flow turn',value:p.deg(w.after.theta-w.before.theta),unit:'°'}]}));}
-
+export function trackingShockDetails(r,{all=false}={}){
+ const events=r.tracking?.events??[];
+ const selected=all?events:events.filter(e=>e.index===r.selectedTrackingEvent);
+ const regionNumbers=new Map(Object.entries(r.regions).map(([name,z])=>[z.stateId,name.replace(/^Region /,'')]));
+ return selected.flatMap(e=>e.waves.filter(w=>w.kind==='Oblique shock').map((w,i)=>{
+  const before=regionNumbers.get(w.before.stateId),after=regionNumbers.get(w.after.stateId);
+  const name=e.type==='Wall corner'?'Incident shock':e.type==='Wall reflection'?'Reflected shock':`Interaction shock ${i+1}`;
+  const title=all?(before&&after?`${name} · ${before} → ${after}`:`E${e.index} · ${name}`):`E${e.index} · ${e.type} · shock ${i+1}`;
+  const wallAngle=all?reflectedShockAngleToWall(e):null;
+  const extra=[
+   {label:all?'Shock angle β to upstream flow':'Shock angle β',value:p.deg(w.beta),unit:'°'},
+   ...(wallAngle===null?[]:[{label:'Reflected shock angle Φ to wall',value:wallAngle,unit:'°'}]),
+   {label:'Flow turn',value:p.deg(w.after.theta-w.before.theta),unit:'°'},
+  ];
+  return {...shockStateSection({kind:'oblique',title,location:`x = ${Number(e.x.toPrecision(6))} m · y = ${Number(e.y.toPrecision(6))} m`,
+   before:w.before,after:w.after,gamma:r.gamma,R:r.R,extra}),eventIndex:e.index};
+ }));
+}

@@ -479,6 +479,19 @@ body[data-lab="foundations"] .visual-column{container-type:inline-size}
 body:is([data-lab="rayleigh"],[data-lab="fanno"],[data-lab="normal"]) .region-table:has(thead th:nth-child(3):last-child) { min-width: 0; }
 .flow-relations-panel td, .flow-relations-panel th { padding-block: 5px; }
 .result-row, .result-row:first-child { padding-block: 6px; }
+.tracked-shock-state summary{
+  cursor:pointer;
+  font-weight:600;
+  color:var(--ink);
+}
+.tracked-shock-state p{margin-block:5px}
+.tracked-shock-state dl>div{
+  align-items:baseline;
+  border-bottom:1px solid var(--line);
+  padding-block:var(--result-row-padding);
+  font-size:var(--result-text-size);
+}
+.tracked-shock-state dd{white-space:nowrap}
 .output-column #results{display:block}
 .output-column :is(.result-row,.calculator-groups .isentropic-grid>div,.flow-relations-panel :is(th,td),.shock-state :is(th,td)){
   padding-block:var(--result-row-padding);
