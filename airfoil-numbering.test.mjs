@@ -29,7 +29,14 @@ test('Flat plate uses regions 1–5 consistently in the figure, tables and conto
   const d=calculate('airfoil',{...defaults('airfoil'),airfoilShape:'Flat plate',alpha});
   const svg=sceneSVG(d.scene,d.inputs).svg,html=airfoilTables(d.result,String),sample=airfoilFieldSampler(d.result).sample;
   assert.deepEqual([...svg.matchAll(/data-airfoil-region="([^"]+)"/g)].map(m=>m[1]).sort(),['1','2','3','4','5']);
-  for(const n of ['2','3','4','5'])assert.ok(html.includes(`scope="row">${n}</th>`));
+  const regionNumbers=markup=>[...(markup.match(/<table aria-label="Flow properties by region">.*?<\/table>/)?.[0]??'')
+   .matchAll(/scope="row">(\d+)<\/th>/g)].map(m=>m[1]);
+  assert.deepEqual(regionNumbers(html),['1','2','3','4','5']);
+  assert.doesNotMatch(html,/Flow angle|Trailing-edge flow properties|Flow properties by surface region/);
+  const comparison=calculate('airfoil',{...d.inputs,airfoilMethod:'Compare both'}).result;
+  assert.deepEqual(regionNumbers(airfoilTables(comparison,String,{coefficientsOnly:true})),['1','2','3','4','5']);
+  const unresolved={...d.result,trailingEdge:{status:'unsupported',reason:'No matched state'}};
+  assert.deepEqual(regionNumbers(airfoilTables(unresolved,String)),['1','2','3']);
   assert.equal(sample(-.1,0).region,'1');assert.equal(sample(.5,.02).region,'2');assert.equal(sample(.5,-.02).region,'3');
   const y=Math.tan(d.result.trailingEdge.phi)*.1;
   assert.equal(sample(1.1,y+.002).region,'4');assert.equal(sample(1.1,y-.002).region,'5');
@@ -68,7 +75,20 @@ test('Airfoil comparison results can show just the aerodynamic coefficients',()=
 test('Wave details follow the panel sequence on flat plates and custom airfoils',()=>{
  const base={...defaults('airfoil'),airfoilMethod:'Shock–Expansion',alpha:4};
  const flat=calculate('airfoil',{...base,airfoilShape:'Flat plate'}).result;
- assert.deepEqual(airfoilWaveChanges(flat).map(w=>[w.from,w.to]),[['1','2'],['1','3'],['2','4'],['3','5']]);
+ const flatWaves=airfoilWaveChanges(flat);
+ assert.deepEqual(flatWaves.map(w=>[w.from,w.to]),[['1','2'],['1','3'],['2','4'],['3','5']]);
+ const solvedWaves=[...flat.nonlinear.waves,...flat.trailingEdge.waves];
+ for(const [i,wave] of flatWaves.entries()){
+  const {before,after}=solvedWaves[i];
+  const ratios=wave.rows.map(row=>row.ratio);
+  const expected=['M','p','T','rho','u','p0','T0'].map(key=>after[key]/before[key]);
+  assert.equal(ratios.length,expected.length);
+  ratios.forEach((value,j)=>assert.ok(Math.abs(value-expected[j])<1e-12));
+ }
+ const flatDetails=airfoilWaveDetails(flatWaves,String);
+ assert.match(flatDetails,/Downstream \/ upstream/);
+ assert.match(flatDetails,/Shock angle β/);
+ assert.doesNotMatch(flatDetails,/Flow angle|>Before<|>After<|>Δ</);
  const custom=calculate('airfoil',{...base,airfoilShape:'Custom panels',geometryInput:'Coordinates'}).result;
  const waves=airfoilWaveChanges(custom);
  assert.ok(waves.some(w=>w.from==='U1'&&w.to==='U2'));

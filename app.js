@@ -40,7 +40,8 @@ import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selec
 import {probeTracking} from './wave-tracker-graphics.js?v=20261118-wave-density';
 import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult} from './chapter6-book.js?v=20261128-normal-shock-labels';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
-import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261121-total-loads';
+import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261204-flat-plate-regions';
+import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
@@ -1339,8 +1340,9 @@ function renderFlowRelations(d){
 function renderAirfoilPanel(d,coefficientsOnly){
  const box=$('airfoilPanel'),regions=$('airfoilWavePanel'),panels=[box,regions];
  box.hidden=d.id!=='airfoil';
+ const flat=!box.hidden&&isFlatPlate(d.result);
  const waves=!box.hidden?airfoilWaveChanges(d.result):[];
- regions.hidden=box.hidden;
+ regions.hidden=box.hidden||flat&&(!d.result.models.includes('nonlinear')||d.result.nonlinear.status!=='ok');
  if(regions.hidden)regions.replaceChildren();
  if(box.hidden){box.replaceChildren();delete box.dataset.caseKey;return;}
  const caseKey=[d.inputs.bookExample,d.inputs.airfoilShape,d.inputs.airfoilMethod].join('|');
@@ -1357,13 +1359,18 @@ function renderAirfoilPanel(d,coefficientsOnly){
  const angle=matched?(Math.abs(trailing.slipAngle)<1e-10?0:trailing.slipAngle):null;
  const angleLabel=trailing?.interfaceKind==='Common streamline'?'Common flow angle φ':'Slip-line angle φ';
  const method='Local Shock–Expansion match · angle to horizontal';
- regions.innerHTML=`<div class="card-head"><h2 id="airfoilWaveTitle">${waves.length?'Changes across waves':'Trailing edge'}</h2></div>
-  <div class="result-row" title="${method}"><span class="result-label">${angleLabel}</span><span class="result-value">${matched?fmt(angle,6):'Unavailable'}${matched?'<small>°</small>':''}</span></div>
-  <p class="airfoil-empty">${matched?method:'No accepted trailing-edge match.'}</p>`+airfoilWaveDetails(waves,fmt);
- addDataExport(regions,'waves',()=>({
-  trailingEdge:{property:angleLabel,value:angle,unit:'°',interface:trailing?.interfaceKind??null,status:trailing?.status??'unavailable',method},
-  waves:waves.flatMap(({from,to,kind,beta,rows})=>rows.map(row=>({from,to,kind,beta,...row})))
- }));
+ if(!regions.hidden){
+  const heading=flat?'Wave property ratios':waves.length?'Changes across waves':'Trailing edge';
+  const summary=flat
+   ?waves.length?'':'<p class="airfoil-empty">No shocks or expansion waves for this case.</p>'
+   :`<div class="result-row" title="${method}"><span class="result-label">${angleLabel}</span><span class="result-value">${matched?fmt(angle,6):'Unavailable'}${matched?'<small>°</small>':''}</span></div>
+     <p class="airfoil-empty">${matched?method:'No accepted trailing-edge match.'}</p>`;
+  regions.innerHTML=`<div class="card-head"><h2 id="airfoilWaveTitle">${heading}</h2></div>`+summary+airfoilWaveDetails(waves,fmt);
+  if(!flat||waves.length)addDataExport(regions,'waves',()=>({
+   ...(!flat?{trailingEdge:{property:angleLabel,value:angle,unit:'°',interface:trailing?.interfaceKind??null,status:trailing?.status??'unavailable',method}}:{}),
+   waves:waves.flatMap(({from,to,kind,beta,rows})=>rows.map(row=>({from,to,kind,beta,...row})))
+  }));
+ }
  const book=d.chapter6Book;
  if(book&&!coefficientsOnly){
   const section=box.querySelector('.card');

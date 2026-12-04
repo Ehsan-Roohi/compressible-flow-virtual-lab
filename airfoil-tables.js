@@ -1,4 +1,4 @@
-import {airfoilRegionLabel} from './airfoil-region-labels.js?v=20261115-plate-regions';
+import {airfoilRegionLabel,isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 
 function table(label,headers,rows) {
   const head=headers.map(h=>`<th scope="col">${h}</th>`).join('');
@@ -12,10 +12,21 @@ function detail(key,title,content) {
   return `<details class="airfoil-detail" data-airfoil-detail="${key}"><summary>${title}</summary>${content}</details>`;
 }
 
+function flowStateTable(r,label,number,{includeWake=false}={}) {
+  const states=[['1',r.freestream,'—'],...r.nonlinear.panels.map(p=>[p.id,p,p.wave])];
+  const trailing=r.trailingEdge;
+  if(includeWake&&trailing?.status==='ok')states.push(
+    ['TE-U+',trailing.upper.after,trailing.upper.kind],['TE-L+',trailing.lower.after,trailing.lower.kind]);
+  const rows=states.map(([key,z,wave])=>[airfoilRegionLabel(r,key),
+    ...[z.M,z.p/1000,z.T,z.rho,z.u,z.p0/1000,z.T0].map(number),wave]);
+  return table(label,['Region','M','p (kPa)','T (K)','ρ (kg/m³)','u (m/s)','p₀ (kPa)','T₀ (K)','Wave'],rows);
+}
+
 export function airfoilTables(r,fmt,{coefficientsOnly=false}={}) {
   const number=v=>Number.isFinite(v)?fmt(v,6):'—';
   const models=r.models.filter(model=>r[model].status==='ok');
   const hasSE=models.includes('nonlinear'),hasLinear=models.includes('linear');
+  const flat=isFlatPlate(r);
   const tableModels=coefficientsOnly?r.models:models;
   const both=tableModels.includes('nonlinear')&&tableModels.includes('linear');
   const methodHeaders=tableModels.map(model=>model==='linear'?'Linearized':'Shock–Expansion');
@@ -51,22 +62,23 @@ export function airfoilTables(r,fmt,{coefficientsOnly=false}={}) {
     }
     content.push(table('Aerodynamic coefficient comparison',['Quantity',...methodHeaders],rows));
   }
-  if(coefficientsOnly)return content.join('')+'</section>';
-  if(r.models.includes('nonlinear')&&!hasSE)
+  if(coefficientsOnly&&!flat)return content.join('')+'</section>';
+  if(!coefficientsOnly&&r.models.includes('nonlinear')&&!hasSE)
     content.push(`<p class="airfoil-empty">Shock–Expansion unavailable. ${r.nonlinear.reason}</p>`);
   if(hasSE&&r.trailingEdge?.status!=='ok')
     content.push(`<p class="airfoil-empty"><strong>Trailing-edge matching</strong> · Not resolved: ${r.trailingEdge?.reason??'No accepted trailing-edge state.'}</p>`);
+  if(flat&&hasSE){
+    const label='Flow properties by region';
+    content.push(`<div class="card-head"><h2>${label}</h2></div>`+flowStateTable(r,label,number,{includeWake:true}));
+  }
+  if(coefficientsOnly)return content.join('')+'</section>';
 
   if(models.length){
     const cpRows=r.geometry.panels.map(p=>coefficientRow(airfoilRegionLabel(r,p.id),z=>z.panels.find(panel=>panel.id===p.id)?.Cp));
     const cpHeaders=methodHeaders.map(name=>`C<sub>p</sub> · ${name}`);
     let surface=table('Surface pressure coefficients',['Region',...cpHeaders],cpRows);
-    if(hasSE){
-      const rows=[['1',r.freestream,'—'],...r.nonlinear.panels.map(p=>[airfoilRegionLabel(r,p.id),p,p.wave])]
-        .map(([region,z,wave])=>[region,...[z.M,z.p/1000,z.T,z.rho,z.u,z.p0/1000,z.T0].map(number),wave]);
-      surface+=table('Flow properties by surface region',['Region','M','p (kPa)','T (K)','ρ (kg/m³)','u (m/s)','p₀ (kPa)','T₀ (K)','Wave'],rows);
-    }
-    content.push(detail('surface',hasSE?'Surface pressures and flow properties':'Surface pressure coefficients',surface));
+    if(hasSE&&!flat)surface+=flowStateTable(r,'Flow properties by surface region',number);
+    content.push(detail('surface',hasSE&&!flat?'Surface pressures and flow properties':'Surface pressure coefficients',surface));
   }
   if(hasLinear){
     const rows=r.linear.potential.map(p=>[airfoilRegionLabel(r,p.id),`${number(p.x0)} – ${number(p.x1)}`,
@@ -79,7 +91,7 @@ export function airfoilTables(r,fmt,{coefficientsOnly=false}={}) {
     content.push(detail('potential','Surface potential · linearized',
       key+table('Linearized surface potential',['Region','Chord interval, ξ','Potential, ψ(ξ)'],rows)));
   }
-  if(hasSE&&r.trailingEdge?.status==='ok'){
+  if(hasSE&&!flat&&r.trailingEdge?.status==='ok'){
     const t=r.trailingEdge;
     const states=[['TE-U−',t.upper.before,'Incoming upper stream'],['TE-L−',t.lower.before,'Incoming lower stream'],
       ['TE-U+',t.upper.after,t.upper.kind],['TE-L+',t.lower.after,t.lower.kind]];
@@ -95,6 +107,7 @@ export function airfoilTables(r,fmt,{coefficientsOnly=false}={}) {
 
 export function airfoilWaveChanges(r) {
   if(!r.models.includes('nonlinear')||r.nonlinear.status!=='ok')return [];
+  const flat=isFlatPlate(r);
   const upstream={Upper:'1',Lower:'1'},transitions=new Map();
   for(const w of r.nonlinear.waves){
     transitions.set(w.id,[upstream[w.side],w.id]);
@@ -102,17 +115,19 @@ export function airfoilWaveChanges(r) {
   }
   for(const w of r.trailingEdge?.waves??[])transitions.set(w.id,[upstream[w.side],w.id+'+']);
   const properties=[
-    ['Mach number',z=>z.M],['Static pressure (kPa)',z=>z.p/1000],
-    ['Static temperature (K)',z=>z.T],['Density (kg/m³)',z=>z.rho],
-    ['Speed (m/s)',z=>z.u],['Flow angle (°)',z=>z.theta*180/Math.PI],
-    ['Stagnation pressure (kPa)',z=>z.p0/1000],['Stagnation temperature (K)',z=>z.T0]
+    ['Mach number','',z=>z.M],['Static pressure','kPa',z=>z.p/1000],
+    ['Static temperature','K',z=>z.T],['Density','kg/m³',z=>z.rho],['Speed','m/s',z=>z.u],
+    ...(!flat?[['Flow angle','°',z=>z.theta*180/Math.PI]]:[]),
+    ['Stagnation pressure','kPa',z=>z.p0/1000],['Stagnation temperature','K',z=>z.T0]
   ];
   return [...r.nonlinear.waves,...(r.trailingEdge?.waves??[])]
     .filter(w=>w.kind!=='No wave')
     .map(w=>{
       const [from,to]=transitions.get(w.id).map(key=>airfoilRegionLabel(r,key));
-      const rows=properties.map(([property,read])=>{
-        const before=read(w.before),after=read(w.after),delta=after-before;
+      const rows=properties.map(([label,unit,read])=>{
+        const before=read(w.before),after=read(w.after);
+        if(flat)return {property:label,ratio:after/before};
+        const property=unit?`${label} (${unit})`:label,delta=after-before;
         const change=Math.abs(delta)<=8*Number.EPSILON*Math.max(1,Math.abs(before),Math.abs(after))?0:delta;
         return {property,before,after,change};
       });
@@ -125,6 +140,8 @@ export function airfoilWaveDetails(waves,fmt) {
   return waves.map(({key,from,to,kind,beta,rows})=>{
     const name=`${from} → ${to} · ${kind}`;
     const note=beta===null?'':`<p class="control-hint">Shock angle β = ${fmt(beta,6)}°</p>`;
+    if(Object.hasOwn(rows[0],'ratio'))return detail('wave-'+key,name,note+table(name,['Property','Downstream / upstream'],
+      rows.map(({property,ratio})=>[property,fmt(ratio,6)])));
     return detail('wave-'+key,name,note+table(name,['Property','Before','After','Δ'],
       rows.map(({property,before,after,change})=>[property,fmt(before,5),fmt(after,5),fmt(change,4)])));
   }).join('');
