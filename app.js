@@ -38,7 +38,7 @@ import {channelSolverName} from './channel-solver.js?v=20261114-custom-final';
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261203-regular-reflection-default';
 import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261203-regular-reflection-default';
 import {probeTracking} from './wave-tracker-graphics.js?v=20261118-wave-density';
-import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult} from './chapter6-book.js?v=20261128-normal-shock-labels';
+import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult} from './chapter6-book.js?v=20261204-flat-plate-comparison';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
 import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261204-flat-plate-regions';
 import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
@@ -2260,6 +2260,7 @@ function exampleInputs(entry){
 
 function exampleInputKeys(preset){
  const displayFields=['nozzleView','plotProperty','cornerView','mocStation','mocLines','comparisonStation','trackingStation'];
+ if(id==='airfoil'&&preset.bookExample==='6–12')displayFields.push('airfoilMethod');
  const keys=inputDefinitions(id,preset).map(field=>field.key).filter(key=>!displayFields.includes(key));
  if(id==='wall')keys.push('wallShape','boundaryMode','customInteraction');
  if(id==='airfoil')keys.push('geometryInput','lowerSegments');

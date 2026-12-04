@@ -22,7 +22,7 @@ test('Bent geometry allows an off-center bend and rejects invalid height or posi
 });
 
 
-test('Example dropdown loads the connected plate and Chapter 9 triangular airfoil from the book',()=>{
+test('Airfoil example dropdown loads the flat plate, connected plate and triangular airfoil',()=>{
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8'),start=source.indexOf('function renderExamples(){'),end=source.indexOf('\nfunction knownRayleighData',start),elements=new Map();
  const $=id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);};let solves=0;
  const context=vm.createContext({unitView:createUnitView(),$,inputDefinitions,structuredClone,updateExampleSelection:undefined,id:'airfoil',inputs:defaults('airfoil'),defaults,presetSegments,chapter6BookExamples,stopSweep(){},renderInputs(){},solve(){solves++;},sweepFinished:false,sweepPositioned:false,request:0,timer:undefined,clearTimeout(){}});
@@ -45,6 +45,22 @@ test('Example dropdown loads the connected plate and Chapter 9 triangular airfoi
  context.updateExampleSelection();
  assert.equal($('exampleSelect').value,'6–15');
  assert.equal($('exampleNote').hidden,false);
+ assert.match(menu,/<option value="6–12"[^>]*>Example 3 · Inclined flat plate/);
+ $('exampleSelect').onchange({target:{value:'6–12'}});
+ assert.equal(context.inputs.airfoilMethod,'Compare both');
+ const flat=context.inputs;
+ assert.deepEqual([flat.airfoilShape,flat.M,flat.alpha],['Flat plate',2.6,5]);
+ const {linear,nonlinear,models}=calculate('airfoil',flat).result;
+ assert.deepEqual(models,['linear','nonlinear']);
+ const alpha=5*Math.PI/180,beta=Math.sqrt(flat.M**2-1);
+ near(linear.CL,4*alpha/beta);near(linear.CD,4*alpha**2/beta);
+ assert.equal(nonlinear.status,'ok');
+ for(const [method,model] of [['Linearized theory','linear'],['Shock–Expansion','nonlinear']]){
+  flat.airfoilMethod=method;
+  assert.deepEqual(calculate('airfoil',flat).result.models,[model]);
+  context.renderExamples();
+  assert.match($('examplesPanel').innerHTML,/<option value="6–12" selected>Example 3/);
+ }
  $('exampleSelect').onchange({target:{value:'9-7'}});
  const airfoil=context.inputs;
  assert.deepEqual(Array.from($('examplesPanel').innerHTML.matchAll(/value="6–(\d+)"/g),m=>Number(m[1])),[10,11,12,13,14,15]);

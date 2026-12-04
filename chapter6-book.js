@@ -30,7 +30,7 @@ export const chapter6BookExamples=[
  entry(11,'Symmetric diamond airfoil at Mach 2.5',
   'Steady flow over the 4 m chord diamond at zero incidence. The included angle is 10° (5° per face). The figure uses normalized chord coordinates.',
   {...airfoil,...diamond(5),M:2.5,alpha:0,p1:100,T1:293,bookAirfoilChord:4},'airfoil'),
- entry(12,'Inclined flat plate','Find lift and wave drag at Mach 2.6 and 5° incidence. Pressure and temperature are reference values.',{...airfoil,airfoilShape:'Flat plate',M:2.6,alpha:5},'airfoil'),
+ entry(12,'Inclined flat plate','Compare lift and wave drag from shock–expansion and linearized theory at Mach 2.6 and 5° incidence. Pressure and temperature are reference values.',{...airfoil,airfoilShape:'Flat plate',airfoilMethod:'Compare both',M:2.6,alpha:5},'airfoil'),
  entry(13,'Diamond-airfoil forces','Find the four panel pressure coefficients and the lift and drag per unit span for the 1 m chord. Inlet temperature is a reference value.',{...airfoil,...diamond(8),M:3,alpha:4,p1:101,bookAirfoilChord:1},'airfoil'),
  entry(14,'Triangular airfoil','Two 5° upper panels meet above a flat lower surface. Find lift and drag at Mach 2.4 and 15° incidence.',{...airfoil,airfoilShape:'Asymmetric double wedge',geometryInput:'Angles & lengths',upperSegments:[{angle:5,length:.5/Math.cos(rad(5))}],lowerSegments:[],M:2.4,alpha:15},'airfoil'),
  entry(15,'Connected flat plates','Two zero-thickness panels with a mid-chord bend of h/c = 0.12. Inspect the waves at all three stations and the wave-drag coefficient.',{...airfoil,airfoilShape:'Connected flat plates',geometryInput:'Angles & lengths',M:2.5,alpha:4.2,upperSegments:[{angle:bentPlateAngle,length:bentPlateLength},{angle:-bentPlateAngle,length:bentPlateLength}]},'airfoil')
