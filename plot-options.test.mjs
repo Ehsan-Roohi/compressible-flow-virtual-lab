@@ -104,6 +104,9 @@ test('Tracked channels plot shock jumps at their actual centreline crossing loca
  assert.equal(transverse.at(-1)[0],1);
  assert.equal(transverse[1][0],transverse[2][0]);
  assert.deepEqual(transverse.map(p=>p[1]),[incident.after.M,incident.after.M,inputs.M1,inputs.M1]);
+ const stagnationTemperature=section.plots.find(o=>o.key==='channel-section-T0');
+ assert.ok(stagnationTemperature.chart.series[0].points.every(([,value])=>value===d.result.s1.T0));
+ assert.ok(!experimentXAxisOptions(section.plots).some(axis=>axis.key==='quantity:channel-section-T0'));
  const beta=shocks.plots.find(o=>o.key==='channel-shocks-beta').chart.series[0].points;
  const phi=shocks.plots.find(o=>o.key==='channel-shocks-phi').chart.series[0].points;
  assert.deepEqual(beta.slice(1),[[2,deg(reflected.waves[0].beta)]]);
