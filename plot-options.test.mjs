@@ -2,11 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {calculate,defaults,labs} from './labs.js';
-import {plotOptions,ductPlotSetups} from './plot-options.js';
+import {plotOptions,ductPlotSetups,experimentPlotSetups} from './plot-options.js';
 import {chartSVG} from './graphics.js';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js';
 import {finiteTubeMode} from './finite-tube.js';
 import {createUnitView} from './unit-system.js';
+import {trackingPreset} from './wave-tracker.js';
+import {deg} from './physics.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(a),Math.abs(b)));
 test('Every registered experiment offers distinct finite selectable plots with units',()=>{
  for(const id of Object.keys(labs)){
@@ -76,6 +78,53 @@ test('nozzle cross plots pair the matching sides of a normal shock',()=>{
  assert.ok(i>0);
  assert.deepEqual(states.slice(i-1,i+1),[[m[i-1][1],p[i-1][1]],[m[i][1],p[i][1]]]);
  assert.ok(!experimentPlotsOnAxis(plots,'quantity:nozzle-M').some(o=>o.key==='nozzle-book-pressure'));
+});
+test('Tracked channels plot shock jumps at their actual centreline crossing locations',()=>{
+ const inputs={...defaults('wall'),...trackingPreset('regular-reflection'),trackingStation:.5};
+ const d=calculate('wall',inputs);
+ const [axial,section,shocks,polar]=experimentPlotSetups(plotOptions(d));
+ assert.deepEqual([axial.key,section.key,shocks.key,polar.key],
+  ['channel-axial','channel-section','channel-shocks','channel-polar']);
+ const mach=axial.plots.find(o=>o.key==='channel-axial-M');
+ const centre=mach.chart.series.find(s=>s.name==='Channel centreline').points;
+ const [incident,reflected]=d.result.tracking.events;
+ const halfwaySlope=Math.tan(incident.after.theta)/2;
+ const firstCross=.5*inputs.channelHeight/(Math.tan(incident.waves[0].beta)-halfwaySlope);
+ const secondSlope=Math.tan(reflected.before.theta-reflected.waves[0].beta);
+ const secondCross=(.5*inputs.channelHeight-secondSlope*reflected.x)/(halfwaySlope-secondSlope);
+ near(centre[1][0],firstCross/d.result.geometry.end);
+ near(centre[3][0],secondCross/d.result.geometry.end);
+ assert.deepEqual(centre.map(p=>p[1]),[inputs.M1,inputs.M1,incident.after.M,incident.after.M,reflected.after.M,reflected.after.M]);
+ const pressure=experimentPlotsOnAxis(axial.plots,'quantity:channel-axial-M').find(o=>o.key==='channel-axial-p');
+ assert.deepEqual(pressure.chart.series[0].points.slice(1,3),[
+  [inputs.M1,d.result.s1.p/1000],[incident.after.M,incident.after.p/1000],
+ ]);
+ const transverse=section.plots[0].chart.series[0].points;
+ assert.equal(transverse[0][0],0);
+ assert.equal(transverse.at(-1)[0],1);
+ assert.equal(transverse[1][0],transverse[2][0]);
+ assert.deepEqual(transverse.map(p=>p[1]),[incident.after.M,incident.after.M,inputs.M1,inputs.M1]);
+ const beta=shocks.plots.find(o=>o.key==='channel-shocks-beta').chart.series[0].points;
+ const phi=shocks.plots.find(o=>o.key==='channel-shocks-phi').chart.series[0].points;
+ assert.deepEqual(beta.slice(1),[[2,deg(reflected.waves[0].beta)]]);
+ assert.equal(phi[0][0],2);
+ near(phi[0][1],beta[1][1]-deg(incident.after.theta));
+ const shockPressure=experimentPlotsOnAxis(shocks.plots,'quantity:channel-shocks-beta')
+  .find(o=>o.key==='channel-shocks-pressure');
+ assert.ok(shockPressure.chart.scatter);
+ near(shockPressure.chart.series[0].points[1][1],reflected.after.p/reflected.before.p);
+});
+test('Tracked section charts stop at the last accepted station and omit unavailable shock plots',()=>{
+ const inputs={...defaults('wall'),...trackingPreset('shock-fan'),wallSegments:[{angle:5,length:6}],
+  upperWallSegments:[{angle:5,length:6}],trackingStation:1};
+ const d=calculate('wall',inputs);
+ assert.equal(d.result.status,'partial');
+ const [axial,transverse]=experimentPlotSetups(plotOptions({...d,inspectTrackingEvent:true}));
+ const extent=d.result.tracking.endX/d.result.geometry.end;
+ for(const series of axial.plots[0].chart.series)near(series.points.at(-1)[0],extent);
+ assert.equal(transverse.plots[0].conditions,`Section at x/L = ${Number(extent.toPrecision(5))}.`);
+ const straight=calculate('wall',{...inputs,wallSegments:[{angle:0,length:6}],upperWallSegments:[{angle:0,length:6}]});
+ assert.ok(!experimentPlotSetups(plotOptions(straight)).some(s=>s.key==='channel-shocks'));
 });
 test('airfoil cross plots align the same model and surface',()=>{
  const inputs={...defaults('airfoil'),airfoilMethod:'Compare both'};

@@ -5,7 +5,7 @@ import {nozzleBookPressurePlot} from './nozzle-book.js?v=20261120-example-sequen
 import {analyticalTubeContactPosition,finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity,tubeCellCenter} from './finite-tube.js?v=20261201-full-two-gas-tube';
 import {mixedTubeCellAt} from './tube-multigas.js?v=20261201-full-two-gas-tube';
 import {multiRampPlot} from './multi-ramp-inlet.js?v=20261117-multi-inlet';
-import {defaultTrackingEvent,selectTrackingEvent} from './wave-tracker-tables.js?v=20261115-visible-regions';
+import {defaultTrackingEvent,selectTrackingEvent} from './wave-tracker-tables.js?v=20261203-regular-reflection-default';
 import {annotateTurningRegions} from './turning-region-markers.js?v=20261120-four-shock-polar';
 import {pressureTurningPlot} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {ramjetPlots} from './ramjet-inlet.js?v=20261114-region-markers';
@@ -13,7 +13,7 @@ import {ductTemperatureEntropyPlot} from './duct-entropy.js?v=20261124-heated-fr
 import {ductLongitudinalPlots,rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
 import {bodyPlots} from './wedge-cone.js?v=20261203-wedge-flow-properties';
 import {comparisonPlots} from './channel-comparison.js?v=20261120-wall-methods';
-import {trackingPlots} from './wave-tracker.js?v=20261109-wedge-cone';
+import {channelTrackingPlots} from './channel-plots.js?v=20261204-channel-plot-axes';
 import {regularChannelPlots} from './regular-channel.js?v=20261120-moc-slip-angle';
 import {mocProfilePlots} from './channel-moc.js?v=20261120-wall-methods';
 import {channelPlots} from './wave-channel.js?v=20261109-wedge-cone';
@@ -68,7 +68,7 @@ function basePlotOptions(d,time=.001){
   options.at(-1).sampleFamily=prefix;
  }};
  if(id==='wall'&&r.simpleCorner)return basePlotOptions({...d,id:r.cornerKind},time);
- if(id==='wall')return withSampleFamily(r.comparison?comparisonPlots(r,x.comparisonStation):r.tracking?trackingPlots(r,x.trackingStation):r.interaction?regularChannelPlots(r):r.moc?mocProfilePlots(r,x.mocStation):r.channel?channelPlots(r):wallPlots(r),'wall-profile');
+ if(id==='wall')return withSampleFamily(r.comparison?comparisonPlots(r,x.comparisonStation):r.interaction?regularChannelPlots(r):r.moc?mocProfilePlots(r,x.mocStation):r.channel?channelPlots(r):wallPlots(r),'wall-profile');
  if(id==='airfoil')return withSampleFamily(airfoilPlots(r),'airfoil-surface');
  if(['rayleigh','fanno'].includes(id))options.push(...withSampleFamily(ductLongitudinalPlots(id,r),'duct-axial-profile'));
  const original={key:'overview',label:d.chart.title,chart:d.chart};if(!['foundations','rayleigh','fanno','balances','oblique'].includes(id))options.push(original);
@@ -227,6 +227,33 @@ export function ductPlotSetups(plots){
  })).filter(setup=>setup.plots.length);
 }
 
+const channelSetupLabels={
+ 'channel-axial':'Along the channel',
+ 'channel-section':'Across the channel',
+ 'channel-shocks':'Shock properties',
+ 'channel-polar':'Pressure–deflection diagram',
+};
+export function experimentPlotSetups(plots){
+ if(!plots.some(plot=>plot.plotSetup))return ductPlotSetups(plots);
+ return Object.entries(channelSetupLabels).map(([key,label])=>({
+  key,label,plots:plots.filter(plot=>plot.plotSetup===key),
+ })).filter(setup=>setup.plots.length);
+}
+
+function trackedPlotOptions(d){
+ const result={...d.result};
+ if(result.finalStreamMatch&&!d.inspectTrackingEvent){
+  const source={...d,result:result.finalStreamMatch};
+  const turning=pressureTurningPlot(source);
+  return turning?[annotateTurningRegions(source,turning)]:[];
+ }
+ selectTrackingEvent(result,result.selectedTrackingEvent??defaultTrackingEvent(result));
+ const source={...d,result};
+ const turning=pressureTurningPlot(source);
+ const profiles=channelTrackingPlots(result,d.inputs.trackingStation);
+ return turning?[{...annotateTurningRegions(source,turning),plotSetup:'channel-polar'},...profiles]:profiles;
+}
+
 function ductPlotOptions(data,time){
  const {id,inputs,result:r,gas,rows}=data;
  const rayleigh=id==='rayleigh';
@@ -280,7 +307,13 @@ export function plotOptions(d,time=.001,{expandNozzleWall=false,includeSurfacePl
    'Pressure–deflection · Shock–Expansion':'Pressure–deflection · analytical reference'}));
   return plots;
  }
- if(d.id==='collision'||d.result.shockFan||d.result.tracking){let source=d;if(d.result.finalStreamMatch)source={...d,result:d.result.finalStreamMatch};else if(d.result.tracking){const result={...d.result};selectTrackingEvent(result,defaultTrackingEvent(result));source={...d,result};}const turning=pressureTurningPlot(source);return turning?[annotateTurningRegions(source,turning)]:[];}const plots=basePlotOptions(d,time),turning=pressureTurningPlot(d);const expansion=d.id==='expansion'||d.result.simpleCorner&&d.result.cornerKind==='expansion';
+ if(d.result.tracking)return trackedPlotOptions(d);
+ if(d.id==='collision'||d.result.shockFan){
+  const turning=pressureTurningPlot(d);
+  return turning?[annotateTurningRegions(d,turning)]:[];
+ }
+ const plots=basePlotOptions(d,time),turning=pressureTurningPlot(d);
+ const expansion=d.id==='expansion'||d.result.simpleCorner&&d.result.cornerKind==='expansion';
  const formulas={overview:'ν(M) = √((γ+1)/(γ−1)) atan√((γ−1)(M²−1)/(γ+1)) − atan√(M²−1)\nν(M₂) = ν(M₁) + |θ₂ − θ₁|', 'wave-p':'p₂/p₁ = [(1 + (γ−1)M₁²/2)/(1 + (γ−1)M₂²/2)]^(γ/(γ−1))','wave-T':'T₂/T₁ = (1 + (γ−1)M₁²/2)/(1 + (γ−1)M₂²/2)','wave-rho':'ρ₂/ρ₁ = (T₂/T₁)^(1/(γ−1))','wave-p0':'p₀₂/p₀₁ = 1 (isentropic expansion)','wave-speed':'u₂/u₁ = (M₂/M₁) √(T₂/T₁)','pressure-turning':'p/p₁ = [(1 + (γ−1)M₁²/2)/(1 + (γ−1)M(θ)²/2)]^(γ/(γ−1)); ν(M(θ)) − ν(M₁) = |θ − θ₁|'};
  const choices=turning?(turning.chart.interactionPolar?[turning,...plots]:[...plots,turning]):plots;
  return choices.filter(p=>!expansion||p.key!=='wave-M'&&!p.key.startsWith('wave-dimensional-')).map(p=>annotateTurningRegions(d,expansion?{...p,formula:formulas[p.key]}:p));}

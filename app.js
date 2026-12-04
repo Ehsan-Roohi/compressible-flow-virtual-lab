@@ -44,7 +44,7 @@ import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tab
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,ductPlotSetups} from './plot-options.js?v=20261203-wedge-flow-properties';
+import {plotOptions,experimentPlotSetups} from './plot-options.js?v=20261204-channel-plot-axes';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261129-supply-pressure-difference';
@@ -55,7 +55,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261204-tracked-shock-ratios';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261204-channel-plot-axes';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -263,7 +263,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261204-tracked-shock-ratios',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261204-channel-plot-axes',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -547,6 +547,8 @@ function arrangeGeometryInputs(fields,{editorsOpen,settingsOpen}){
  panel.querySelector('.wall-setup-details').hidden=$('wallSolverSettings').hidden&&$('wallEditors').hidden;
  for(const control of panel.querySelectorAll('input,select,textarea'))control.setAttribute('form','inputs');
  for(const key of ['mocStation','comparisonStation']){const control=$('value-'+key);if(control){$('profileStationControls').append(control.closest('.input-group'));$('profileStationControls').hidden=false;}}
+ const trackingStation=$('value-trackingStation')?.closest('.input-group');
+ if(trackingStation)$('profileStationControls').append(trackingStation);
  if(id==='wall'&&$('value-trackingStep')&&channelSolverName(inputs.channelSolver)==='Shock–Expansion'){
   $('wallSolverSettings').querySelector('summary').textContent='Expansion fan settings';
  }
@@ -1212,8 +1214,8 @@ function renderTrackingPanel(d){
   const update=()=>{$('fittedShockValues').innerHTML=fittedPointHTML(selectedFittedPoint(d.result,$('fittedShockSelect').value,$('fittedShockPosition').value),fmt,d.result.R);displayMeasuredTable($('fittedShockValues'));displayMeasurements($('fittedShockValues'));addDisplayedExports($('fittedShockValues'),'fitted-shock');};
   $('fittedShockSelect').onchange=()=>{$('fittedShockPosition').value=0;update();};$('fittedShockPosition').oninput=update;update();return;
  }
- const panel=$('trackingEventPanel'),chartCard=$('chart').closest('.chart-card');panel.hidden=!d.result.tracking;
- if(panel.hidden){panel.innerHTML='';$('trackingViewControls')?.remove();chartCard.hidden=false;return;}
+ const panel=$('trackingEventPanel');panel.hidden=!d.result.tracking;
+ if(panel.hidden){panel.innerHTML='';$('trackingViewControls')?.remove();return;}
  const final=d.result.finalStreamMatch;
  let views=$('trackingViewControls');
  if(!final){
@@ -1227,7 +1229,6 @@ function renderTrackingPanel(d){
   views.innerHTML=`<label for="trackingSolutionView">Solution view</label><select id="trackingSolutionView"><option value="matching" ${!d.inspectTrackingEvent?'selected':''}>Final-stream matching · schematic</option><option value="events" ${d.inspectTrackingEvent?'selected':''}>Event-driven solution · computed field</option></select><p>${d.inspectTrackingEvent?'Follows successive wave interactions in the actual channel. Expansion fans are discretized; the displayed field may stop before the channel exit.':'Matches pressure and direction of the fully turned uniform streams. This is a separate reference calculation, not a continuation of the event-driven field; its geometry is schematic.'}</p>`;
   $('trackingSolutionView').onchange=()=>{d.inspectTrackingEvent=$('trackingSolutionView').value==='events';renderResult();};
  }
- chartCard.hidden=!!final&&!!d.inspectTrackingEvent;
  if(!d.inspectTrackingEvent){panel.innerHTML=`<div class="final-result-summary"><strong>Final-stream matching · schematic</strong><span>φ = ${fmt(final.slipAngle,6)}° to horizontal · p₄ = p₅ = ${fmt(final.regions[4].p/1000,6)} kPa</span><p>The table and pressure–deflection diagram below belong to this matching reference. Internal shock–fan interactions are not resolved.</p></div>`;return;}
  const events=d.result.tracking.events,drawable=drawableTrackingEvents(d.result);
  panel.innerHTML=`<div class="tracking-event-picker"><label for="trackingEventSelect">Inspect event</label><select id="trackingEventSelect">${events.map(e=>`<option value="${e.index}" ${!drawable.has(e.index)?'disabled':''} ${e.index===d.result.selectedTrackingEvent?'selected':''}>E${e.index} · ${e.type}${e.side?' · '+e.side+' wall':''} · x = ${measure(e.x,'m',5)}${!drawable.has(e.index)?' · downstream field not drawn':''}</option>`).join('')}</select><p class="control-hint">Diagram and table: selected computed event. All angles are measured from the horizontal. Events without drawn downstream regions are unavailable.${d.result.status==='partial'?' The tracked field is incomplete; the stop message applies only to this event-driven calculation.':''}</p></div>`;
@@ -1543,9 +1544,9 @@ function receiveConeSweep(data){
  if(current?.id==='foundations'&&calculatorMode(current)===calculatorModes.conical)updatePlotChoices();
 }
 function experimentChartView(original){
- const preferred=original.find(o=>o.key===plotSelection[id])??original[0];
  const selected=experimentXSelections.get(id);
- const setups=ductPlotSetups(original).map(setup=>({...setup,axes:experimentXAxisOptions(setup.plots)}));
+ const setups=experimentPlotSetups(original).map(setup=>({...setup,axes:experimentXAxisOptions(setup.plots)}));
+ const preferred=original.find(o=>o.key===plotSelection[id])??setups[0]?.plots[0]??original[0];
  const setup=setups.find(s=>s.axes.some(o=>o.key===selected))??setups.find(s=>s.plots.includes(preferred));
  const plots=setup?.plots??original;
  const axes=setup?.axes??experimentXAxisOptions(original);
@@ -1558,7 +1559,8 @@ function experimentChartView(original){
  const xSelect=$('plotXAxis');
  xSelect.replaceChildren(...options);
  xSelect.value=activeExperimentXAxis??'';
- return {plots:experimentPlotsOnAxis(plots,activeExperimentXAxis),showAxis:axes.length>0,showSetup:setups.length>1};
+ return {plots:experimentPlotsOnAxis(plots,activeExperimentXAxis),showAxis:axes.length>0,
+  showSetup:setups.length>1,showTrackingStation:setup?.key==='channel-section'};
 }
 function updatePlotChoices(){
  const isCalculator=current.id==='foundations';
@@ -1580,7 +1582,12 @@ function updatePlotChoices(){
  select.setAttribute('aria-label',label.textContent);
  $('chartPlay').hidden=!current.result.finiteTube;
  $('unsteadyProfileTimeLabel').hidden=true;
- $('chart').closest('.chart-card').hidden=(!chartChoices.length&&!showAxis)||!!(current.result.finalStreamMatch&&current.inspectTrackingEvent);
+ $('chart').closest('.chart-card').hidden=!chartChoices.length&&!showAxis;
+ const trackingStation=$('value-trackingStation')?.closest('.input-group');
+ if(trackingStation){
+  trackingStation.hidden=!view.showTrackingStation;
+  $('profileStationControls').hidden=Array.from($('profileStationControls').children).every(group=>group.hidden);
+ }
  if(!chartChoices.length){
   select.replaceChildren();select.hidden=label.hidden=true;
   $('chart').innerHTML='';$('legend').innerHTML='';
@@ -1659,7 +1666,7 @@ $('plotSetup').onchange=event=>{
  if(!current)return;
  if(current.id==='foundations')calculatorSetupSelections.set(calculatorMode(current),event.target.value);
  else{
-  const setup=ductPlotSetups(flowPlots(current,currentPlotTime())).find(s=>s.key===event.target.value);
+  const setup=experimentPlotSetups(flowPlots(current,currentPlotTime())).find(s=>s.key===event.target.value);
   if(!setup)return;
   const first=setup.plots[0];
   plotSelection[id]=first.key;
