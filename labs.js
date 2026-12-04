@@ -713,6 +713,8 @@ export function calculate(id,x,publishedPressure){
    {label:'Static pressure (kPa)',values:stations.map(z=>z.P/1000)},
    {label:'Static temperature (K)',values:stations.map(z=>z.T)},
   ]};
+  if(nozzleUsesFlowRegime(x)&&x.nozzleFlowRegime===nozzleFlowRegimes.internalShock)
+   result.referenceTable.note='The back-pressure ratio is set at the midpoint of the internal-shock range.';
   if(type==='Converging')rows.push(row('Critical exit pressure',result.onset*result.p0/1000,'kPa'),row('Choking pressure ratio',result.onset,'pᵦ/p₀'));
   else if(type==='Diverging'){
    if(!specified)rows.push(row('Matched outlet pressure',result.backRatio,'pₑ/p₀'));

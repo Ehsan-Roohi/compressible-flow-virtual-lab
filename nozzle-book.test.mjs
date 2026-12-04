@@ -109,7 +109,7 @@ test('The area-ratio example computes the supersonic exit state from the textboo
   assert.ok(!keys.includes('nozzleDesignMach'));
 });
 
-test('Example 10–2 switches isentropic exit regimes without a pressure input',()=>{
+test('Example 10–2 switches nozzle regimes without a pressure input',()=>{
   const {inputs,result}=bookCase('10-2',{backRatio:.7});
   assert.equal(inputs.nozzleBackPressureInput,nozzleBackPressureInputs.regime);
   assert.equal(inputs.nozzleFlowRegime,nozzleFlowRegimes.design);
@@ -123,6 +123,18 @@ test('Example 10–2 switches isentropic exit regimes without a pressure input',
   assert.equal(subsonic.minimumMach,1);
   near(subsonic.Me,.305903834,1e-8);
   near(subsonic.backPressure/1000,94.95799056,1e-8);
+  const atExit=bookCase('10-2',{nozzleFlowRegime:nozzleFlowRegimes.exitShock}).result;
+  assert.equal(atExit.regime,'Normal shock at exit');
+  assert.equal(atExit.shockX,1);
+  assert.equal(atExit.backRatio,atExit.exitShock);
+  const [before,after]=atExit.points.filter(point=>point.x===1);
+  assert.ok(before.M>1&&after.M<1);
+  near(after.P,atExit.backPressure,1e-7);
+  const internal=bookCase('10-2',{nozzleFlowRegime:nozzleFlowRegimes.internalShock}).result;
+  assert.equal(internal.regime,'Internal normal shock');
+  assert.ok(internal.shockX>0&&internal.shockX<1);
+  assert.equal(internal.backRatio,(internal.exitShock+internal.onset)/2);
+  assert.match(internal.referenceTable.note,/midpoint/);
   assert.equal(bookCase('10-2',{areaRatio:3}).result.Me,bookCase('8-2a').result.Me);
   const fields=inputDefinitions('nozzle',inputs);
   assert.deepEqual(fields.find(f=>f.key==='nozzleFlowRegime').options,Object.values(nozzleFlowRegimes));

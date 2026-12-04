@@ -4,6 +4,8 @@ import {bisect,positive,requireValue} from './numerics.js';
 export const nozzleBackPressureInputs={ratio:'Pressure ratio',absolute:'Absolute pressure',regime:'Flow regime'};
 export const nozzleFlowRegimes={
  design:'Supersonic exit · perfectly expanded',
+ exitShock:'Normal shock at exit',
+ internalShock:'Internal normal shock',
  onset:'Sonic throat · subsonic exit',
 };
 export const nozzleBackPressureBranches={choked:'Choked flow',unchoked:'Unchoked or no flow'};

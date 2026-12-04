@@ -45,9 +45,9 @@ export const nozzleExamples = [
     inputs:{nozzleSolve:nozzleSolveModes[2],nozzleDesignTarget:nozzleDesignTargets[1],
       nozzleDesignAreaRatio:10.25,nozzleSizingInput:nozzleSizingInputs[0],p0:5*101.325,T0:600/1.8},
     note:'Find the supersonic exit Mach number, static pressure and static temperature for Aₑ/Aₜ = 10.25, p₀ = 5 atm and T₀ = 600 °R. The throat area is a reference value.'},
-  {value:'10-2', label:'Isentropic nozzle · compare exit regimes',
+  {value:'10-2', label:'Converging–diverging nozzle · flow regimes',
     inputs:{areaRatio:2,p0:101.325,T0:288,nozzleBackPressureInput:nozzleBackPressureInputs.regime,nozzleFlowRegime:nozzleFlowRegimes.design},
-    note:'Compare the throat and exit states for a supersonic exit and for a sonic throat with a subsonic exit. Use Flow regime to switch cases.'},
+    note:'Use Flow regime to compare the two isentropic cases or inspect a normal shock at the exit or inside the nozzle.'},
   {value:'8-1a', label:'Converging nozzle', inputs:{...converging,backRatio:350/500},
     note:'With a 500 kPa reservoir, compare 350 kPa back pressure (pᵦ/p₀ = 0.70, unchoked) with 200 kPa (pᵦ/p₀ = 0.40, choked). Use the pressure sweep or enter the ratio to compare exit Mach and pressure.'},
   {value:'8-2a', label:'Perfectly expanded', inputs:{...cd,backRatio:pressureRatio(machFromArea(3))},
@@ -106,7 +106,9 @@ export function resolveNozzleCase(raw){
     const selection=x.nozzleFlowRegime??nozzleFlowRegimes.design;
     const regime=Object.keys(nozzleFlowRegimes).find(key=>nozzleFlowRegimes[key]===selection);
     requireValue(regime,'Choose a nozzle flow regime.');
-    return {...x,nozzleFlowRegime:selection,backRatio:cdNozzlePressureRatios(x.areaRatio,g)[regime]};
+    const limits=cdNozzlePressureRatios(x.areaRatio,g);
+    const backRatio=regime==='internalShock'?(limits.exitShock+limits.onset)/2:limits[regime];
+    return {...x,nozzleFlowRegime:selection,backRatio};
   }
   if(x.nozzleSolve===nozzleSolveModes[1]&&x.nozzlePressureTarget!==nozzlePressureTargets.massFlow){
     positive(x.nozzleExitPressure,'Back pressure');
