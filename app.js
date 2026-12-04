@@ -1848,7 +1848,13 @@ $('exportJson').onclick=()=>{
  download(exportFilename($('exportJson'),`compressible-flow-${id}`,'json'),JSON.stringify(data,null,2),'application/json');
 };
 $('exportCsv').onclick=()=>{if(!current)return;download(exportFilename($('exportCsv'),`compressible-flow-${id}`,'csv'),'property,value,unit\n'+csvDataRows(current).map(unitView.row).map(r=>[r.label,r.value??'',r.unit].map(csvCell).join(',')).join('\n'),'text/csv');};
-$('exportSvg').onclick=()=>{if(current)download(exportFilename($('exportSvg'),`compressible-flow-${id}`,'svg'),$('scene').innerHTML,'image/svg+xml');};
+// Raster exports: at least 4x the figure size and at least about 3600 px wide (slide and print quality),
+// kept within browser canvas limits (16000 px per side, 60 megapixels).
+function exportScale(width,height){return Math.max(1,Math.min(Math.max(4,3600/width),8,16000/Math.max(width,height),Math.sqrt(6e7/(width*height))));}
+// The flow figure as a standalone SVG: the same serialization and typography as the PNG export, on white.
+function sceneSvg(){const svg=$('scene').querySelector('svg').cloneNode(true);svg.setAttribute('xmlns','http://www.w3.org/2000/svg');const box=svg.viewBox.baseVal;const width=box.width||960,height=box.height||450;svg.setAttribute('width',width);svg.setAttribute('height',height);return {svg,width,height};}
+function sceneSvgText(){const {svg,width,height}=sceneSvg(),box=svg.viewBox.baseVal,bg=document.createElementNS('http://www.w3.org/2000/svg','rect');bg.setAttribute('x',box.width?box.x:0);bg.setAttribute('y',box.width?box.y:0);bg.setAttribute('width',width);bg.setAttribute('height',height);bg.setAttribute('fill','#ffffff');svg.insertBefore(bg,svg.firstChild);return '<?xml version="1.0" encoding="UTF-8"?>\n'+uniformDiagramText(new XMLSerializer().serializeToString(svg));}
+$('exportSvg').onclick=()=>{if(current)download(exportFilename($('exportSvg'),`compressible-flow-${id}`,'svg'),sceneSvgText(),'image/svg+xml;charset=utf-8');};
 function selectNozzleExamplePlot(){
  plotSelection.nozzle=inputs.bookExample==='8-4'?nozzleBookPlotKey:'nozzle-p';
 }
@@ -2003,7 +2009,7 @@ $('copyCaseLink').onclick=async()=>{
 };
 $('guideButton').onclick=()=>{const details=$('modelDetails');details.hidden=!details.hidden;$('guideButton').setAttribute('aria-expanded',String(!details.hidden));};window.addEventListener('hashchange',openLab);openLab();
 
-$('exportPng').onclick=async()=>{if(!current)return;const button=$('exportPng');const name=exportFilename(button,`compressible-flow-${id}`,'png');button.disabled=true;let url;try{const svg=$('scene').querySelector('svg').cloneNode(true);svg.setAttribute('xmlns','http://www.w3.org/2000/svg');const box=svg.viewBox.baseVal;const width=box.width||960,height=box.height||450;svg.setAttribute('width',width);svg.setAttribute('height',height);url=URL.createObjectURL(new Blob([uniformDiagramText(new XMLSerializer().serializeToString(svg))],{type:'image/svg+xml'}));const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url;});const canvas=document.createElement('canvas');canvas.width=width*2;canvas.height=height*2;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('PNG export failed');const link=document.createElement('a'),pngUrl=URL.createObjectURL(blob);link.href=pngUrl;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(pngUrl),1000);}catch(error){alert('Image export failed. Please use SVG or try again.');}finally{if(url)URL.revokeObjectURL(url);button.disabled=false;}};
+$('exportPng').onclick=async()=>{if(!current)return;const button=$('exportPng');const name=exportFilename(button,`compressible-flow-${id}`,'png');button.disabled=true;let url;try{const {svg,width,height}=sceneSvg();url=URL.createObjectURL(new Blob([uniformDiagramText(new XMLSerializer().serializeToString(svg))],{type:'image/svg+xml'}));const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url;});const canvas=document.createElement('canvas');const scale=exportScale(width,height);canvas.width=Math.round(width*scale);canvas.height=Math.round(height*scale);const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('PNG export failed');const link=document.createElement('a'),pngUrl=URL.createObjectURL(blob);link.href=pngUrl;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(pngUrl),1000);}catch(error){alert('Image export failed. Please use SVG or try again.');}finally{if(url)URL.revokeObjectURL(url);button.disabled=false;}};
 
 function saveChartBlob(name,blob){
  const url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -2021,7 +2027,7 @@ async function saveChartImage(button,name,format,{svg,width,height}){
   await new Promise((resolve,reject)=>{
    image.onload=resolve;image.onerror=reject;image.src=url;
   });
-  const scale=Math.min(2,8192/Math.max(width,height),Math.sqrt(16e6/(width*height)));
+  const scale=exportScale(width,height);
   const canvas=document.createElement('canvas');
   canvas.width=Math.max(1,Math.round(width*scale));
   canvas.height=Math.max(1,Math.round(height*scale));
