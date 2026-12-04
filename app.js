@@ -573,6 +573,11 @@ function arrangeCollisionOutput(result){
 }
 function arrangePropertyPanels(){
  arrangeCollisionOutput();
+ const relations=$('flowRelationsPanel');
+ if(id==='nozzle'){
+  const caption=$('fieldLabel').closest('.scene-caption');
+  if(caption.nextElementSibling!==relations)caption.after(relations);
+ }else if(relations.nextElementSibling!==$('results'))$('results').before(relations);
  const table=$('regionTablePanel'),chart=$('chart').closest('.chart-card');
  if(table.nextElementSibling!==chart)chart.before(table);
 }
@@ -1254,6 +1259,14 @@ function hasFannoFrictionAnswer(d){
  return d.result.fullSystem&&(d.result.solvedFor==='Friction parameter'||d.inputs.fannoSystemSolve===fannoSolves[2]);
 }
 function resultSidebarRows(d){
+ if(d.id==='nozzle'&&d.result.referenceTable){
+  const stationRows=['Inlet Mach','Throat Mach','Exit Mach','Exit static pressure','Exit temperature'];
+  const regimeRows=hasNozzleDesignRegimes(d)?[
+   'Choking onset','Shock-at-exit threshold','Design pressure ratio',
+   'Back pressure for perfect expansion','Back pressure for normal shock at exit','Back pressure at onset of choking',
+  ]:[];
+  return d.rows.filter(({label})=>!stationRows.includes(label)&&!regimeRows.includes(label));
+ }
  const lengths=d.result.ductLengths;
  if(!lengths)return d.rows;
  if(!hasFannoFrictionAnswer(d))return lengths;

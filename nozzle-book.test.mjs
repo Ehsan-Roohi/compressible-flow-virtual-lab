@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createContext,runInContext} from 'node:vm';
 import {calculate, defaults, inputDefinitions} from './labs.js';
 import {plotOptions} from './plot-options.js';
 import {chartSVG} from './graphics.js';
@@ -57,6 +59,38 @@ function bookCase(code, overrides={}){
   return calculate('nozzle',{...x,...overrides});
 }
 const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<=tolerance,`${actual} differs from ${expected}`);
+
+test('Nozzle station properties sit below the visualization and replace repeated sidebar rows',()=>{
+  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
+  const move=value=>source.slice(source.indexOf('function '+value[0]+'('),source.indexOf('function '+value[1]+'('));
+  const chart={},results={},relations={nextElementSibling:results},caption={};
+  const elements={fieldLabel:{closest:()=>caption},chart:{closest:()=>chart},results,
+    flowRelationsPanel:relations,regionTablePanel:{nextElementSibling:chart}};
+  caption.after=panel=>{caption.nextElementSibling=panel;panel.nextElementSibling=null;};
+  results.before=panel=>{caption.nextElementSibling=null;panel.nextElementSibling=results;};
+  const view=createContext({id:'nozzle',$:key=>elements[key],nozzleSolveModes,arrangeCollisionOutput(){}});
+  runInContext(move(['arrangePropertyPanels','groupedInputFields'])+move(['resultSidebarRows','nozzleRegimeTable']),view);
+  view.arrangePropertyPanels();
+  assert.equal(caption.nextElementSibling,relations);
+  view.id='normal';
+  view.arrangePropertyPanels();
+  assert.equal(relations.nextElementSibling,results);
+
+  const labels=data=>view.resultSidebarRows(data).map(row=>row.label);
+  const design=bookCase('8-3'),flow=bookCase('8-4'),converging=bookCase('8-1a');
+  for(const data of [design,flow,converging]){
+    const sidebar=labels(data);
+    for(const label of ['Exit Mach','Exit static pressure','Exit temperature','Throat Mach','Inlet Mach'])
+      assert.ok(!sidebar.includes(label),label);
+    assert.ok(sidebar.includes('Mass flow rate'));
+    assert.ok(data.rows.some(row=>row.label==='Exit static pressure'));
+  }
+  assert.ok(labels(flow).includes('Back pressure'));
+  assert.ok(labels(flow).includes('Shock-at-exit threshold'));
+  assert.ok(labels(design).includes('Exit area'));
+  for(const label of ['Design pressure ratio','Back pressure for perfect expansion','Back pressure at onset of choking'])
+    assert.ok(!labels(design).includes(label),label);
+});
 
 test('Chapter 8 presets reproduce the converging, choked throat and internal-shock examples',()=>{
   assert.deepEqual(nozzleExamples.map(e=>e.value),['8-1a','8-2a','8-2b','8-2c','8-3','8-4']);
