@@ -13,7 +13,7 @@ import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=2026
 import {probeAirfoilField} from './airfoil-field.js?v=20261121-airfoil-local-field';
 import {shockFanMode} from './shock-fan-example.js?v=20261118-wave-density';
 import {hasWallMethodChoice} from './wall-methods.js?v=20261120-wall-methods';
-import {changeNormalVelocityInput} from './state-inputs.js?v=20261203-normal-velocity';
+import {changeNormalVelocityInput,normalizeStateInputs} from './state-inputs.js?v=20261203-normal-velocity';
 import {compactTypedInputs} from './typed-inputs.js?v=20261114-compact-inputs';
 import {probeWedgeWall} from './wedge-wall.js?v=20261114-region-markers';
 import {ramjetMode,ramjetLimit} from './ramjet-inlet.js?v=20261114-restored-inlet-text';
@@ -48,7 +48,7 @@ import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
 import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261204-custom-wall-pressure-angle';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261204-nozzle-area-example';
+import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,resolveNozzleCase} from './nozzle-book.js?v=20261204-nozzle-pressure-target';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261203-geometry-controls';
 import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261203-channel-height-by-reflections';
 import {rayleighBookInputs} from './rayleigh-book.js';
@@ -56,7 +56,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261204-naca0012-critical-mach';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261204-nozzle-pressure-target';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -270,7 +270,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261204-naca0012-critical-mach',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261204-nozzle-pressure-target',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -937,7 +937,13 @@ if(id==='nozzle'&&['nozzleDesignTarget','nozzleSizingInput'].includes(x.key)){
    const design=resolveNozzleCase(inputs);
    inputs.nozzleDesignMach=design.nozzleDesignMach;
    inputs.nozzleDesignAreaRatio=design.areaRatio;
+   if(n.value===nozzleDesignTargets[2]){
+    const {p0}=normalizeStateInputs('nozzle',design);
+    inputs.p0=p0;
+    inputs.nozzleDesignBackPressure=p0*design.backRatio;
+   }
   }catch{ /* Keep the last entry for each design target. */ }
+  if(n.value===nozzleDesignTargets[2])inputs.nozzlePressureType='Stagnation pressure';
  }else if(current?.id==='nozzle'&&!solvePending){
   const result=current.result;
   inputs.minAreaCm2=result.minArea*1e4;

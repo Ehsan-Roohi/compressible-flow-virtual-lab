@@ -2,7 +2,7 @@ import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculat
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,resolveNozzleCase} from './nozzle-book.js?v=20261129-supply-pressure-difference';
+import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,resolveNozzleCase} from './nozzle-book.js?v=20261204-nozzle-pressure-target';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
 import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261201-shock-tube-gases';
 import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261201-full-two-gas-tube';
@@ -164,6 +164,7 @@ export const labs={
   input('nozzleExitPressure','Back pressure',47.42,.001,10000,.01,'kPa'),
   input('nozzleDesignMach','Design exit Mach',3.5,1.0001,20,.01,'Mₑ'),
   {...input('nozzleDesignAreaRatio','Design exit-to-throat area ratio',p.areaMach(3.5,1.4),1,Number.MAX_VALUE,'any','Aₑ/Aₜ'),slider:false},
+  {...input('nozzleDesignBackPressure','Design back pressure (absolute)',1000/p.isentropic(3.5,1.4).p0p,0,10000,'any','kPa'),slider:false},
   {...input('nozzleTargetMassFlow','Target mass flow',.5,.000001,1e6,'any','kg/s'),slider:false},
   input('areaRatio','Exit-to-throat area',2,1.01,12,.01,'Aₑ/Aₜ'),
   input('contractionRatio','Inlet-to-exit area',2,1.01,12,.01,'Aᵢ/Aₑ'),
@@ -338,13 +339,15 @@ function experimentInputs(id,x={}){
  const supply=cd&&x.nozzleSolve===nozzleSolveModes[3];
  const specified=nozzleHasSpecifiedBackPressure(x),absolute=nozzleUsesAbsoluteBackPressure(x);
  const sizeByFlow=design&&x.nozzleSizingInput===nozzleSizingInputs[1];
- const targetAreaRatio=x.nozzleDesignTarget===nozzleDesignTargets[1];
+ const designTarget=x.nozzleDesignTarget??nozzleDesignTargets[0];
+ const targetBackPressure=design&&designTarget===nozzleDesignTargets[2];
  return labs.nozzle.inputs.filter(f=>{
   if(f.key==='nozzleSolve')return cd;
   if(['nozzleDesignTarget','nozzleSizingInput'].includes(f.key))return design;
   if(['nozzlePressureTarget','nozzleExitPressure'].includes(f.key))return inverse;
-  if(f.key==='nozzleDesignMach')return design&&!targetAreaRatio;
-  if(f.key==='nozzleDesignAreaRatio')return design&&targetAreaRatio;
+  if(f.key==='nozzleDesignMach')return design&&designTarget===nozzleDesignTargets[0];
+  if(f.key==='nozzleDesignAreaRatio')return design&&designTarget===nozzleDesignTargets[1];
+  if(f.key==='nozzleDesignBackPressure')return targetBackPressure;
   if(f.key==='nozzleTargetMassFlow')return supply||sizeByFlow;
   if(f.key==='nozzleAbsoluteBackPressure')return supply||absolute;
   if(f.key==='nozzleBackPressureInput')return specified;
@@ -361,7 +364,7 @@ function experimentInputs(id,x={}){
   if(f.key==='sonicBranch')return type==='Diverging'&&x.MIn===1;
   return true;
  }).map(f=>{
-  if((sizeByFlow||supply)&&['p0','T0'].includes(f.key))return {...f,stagnationOnly:true};
+  if(((sizeByFlow||supply)&&['p0','T0'].includes(f.key))||(targetBackPressure&&f.key==='p0'))return {...f,stagnationOnly:true};
   if(f.key==='minAreaCm2')return {...f,label:type==='Converging'?'Exit area':type==='Diverging'?'Inlet area':'Throat area'};
   if(type==='Diverging'&&f.key==='backRatio')return {...f,label:'Back-to-inlet stagnation pressure'};
   if(type==='Diverging'&&f.key==='areaRatio')return {...f,label:'Exit-to-inlet area',unit:'Aₑ/Aᵢ'};

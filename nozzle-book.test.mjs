@@ -282,13 +282,14 @@ test('Nozzle modes select the corresponding chapter defaults',()=>{
 });
 
 
-test('design sizing recovers throat and exit areas from mass flow and either exit target',()=>{
+test('design sizing recovers throat and exit areas from mass flow and each exit target',()=>{
  const gamma=1.4,R=287,p0=500,T0=300,target=.5,mach=2.4;
  const throatArea=target/(p0*1000*Math.sqrt(gamma/(R*T0))*
   (2/(gamma+1))**((gamma+1)/(2*(gamma-1))));
  const areaRatio=((2+(gamma-1)*mach**2)/(gamma+1))**((gamma+1)/(2*(gamma-1)))/mach;
+ const backPressure=p0*(1+(gamma-1)*mach**2/2)**(-gamma/(gamma-1));
  const base={...defaults('nozzle'),nozzleSolve:nozzleSolveModes[2],nozzleSizingInput:nozzleSizingInputs[1],
-  gamma,R,p0,T0,nozzleTargetMassFlow:target,nozzleDesignMach:mach,nozzleDesignAreaRatio:areaRatio};
+  gamma,R,p0,T0,nozzleTargetMassFlow:target,nozzleDesignMach:mach,nozzleDesignAreaRatio:areaRatio,nozzleDesignBackPressure:backPressure};
  for(const nozzleDesignTarget of nozzleDesignTargets){
   const inputs={...base,nozzleDesignTarget};
   const {result,rows}=calculate('nozzle',inputs);
@@ -303,7 +304,26 @@ test('design sizing recovers throat and exit areas from mass flow and either exi
   assert.ok(!keys.includes('nozzlePressureType')&&!keys.includes('nozzleTemperatureType'));
   assert.equal(keys.includes('nozzleDesignAreaRatio'),nozzleDesignTarget===nozzleDesignTargets[1]);
   assert.equal(keys.includes('nozzleDesignMach'),nozzleDesignTarget===nozzleDesignTargets[0]);
+  assert.equal(keys.includes('nozzleDesignBackPressure'),nozzleDesignTarget===nozzleDesignTargets[2]);
  }
+});
+
+test('back pressure designs a fully expanded nozzle with the specified throat area and stagnation pressure',()=>{
+ const base=defaults('nozzle');
+ const settings={nozzleSolve:nozzleSolveModes[2],nozzleDesignTarget:nozzleDesignTargets[2]};
+ const template=nozzleModeDefaults(base,settings);
+ assert.equal(template.nozzleDesignTarget,settings.nozzleDesignTarget);
+ const inputs={...template,nozzleDesignBackPressure:13.110919994476024};
+ const {result}=calculate('nozzle',inputs);
+ assert.equal(result.regime,'Ideally expanded');
+ near(result.Me,3.5,1e-10);
+ near(result.exitAreaRatio,6.789620535714286,1e-10);
+ near(result.exitPressure/1000,inputs.nozzleDesignBackPressure,1e-10);
+ const keys=inputDefinitions('nozzle',inputs).map(field=>field.key);
+ assert.ok(keys.includes('p0')&&keys.includes('minAreaCm2')&&!keys.includes('nozzlePressureType'));
+ assert.throws(()=>calculate('nozzle',{...inputs,nozzleDesignBackPressure:0}),/Design back pressure/);
+ assert.throws(()=>calculate('nozzle',{...inputs,nozzleDesignBackPressure:.6*inputs.p0}),/sonic pressure ratio/);
+ assert.throws(()=>calculate('nozzle',{...inputs,nozzleDesignBackPressure:1e-9}),/at most 20/);
 });
 
 test('supply pressure inverts the forward flow on unchoked and choked branches',()=>{
