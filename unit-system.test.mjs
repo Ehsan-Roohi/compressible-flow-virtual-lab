@@ -1,11 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createUnitView} from './unit-system.js';
+import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js';
 import {calculate, defaults, inputDefinitions} from './labs.js';
 import {nozzleModeDefaults, nozzleSolveModes} from './nozzle-book.js';
 
 const near = (actual, expected, relativeTolerance = 1e-10) =>
   assert.ok(Math.abs(actual - expected) <= relativeTolerance * Math.max(1, Math.abs(expected)), `${actual} != ${expected}`);
+
+test('ratio notation belongs to the property label while dimensional units belong to values', () => {
+  for (const [label, symbol] of [
+    ['Pressure ratio', 'p₂/p₁'],
+    ['Back pressure ratio', 'pᵦ/p₀'],
+    ['Stagnation pressure ratio', 'p₀,out/p₀,in'],
+    ['Friction length', 'fᴅ L*/D'],
+    ['Lift-to-drag ratio', 'L/D'],
+    ['Normalized entropy change', 'Δs/R'],
+    ['Velocity amplitude ratio', 'ε'],
+  ]) {
+    assert.equal(labelWithRatio(label, symbol), `${label} (${symbol})`);
+    assert.equal(unitForValue(symbol), '');
+  }
+  assert.equal(labelWithRatio('Friction length fᴅ L / D', 'fᴅL/D'), 'Friction length fᴅ L / D');
+  for (const unit of ['kPa','K','°','%','m/s','kg/m³','kg/m²','kJ/(kg·K)','ft/s','Btu/lbm']) {
+    assert.equal(labelWithRatio('Property', unit), 'Property');
+    assert.equal(unitForValue(unit), unit);
+  }
+});
 
 test('English engineering units use absolute pressure and temperature and preserve ratios', () => {
   const u = createUnitView('US');

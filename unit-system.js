@@ -42,6 +42,18 @@ const usUnits = {
   'Pa·s': ['lbm/(ft·s)', foot / pound],
 };
 
+const dimensionalUnits = new Set([...Object.keys(usUnits), ...Object.values(usUnits).map(([name]) => name), 'kg/m²']);
+const isRatioSymbol = unit => unit === 'ε' ||
+  (typeof unit === 'string' && !dimensionalUnits.has(unit) && /\/\s*\(?\p{L}/u.test(unit));
+const withoutSpaces = text => text.replace(/\s/gu, '');
+
+export function labelWithRatio(label, unit) {
+  if (!isRatioSymbol(unit) || withoutSpaces(label).includes(withoutSpaces(unit))) return label;
+  return `${label} (${unit})`;
+}
+
+export const unitForValue = unit => isRatioSymbol(unit) ? '' : unit ?? '';
+
 const escapePattern = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const unitPattern = Object.keys(usUnits).sort((a, b) => b.length - a.length).map(escapePattern).join('|');
 const numberPattern = '[−+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?';
