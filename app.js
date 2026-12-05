@@ -3,6 +3,7 @@ import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,ca
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,coneFreestreamAxis,coneAngleAxis,obliqueMachAxis} from './calculator-plot-axes.js?v=20261128-shock-cone-axes';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
 import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js?v=20261205-ratio-labels';
+import {changeWedgeInput,wedgeKnownInputs} from './wedge-cone.js?v=20261205-wedge-inverse';
 import {groupTubeResults} from './tube-result-groups.js?v=20261201-contact-interaction';
 import {tubeComparisonNote} from './linearized-tube.js?v=20261201-shock-tube-gases';
 import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261201-full-two-gas-tube';
@@ -56,7 +57,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261205-compression-ramp-results';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261205-wedge-inverse';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -273,7 +274,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261205-compression-ramp-results',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261205-wedge-inverse',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -564,7 +565,11 @@ function arrangeGeometryInputs(fields,{editorsOpen,settingsOpen}){
  if(id==='wall'&&$('value-trackingStep')&&channelSolverName(inputs.channelSolver)==='Shock–Expansion'){
   $('wallSolverSettings').querySelector('summary').textContent='Expansion fan settings';
  }
- const hints={targetShockReflections:'Counts incoming shocks that reach a wall before the channel exit in Shock–Expansion.',comparisonStation:'Shared cross-channel section for both methods; clipped to the common accepted domain.',trackingStep:'Maximum turning angle per expansion front; not the total fan angle. Smaller values give finer resolution and require more computation.',trackingRefine:'Repeat with half the fan step to check result sensitivity; this is not an absolute error estimate.',mocResolution:'Points across each smooth region. Increase to check sensitivity; fitted shocks retain separate states on each side.',mocLines:'Show or hide characteristic lines on the flow diagram.',trackingStation:'Position of the cross-channel plot: 0 = inlet, 1 = outlet.',mocStation:'Position of the cross-channel plot: 0 = inlet, 1 = outlet.'};
+ const hints={
+  wedgeShockBeta:'Measure β from the incoming flow to the attached leading-edge shock.',
+  wedgeShockPressureRatio:'Static pressure immediately behind the selected leading-edge shock divided by freestream static pressure.',
+  wedgePressureSolution:'The same pressure ratio and face turn may give two shock angles. Choose the angle that matches the observed shock.',
+  targetShockReflections:'Counts incoming shocks that reach a wall before the channel exit in Shock–Expansion.',comparisonStation:'Shared cross-channel section for both methods; clipped to the common accepted domain.',trackingStep:'Maximum turning angle per expansion front; not the total fan angle. Smaller values give finer resolution and require more computation.',trackingRefine:'Repeat with half the fan step to check result sensitivity; this is not an absolute error estimate.',mocResolution:'Points across each smooth region. Increase to check sensitivity; fitted shocks retain separate states on each side.',mocLines:'Show or hide characteristic lines on the flow diagram.',trackingStation:'Position of the cross-channel plot: 0 = inlet, 1 = outlet.',mocStation:'Position of the cross-channel plot: 0 = inlet, 1 = outlet.'};
  for(const [key,note] of Object.entries(hints)){const control=$('value-'+key);if(!control)continue;const hint=document.createElement('p');hint.id='hint-'+key;hint.className='control-hint';hint.textContent=note;control.closest('.input-group').append(hint);control.setAttribute('aria-describedby',hint.id);$('range-'+key)?.setAttribute('aria-describedby',hint.id);}
 
 }
@@ -863,6 +868,14 @@ if(id==='normal'&&x.key==='velocityInput'){
  schedule();
  return;
 }
+if(id==='cone'&&x.key==='wedgeKnownInput'){
+ inputs=changeWedgeInput(inputs,n.value);
+ request++;
+ renderInputs();
+ $('value-wedgeKnownInput')?.focus({preventScroll:true});
+ schedule();
+ return;
+}
 if(id==='cone'&&x.key==='bodyGeometry'&&n.value==='Wedge'){
  inputs=defaults(id,{bodyGeometry:n.value});
  request++;
@@ -1141,6 +1154,8 @@ worker.onmessage=({data})=>{
   return;
  }
  current=data.data;
+ if(current.id==='cone'&&inputs.bodyGeometry==='Wedge'&&
+    [wedgeKnownInputs.angle,wedgeKnownInputs.pressure].includes(inputs.wedgeKnownInput))inputs.M=current.result.wedge.M;
  if(current.id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)){
   inputs.backRatio=current.result.backRatio;
   if(current.inputs.nozzleBackPressureBranch)inputs.nozzleBackPressureBranch=current.inputs.nozzleBackPressureBranch;

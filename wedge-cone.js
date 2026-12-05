@@ -3,12 +3,81 @@ import {normalShock,obliqueShock,expansion,shockLimit,isentropic,rad,deg} from '
 import {requireValue,finite} from './numerics.js';
 import {cone} from './cone.js';
 import {coneLimits} from './cone-limits.js';
-export function solveWedge({M=2,thetaCone=10,wedgeAlpha=0,gamma=1.4}={}){
+
+export const wedgeKnownInputs={mach:'Freestream Mach number',angle:'Shock angle β',pressure:'Static pressure ratio'};
+export const wedgeShockFaces=['Upper','Lower'];
+export const wedgePressureSolutions=['Smaller shock angle','Larger shock angle'];
+
+export function resolveWedgeInput(x){
+ const {wedgeKnownInput:known,wedgeShockFace:side='Upper',thetaCone,wedgeAlpha=0,gamma=1.4}=x;
+ if(known!==wedgeKnownInputs.angle&&known!==wedgeKnownInputs.pressure)return null;
+ const turn=rad(thetaCone+(side==='Lower'?wedgeAlpha:-wedgeAlpha));
+ requireValue(wedgeShockFaces.includes(side)&&finite(turn,gamma)&&gamma>1,
+  'Choose a shock face and enter a valid wedge angle and gas.');
+ requireValue(turn>0&&turn<Math.PI/2,
+  `The ${side.toLowerCase()} face must turn the incident flow into compression. Check the wedge half-angle and incidence, or select the other face.`);
+ const tangent=Math.tan(turn);
+ let beta,M;
+ if(known===wedgeKnownInputs.angle){
+  beta=rad(x.wedgeShockBeta);
+  requireValue(finite(beta)&&beta>turn&&beta<Math.PI/2,
+   'Shock angle β must be greater than the selected face’s flow turn and less than 90°.');
+  const cotangent=Math.cos(beta)/Math.sin(beta);
+  // Solve the θ–β–M relation for M² at fixed turn and shock angle.
+  const coefficient=Math.sin(2*beta)-tangent*(gamma+Math.cos(2*beta));
+  requireValue(coefficient>0,'This shock angle and face turn give no finite attached oblique-shock solution.');
+  M=Math.sqrt(2*(tangent+cotangent)/coefficient);
+ }else{
+  const ratio=x.wedgeShockPressureRatio;
+  requireValue(finite(ratio)&&ratio>1,'Enter a static pressure ratio greater than 1 for a compression shock.');
+  const normalMach=Math.sqrt(1+(ratio-1)*(gamma+1)/(2*gamma));
+  const density=normalShock(normalMach,gamma).rho;
+  // Tangential speed is conserved, so tan(β − θ) = tan(β)/(ρ₂/ρ₁).
+  const sum=(density-1)/tangent,discriminant=sum**2-4*density;
+  requireValue(discriminant>=-32*Number.EPSILON*Math.max(1,sum**2),
+   'The static pressure ratio is too low for the selected face turn. Increase the ratio or reduce the turn.');
+  const larger=(sum+Math.sqrt(Math.max(0,discriminant)))/2;
+  beta=Math.atan(x.wedgePressureSolution===wedgePressureSolutions[1]?larger:density/larger);
+  M=normalMach/Math.sin(beta);
+ }
+ return {M,beta,side};
+}
+
+export function changeWedgeInput(x,known){
+ const next={...x,wedgeKnownInput:known};
+ try{
+  const shock=resolveWedgeInput(x),M=shock?.M??x.M;
+  const {faces}=solveWedge({...x,M},shock);
+  const shocks=faces.filter(face=>face.kind==='Oblique shock');
+  const face=shocks.find(f=>f.side===(x.wedgeShockFace??'Upper'))??shocks[0];
+  next.M=M;
+  if(face){
+   next.wedgeShockFace=face.side;
+   next.wedgeShockBeta=deg(face.beta);
+   next.wedgeShockPressureRatio=face.surface.p;
+   next.wedgePressureSolution=wedgePressureSolutions[Number(Math.tan(face.beta)>Math.sqrt(face.surface.rho))];
+  }
+ }catch{ /* Keep the last editable values when the current measurements are incomplete. */ }
+ return next;
+}
+
+export function solveWedge({M=2,thetaCone=10,wedgeAlpha=0,gamma=1.4}={},shock=null){
  requireValue(finite(M,thetaCone,wedgeAlpha,gamma)&&M>1&&thetaCone>0&&thetaCone<70&&Math.abs(wedgeAlpha)<45,'Require M > 1, 0 < half-angle < 70°, and |α| < 45°.');
  const theta=rad(thetaCone),alpha=rad(wedgeAlpha),limit=shockLimit(M,gamma),faces=['Upper','Lower'].map((side,i)=>{
   const sign=i?-1:1,wall=sign*theta,turn=wall-alpha,compression=sign*turn,base={side,sign,wall,turn,compression};
   if(compression>limit.theta+1e-12)return {...base,status:'detached',kind:'Detached shock',reason:`${side} side exceeds the attached-shock turn limit (${deg(limit.theta).toFixed(3)}°).`};
-  try{const kind=Math.abs(compression)<1e-12?'No wave':compression>0?'Oblique shock':'Expansion fan',w=kind==='Oblique shock'?obliqueShock(M,compression,gamma):kind==='Expansion fan'?expansion(M,-compression,gamma):{M2:M,p:1,T:1,rho:1,p0:1},surface={M:w.M2,p:w.p,T:w.T,rho:w.rho,p0:w.p0,u:w.M2/M*Math.sqrt(w.T),theta:wall};return {...base,status:'ok',kind,beta:w.beta??null,wave:w,surface};}catch(e){return {...base,status:'unsupported',kind:'Model limit',reason:e.message};}
+  try{
+   const kind=Math.abs(compression)<1e-12?'No wave':compression>0?'Oblique shock':'Expansion fan';
+   let w;
+   if(kind==='Oblique shock'&&shock&&(shock.side===side||alpha===0)){
+    const jump=normalShock(M*Math.sin(shock.beta),gamma);
+    w={...jump,beta:shock.beta,M2:jump.M2/Math.sin(shock.beta-compression)};
+   }else if(kind==='Oblique shock')w=obliqueShock(M,compression,gamma);
+   else if(kind==='Expansion fan')w=expansion(M,-compression,gamma);
+   else w={M2:M,p:1,T:1,rho:1,p0:1};
+   const surface={M:w.M2,p:w.p,T:w.T,rho:w.rho,p0:w.p0,u:w.M2/M*Math.sqrt(w.T),theta:wall};
+   return {...base,status:'ok',kind,beta:w.beta??null,wave:w,surface};
+  }catch(e){return {...base,status:'unsupported',kind:'Model limit',reason:e.message};}
  });
  const factor=2/(gamma*M*M);for(const f of faces)f.Cp=f.status==='ok'?factor*(f.surface.p-1):null;
  const [Cpu,Cpl]=faces.map(f=>f.Cp),complete=faces.every(f=>f.status==='ok');
@@ -35,8 +104,8 @@ function bodyFlowTable(columns,directionLabel,gamma){
   ],
  };
 }
-export function solveBodyLab(x){
- const mode=x.bodyGeometry??'Cone',wedge=mode==='Cone'?null:solveWedge(x);let c=null,reason='';
+export function solveBodyLab(x,shock){
+ const mode=x.bodyGeometry??'Cone',wedge=mode==='Cone'?null:solveWedge(x,shock);let c=null,reason='';
  if(mode==='Compare both'){
   try{const limits=coneLimits(x.M,x.thetaCone,x.gamma);c=rad(x.thetaCone)>limits.thetaMax+2e-8?{status:'detached',limits}:{...cone({...x,alpha:0,betaLimit:limits.betaAtLimit}),limits};}catch(e){c={status:'unsupported',reason:e.message};}
   if(x.wedgeAlpha)reason='Wedge uses the selected incidence; the axisymmetric cone uses α = 0°. These are different incidence conditions.';

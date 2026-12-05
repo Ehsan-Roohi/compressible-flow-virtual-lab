@@ -19,7 +19,7 @@ import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-
 import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261130-rayleigh-inlet-mach-label';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {rayleighHeatFromInput,solveRayleighInlet} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
-import {solveBodyLab,bodyPlots} from './wedge-cone.js?v=20261203-wedge-flow-properties';
+import {solveBodyLab,bodyPlots,resolveWedgeInput,wedgeKnownInputs,wedgeShockFaces,wedgePressureSolutions} from './wedge-cone.js?v=20261205-wedge-inverse';
 import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './channel-comparison.js?v=20261120-wall-methods';
 import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261117-example-numbers';
 import {channelHeightModes,channelHeightLimits,channelSupportsHeightDesign,countShockReflections,solveChannelHeight} from './channel-height.js?v=20261203-channel-height-by-reflections';
@@ -50,6 +50,13 @@ const nozzleMocTargetFields={
 };
 const defaultMocTargets=nozzleMocTargetValues(nozzleMocExamples[0].inputs);
 const g=input('gamma','Specific heat ratio',1.4,1.1,1.67,.01,'γ');
+const wedgeInverseFields=[
+ {key:'wedgeKnownInput',label:'Known input',value:wedgeKnownInputs.mach,options:Object.values(wedgeKnownInputs)},
+ {key:'wedgeShockFace',label:'Shock face',value:wedgeShockFaces[0],options:wedgeShockFaces},
+ {...input('wedgeShockBeta','Shock angle β',36.9449,0,90,.01,'°'),slider:false},
+ {...input('wedgeShockPressureRatio','Static pressure ratio',2.4675,1,150,.01,'p₂/p₁'),slider:false},
+ {key:'wedgePressureSolution',label:'Shock-angle solution',value:wedgePressureSolutions[0],options:wedgePressureSolutions},
+];
 const M=(key='M1',value=2)=>input(key,'Inlet Mach number',value,.1,8,.01,'M');
 const cornerView={key:'cornerView',label:'Drawing style',value:'Analytical contours',options:['Analytical contours','Textbook schematic'],optionLabels:{'Textbook schematic':'Schematic'}};
 const inletVelocity={key:'velocityInput',label:'Inlet velocity',value:'Mach number',options:['Mach number','Flow speed']};
@@ -228,7 +235,7 @@ export const labs={
   equation:'Find where the corrected minimum surface Cp equals the sonic Cp from Eq. (9–115).',
   limitations:'Automatic mode matches low-speed measurements to the entered two-dimensional angle, using the effective angle when the wind-tunnel report provides it. Otherwise, the Wing AeroStruct 2D vortex panel solution uses the entered angle and assumes inviscid, attached flow. Manual mode needs the minimum incompressible Cp for the same airfoil and angle.'},
  linear:{chapter:9,title:'Linearized diamond airfoil',tag:'SMALL-DISTURBANCE THEORY',description:'Inspect surface pressure, lift and wave drag for a thin, symmetric double-wedge airfoil.',inputs:[input('M','Freestream Mach',3,1.1,8,.01,'M∞'),input('alpha','Angle of attack',4,-10,10,.1,'°'),input('thickness','Thickness-to-chord ratio',.08,0,.2,.005,'t/c')],model:'Linearized supersonic flow · small slopes and angle of attack',equation:'Cᴸ = 4α/√(M∞² − 1)   ·   Cᴰ = 4[α² + (t/c)²]/√(M∞² − 1)',limitations:'Angles in the equations are radians. This is an approximation, especially near Mach 1. Viscous drag and finite-span effects are absent.'},
- cone:{chapter:10,title:'Wedge & Cone Lab',tag:'AXISYMMETRIC SIMILARITY',description:'Compare two-dimensional wedge flow with axisymmetric cone flow; inspect shock angles and surface properties.',inputs:[{key:'bodyGeometry',label:'Geometry',value:'Cone',options:['Cone','Wedge','Compare both']},{key:'nearbyWall',label:'Nearby wall',value:'None',options:['None','Below wedge','Above wedge','Both walls']},input('wallDistance','Tip-to-wall distance',1,.001,100,.01,'m'),input('wedgeAlpha','Wedge angle of attack α',0,-20,20,.1,'°'),input('M','Freestream Mach',2,1.2,6,.0001,'M∞'),input('thetaCone','Cone half-angle',10,1,35,.1,'°'),T,P,g],model:'Steady, inviscid, axisymmetric sharp cone · zero angle of attack',equation:'dVᵣ/dθ = Vθ   ·   Vθ(θc) = 0',limitations:'Adaptive RK4 step doubling and a bracketed shock-angle search. Strong branches and detached cones are outside this release. Full book-example acceptance is pending.'}
+ cone:{chapter:10,title:'Wedge & Cone Lab',tag:'AXISYMMETRIC SIMILARITY',description:'Compare two-dimensional wedge flow with axisymmetric cone flow; inspect shock angles and surface properties.',inputs:[{key:'bodyGeometry',label:'Geometry',value:'Cone',options:['Cone','Wedge','Compare both']},{key:'nearbyWall',label:'Nearby wall',value:'None',options:['None','Below wedge','Above wedge','Both walls']},input('wallDistance','Tip-to-wall distance',1,.001,100,.01,'m'),input('wedgeAlpha','Wedge angle of attack α',0,-20,20,.1,'°'),...wedgeInverseFields,input('M','Freestream Mach',2,1.2,6,.0001,'M∞'),input('thetaCone','Cone half-angle',10,1,35,.1,'°'),T,P,g],model:'Steady, inviscid, axisymmetric sharp cone · zero angle of attack',equation:'dVᵣ/dθ = Vθ   ·   Vθ(θc) = 0',limitations:'Adaptive RK4 step doubling and a bracketed shock-angle search. Strong branches and detached cones are outside this release. Full book-example acceptance is pending.'}
 };
 const wallSolverKeys=['channelSolver','comparisonStation','trackingStep','trackingStation','trackingRefine','mocResolution','mocStation','mocLines'];
 function wallSolverFields(x,channel=false){
@@ -326,7 +333,20 @@ function experimentInputs(id,x={}){
 
  if(id==='collision')return labs.collision.inputs.filter(f=>f.key!=='geometryMode').map(f=>f.key==='thetaUpper'?{...f,label:x.interactionType==='Same-direction shocks'?'First wall angle θ₁':'Lower-wall angle θₗ'}:f.key==='thetaLower'?(x.interactionType==='Same-direction shocks'?{...f,label:'Second-wall angle θ₂',min:(x.thetaUpper??10)+f.min,max:(x.thetaUpper??10)+f.max,displayOffset:x.thetaUpper??10,help:'Absolute wall angle measured from the horizontal.'}:{...f,label:'Upper-wall angle θᵤ',min:-f.max,max:-f.min,displayScale:-1,help:'Signed wall angle measured from the horizontal; clockwise is negative.'}):f.key==='cornerSpacing'?{...f,help:x.interactionType==='Same-direction shocks'?'Axial distance between the two lower-wall corners.':'Upper corner x minus lower corner x. The lower corner is at x = 0.'}:f);
  if(id==='balances')return labs.balances.inputs.filter(f=>f.key!=='M2'||x.balanceMode!=='Solve outlet speed').map(f=>f.key==='p2'&&x.balanceMode==='Solve outlet speed'?{...f,section:'Outlet state'}:f);
- if(id==='cone')return labs.cone.inputs.filter(f=>(!['nearbyWall','wallDistance'].includes(f.key)||x.bodyGeometry==='Wedge'&&(f.key==='nearbyWall'||x.nearbyWall&&x.nearbyWall!=='None'))&&(f.key!=='wedgeAlpha'||x.bodyGeometry==='Wedge'||x.bodyGeometry==='Compare both')).map(f=>f.key==='thetaCone'?{...f,label:x.bodyGeometry==='Wedge'?'Wedge half-angle':x.bodyGeometry==='Compare both'?'Common body half-angle':'Cone half-angle'}:f.key==='T1'?{...f,label:'Freestream temperature'}:f.key==='p1'?{...f,label:'Freestream pressure'}:f);
+ if(id==='cone'){
+  const wedge=x.bodyGeometry==='Wedge';
+  const byAngle=wedge&&x.wedgeKnownInput===wedgeKnownInputs.angle;
+  const byPressure=wedge&&x.wedgeKnownInput===wedgeKnownInputs.pressure;
+  const show={
+   nearbyWall:wedge,wallDistance:wedge&&x.nearbyWall&&x.nearbyWall!=='None',
+   wedgeAlpha:wedge||x.bodyGeometry==='Compare both',wedgeKnownInput:wedge,
+   wedgeShockFace:byAngle||byPressure,wedgeShockBeta:byAngle,
+   wedgeShockPressureRatio:byPressure,wedgePressureSolution:byPressure,M:!byAngle&&!byPressure,
+  };
+  return labs.cone.inputs.filter(f=>!Object.hasOwn(show,f.key)||show[f.key])
+   .map(f=>f.key==='thetaCone'?{...f,label:wedge?'Wedge half-angle':x.bodyGeometry==='Compare both'?'Common body half-angle':'Cone half-angle'}:
+    f.key==='T1'?{...f,label:'Freestream temperature'}:f.key==='p1'?{...f,label:'Freestream pressure'}:f);
+ }
  if(id==='normal'){
   const unused=x.velocityInput==='Flow speed'?'M1':'inletSpeed';
   return labs.normal.inputs.filter(f=>f.key!==unused);
@@ -547,6 +567,14 @@ export function calculate(id,x,publishedPressure){
  }
  const finite=id==='tube'&&x.tubeDomain===finiteTubeMode&&![pistonExperiment,singlePistonExperiment,valveExperiment,sinusoidalExperiment].includes(x.unsteadyExperiment);
  if(id==='foundations')x={...x,M:resolveCalculatorMach(x)};
+ const wedgeShock=id==='cone'&&x.bodyGeometry==='Wedge'?resolveWedgeInput(x):null;
+ if(wedgeShock){
+  const {min,max}=expandedInput('cone',{key:'M'});
+  const tolerance=1e-8;
+  if(wedgeShock.M>=min-tolerance&&wedgeShock.M<=max+tolerance)
+   wedgeShock.M=Math.max(min,Math.min(max,wedgeShock.M));
+  x={...x,M:wedgeShock.M};
+ }
  x=normalizeStateInputs(id,id==='nozzle'?resolveNozzleCase(x):x);
  if(id==='foundations'&&x.calculatorMode&&x.calculatorMode!==calculatorModes.isentropic)
   return calculateAppendix(x,gasInfo(x));
@@ -910,7 +938,8 @@ export function calculate(id,x,publishedPressure){
  else if(id==='linear'){result=p.linearAirfoil(x);notice=result.warning;rows=[row('Lift coefficient',result.CL,'Cᴸ'),row('Wave-drag coefficient',result.CD,'Cᴰ,wave'),row('Upper front Cp',result.CpUF),row('Upper rear Cp',result.CpUR),row('Lower front Cp',result.CpLF),row('Lower rear Cp',result.CpLR)];scene={kind:'linear',...result,...x};chart={title:'Piecewise surface pressure',xlabel:'Chord position x/c',ylabel:'Pressure coefficient Cp',series:[{name:'Upper surface',points:[[0,result.CpUF],[.5,result.CpUF],[.5,result.CpUR],[1,result.CpUR]]},{name:'Lower surface',points:[[0,result.CpLF],[.5,result.CpLF],[.5,result.CpLR],[1,result.CpLR]]}]};}
 
  else if(id==='cone'&&['Wedge','Compare both'].includes(x.bodyGeometry)){
-  result=solveBodyLab({...x,gamma:g});notice=result.reason;rows=result.bodyTable.rows.flatMap(r=>r.values.map((v,i)=>({...row(`${result.bodyTable.columns[i]} · ${r.label}`,v,r.unit),panel:'body'})));
+  result=solveBodyLab({...x,gamma:g},wedgeShock);notice=result.reason;rows=result.bodyTable.rows.flatMap(r=>r.values.map((v,i)=>({...row(`${result.bodyTable.columns[i]} · ${r.label}`,v,r.unit),panel:'body'})));
+  if(wedgeShock)rows.unshift(row('Recovered freestream Mach number M∞',wedgeShock.M));
   const aero=result.wedge.aerodynamics;
   rows.push(row('Wedge pressure-drag coefficient C_D',aero.CD),row('Wedge lift coefficient C_L',aero.CL),row('Wedge upper C_p',aero.Cpu),row('Wedge lower C_p',aero.Cpl));
   rows.push(row('Maximum attached wedge turn',p.deg(result.wedge.thetaMax),'°'),row('Maximum wedge half-angle at this incidence',Math.max(0,p.deg(result.wedge.thetaMax)-Math.abs(x.wedgeAlpha??0)),'°'));if(result.cone?.limits)rows.push(row('Maximum attached cone half-angle',result.cone.limits.thetaMaxDeg,'°'),row('Minimum cone Mach for attached shock',result.cone.limits.critical.M,'Mcrit'));if(result.wallReflection){const q=result.wallReflection;rows.push(row('Reflected shock angle β',p.deg(q.shock.beta),'°'),row('Reflection location x',q.hit,'m'),row('Reflected pressure ratio',q.shock.p,'p₃/p₂'));const free=bodyInlet,dim=z=>p.state(z.M,free.T*z.T,free.p*z.p,g,R);for(const [title,z,beta]of [['Wall-side incident shock · 1 → 2',q.regions[2],q.face.beta],['Opposite-face incident shock · 1 → 4',q.regions[4],q.other.beta]])shockDetails.push(shockStateSection({kind:'oblique',title,location:'Wedge leading edge',before:dim(q.regions[1]),after:dim(z),gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(beta),unit:'°'}]}));shockDetails.push(shockStateSection({kind:'oblique',title:'Reflected shock · 2 → 3',location:x.nearbyWall,before:dim(q.regions[2]),after:dim(q.regions[3]),gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(q.shock.beta),unit:'°'}]}));if(q.both){const u=q.upperReflection;rows.push(row('Upper reflected shock angle β',p.deg(u.shock.beta),'°'),row('Upper reflection location x',u.hit,'m'));shockDetails.push(shockStateSection({kind:'oblique',title:'Upper reflected shock · 4 → 5',location:'Upper wall',before:dim(q.regions[4]),after:dim(q.regions[5]),gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(u.shock.beta),unit:'°'}]}));}}scene={kind:result.bodyComparison?'bodyCompare':'wedge',...result};chart=bodyPlots(result)[0]?.chart??{title:'No accepted flow states',xlabel:'η',ylabel:'M',series:[]};
