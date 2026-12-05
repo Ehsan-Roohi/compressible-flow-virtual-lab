@@ -1,13 +1,17 @@
 import {expansion,deg} from './physics.js';
 import {clipPolygon} from './wave-interaction.js';
 import {regionLabelPosition} from './region-labels.js';
-export const wedgeGeometry=w=>({x:165,y:150,length:640-165});
+export function wedgeGeometry(w){
+ const x=145,y=150,right=640;
+ const slope=Math.tan(w.theta),length=Math.min(250,88/slope);
+ return {x,y,length,baseX:x+length,halfHeight:length*slope,right};
+}
 export function wedgeBaseGeometry(w){
- const x=145,y=150,length=Math.min(250,88/Math.tan(w.theta)),halfHeight=length*Math.tan(w.theta),baseX=x+length;
+ const geometry=wedgeGeometry(w),{length,halfHeight,baseX,right}=geometry;
  const base=w.baseExpansion,shockSlope=Math.tan(w.faces[0].beta),headSlope=Math.tan(base.samples[0].ray);
  const toShock=headSlope>shockSlope?length*(shockSlope-Math.tan(w.theta))/(headSlope-shockSlope):Infinity;
  const wakeSlope=Math.tan(base.separation),toCenter=wakeSlope>0?halfHeight/wakeSlope:Infinity;
- return {x,y,length,baseX,halfHeight,right:baseX+Math.min(640-baseX,0.9*toCenter,0.9*toShock)};
+ return {...geometry,right:baseX+Math.min(right-baseX,0.9*toCenter,0.9*toShock)};
 }
 
 function wedgeBaseDrawing(s,{txt,line,poly,fmt,quantity='pressure',inputs={},color}){
@@ -59,13 +63,19 @@ function wedgeBaseDrawing(s,{txt,line,poly,fmt,quantity='pressure',inputs={},col
 
 export function wedgeDrawing(s,{txt,line,poly,fmt,quantity='pressure',inputs={},color,range,arrow,incidence}){
  if(s.wedge.baseExpansion?.status==='ok')return wedgeBaseDrawing(s,{txt,line,poly,fmt,quantity,inputs,color});
- const w=s.wedge,options=['mach','pressure','temperature','density'],key=options.includes(quantity)?quantity:'pressure',value=z=>key==='mach'?z.M:key==='temperature'?z.T:key==='density'?z.rho:z.p,inlet={M:w.M,p:1,T:1,rho:1},values=[value(inlet),...w.faces.filter(f=>f.surface).map(f=>value(f.surface))],min=range?.min??Math.min(...values),max=range?.max??Math.max(...values),fill=z=>color((value(z)-min)/(max-min||1)),x=165,y=150,L=wedgeGeometry(w).length,at=a=>[x+L,y-L*Math.tan(a)];
- let inner='<defs><clipPath id="wedge-field"><rect x="0" y="32" width="640" height="234"/></clipPath></defs><g clip-path="url(#wedge-field)">'+poly([[0,32],[640,32],[640,266],[0,266]],fill(inlet));
+ const w=s.wedge,{x,y,length,baseX,halfHeight,right}=wedgeGeometry(w);
+ const options=['mach','pressure','temperature','density'],key=options.includes(quantity)?quantity:'pressure';
+ const value=z=>key==='mach'?z.M:key==='temperature'?z.T:key==='density'?z.rho:z.p;
+ const inlet={M:w.M,p:1,T:1,rho:1},values=[value(inlet),...w.faces.filter(f=>f.surface).map(f=>value(f.surface))];
+ const min=range?.min??Math.min(...values),max=range?.max??Math.max(...values);
+ const fill=z=>color((value(z)-min)/(max-min||1)),at=angle=>[right,y-(right-x)*Math.tan(angle)];
+ const upper=[baseX,y-halfHeight],lower=[baseX,y+halfHeight];
+ let inner='<defs><clipPath id="wedge-field"><rect x="0" y="32" width="640" height="236"/></clipPath></defs><g clip-path="url(#wedge-field)">'+poly([[0,32],[right,32],[right,268],[0,268]],fill(inlet));
  for(const f of w.faces){
   const mach=f.sign>0?'M₂':'M₃';
   if(!f.surface){
-   const edge=f.sign>0?32:266;
-   inner+=poly([[x,y],[640,y],[640,edge],[x,edge]],'#edf0f2');
+   const edge=f.sign>0?32:268;
+   inner+=poly([[x,y],[right,y],[right,edge],[x,edge]],'#edf0f2');
    inner+=txt(390,f.sign>0?68:250,`${mach} = —`,undefined,14,'middle');
    continue;
   }
@@ -76,16 +86,20 @@ export function wedgeDrawing(s,{txt,line,poly,fmt,quantity='pressure',inputs={},
   const region=[[x,y],wall,at(waveAngle)];
   inner+=poly(region,fill(f.surface));
   if(f.kind==='Oblique shock')inner+=line(x,y,...at(waveAngle),'#000',2);
-  inner+=arrow(x+L*.55,y-f.sign*(L*.55*Math.tan(w.theta)+18),45,f.wall);
-  const visibleRegion=clipPolygon(clipPolygon(region,([,py])=>py-32),([,py])=>266-py);
+  inner+=arrow(x+length*.55,y-f.sign*(halfHeight*.55+18),45,f.wall);
+  const visibleRegion=clipPolygon(clipPolygon(region,([,py])=>py-32),([,py])=>268-py);
   const [labelX,labelY]=regionLabelPosition([visibleRegion])?.point??[560,f.sign>0?65:239];
   inner+=txt(labelX,labelY+5,`${mach} = ${fmt(f.surface.M,4)}`,undefined,14,'middle');
  }
- inner+=poly([[x,y],at(w.theta),at(-w.theta)],'#d7d9d5','#283943',1.7)+txt(340,147,`θ = ${fmt(deg(w.theta))}°`,undefined,14);
+ inner+=poly([upper,at(w.theta),at(-w.theta),lower],'#e9edf0')
+  +poly([[x,y],upper,lower],'#d7d9d5','#283943',1.7);
+ const angleLabel=txt(x+length*.65,halfHeight>=18?y+5:289,`θ = ${fmt(deg(w.theta))}°`,undefined,14,'middle');
+ if(halfHeight>=18)inner+=angleLabel;
  const inletX=32;
  inner+='<g data-wedge-freestream="true">'+txt(inletX,68,`M∞ = ${fmt(w.M,5)}`,undefined,14)
   +txt(inletX,87,`p∞ = ${fmt(inputs.p1??101,5)} kPa`,undefined,14)
   +txt(inletX,106,`T∞ = ${fmt(inputs.T1??300,5)} K`,undefined,14)
   +incidence(inletX,153,w.alpha,76)+'</g></g>';
- return {inner,label:'Wedge · upper and lower surface states',meta:'α is signed inlet-flow direction relative to the horizontal body axis · black: shocks',field:{quantity:key,options,min,max,label:{mach:'Mach number M',pressure:'Static pressure',temperature:'Static temperature',density:'Density'}[key],units:{mach:'M',pressure:'p/p∞',temperature:'T/T∞',density:'ρ/ρ∞'}[key],note:'Ratios reference the common freestream'}};
+ if(halfHeight<18)inner+=angleLabel;
+ return {inner,label:'Wedge · upper and lower surface states',meta:'α is signed inlet-flow direction relative to the horizontal body axis · black: shocks',field:{quantity:key,options,min,max,label:{mach:'Mach number M',pressure:'Static pressure',temperature:'Static temperature',density:'Density'}[key],units:{mach:'M',pressure:'p/p∞',temperature:'T/T∞',density:'ρ/ρ∞'}[key],note:'Freestream reference · shaded area behind the base is schematic'}};
 }

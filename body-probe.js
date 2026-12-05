@@ -1,5 +1,5 @@
 import {probeCone} from './cone-probe.js?v=20261110-cone-conditions';
-import {wedgeGeometry,wedgeBaseGeometry} from './wedge-graphics.js?v=20261205-wedge-base-expansion';
+import {wedgeGeometry,wedgeBaseGeometry} from './wedge-graphics.js?v=20261205-complete-wedge-view';
 import {expansion,deg} from './physics.js';
 function probeWedgeBase(w,x,y){
  const g=wedgeBaseGeometry(w),base=w.baseExpansion,side=y<=g.y?1:-1,z=Math.abs(y-g.y),dx=x-g.x;
@@ -16,7 +16,7 @@ function probeWedgeBase(w,x,y){
 }
 export function probeWedge(w,x,y){
  if(w.baseExpansion?.status==='ok')return probeWedgeBase(w,x,y);
- const g=wedgeGeometry(w),dx=x-g.x;if(dx<=1e-8||dx>g.length)return null;const a=Math.atan2(g.y-y,dx);if(Math.abs(a)<w.theta-1e-10)return null;
+ const g=wedgeGeometry(w),dx=x-g.x;if(dx<=1e-8||x>g.right)return null;const a=Math.atan2(g.y-y,dx);if(Math.abs(a)<w.theta-1e-10)return null;
  const f=w.faces[a>=0?0:1];if(!f.surface)return null;
  const head=w.alpha+f.sign*(f.beta??Math.asin(1/w.M));if(f.sign*(a-head)>1e-10)return null;
  if(f.kind==='Expansion fan'){

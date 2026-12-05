@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {solveWedge,solveBodyLab,changeWedgeInput,wedgeKnownInputs,wedgePressureSolutions} from './wedge-cone.js';import {rad,deg,obliqueShock,isentropic} from './physics.js';
+import {wedgeGeometry} from './wedge-graphics.js';
 import {calculate,defaults,inputDefinitions} from './labs.js';import {sceneSVG} from './graphics.js';import {plotOptions} from './plot-options.js';import {probeWedge,probeBody} from './body-probe.js';import {coneGeometry} from './cone-probe.js';
 const near=(a,b,t=1e-8)=>assert.ok(Math.abs(a-b)<t,`${a} != ${b}`);
 test('Independent NASA NPARC 15-degree wedge at Mach 2.5, zero and nonzero incidence',()=>{
@@ -81,11 +82,28 @@ test('Comparison retains axial cone and incidence wedge as distinct physical mod
 });
 test('Default cone retains original reference plots and hides wedge incidence',()=>{let x=defaults('cone');assert.equal(x.bodyGeometry,'Cone');assert.ok(!inputDefinitions('cone',x).some(f=>f.key==='wedgeAlpha'));const d=calculate('cone',x);assert.ok(d.result.history&&d.result.referenceTable);assert.equal(plotOptions(d).filter(p=>p.key!=='pressure-turning').length,10);assert.ok(plotOptions(d).some(p=>p.key==='pressure-turning'));x.bodyGeometry='Wedge';assert.ok(inputDefinitions('cone',x).some(f=>f.key==='wedgeAlpha'));});
 test('Wedge contour probe respects each face and expansion fan and excludes solid',()=>{
- for(const alpha of [0,12,-12]){const w=solveWedge({M:3,thetaCone:10,wedgeAlpha:alpha}),dx=80;assert.equal(probeWedge(w,165+dx,150),null);for(const f of w.faces){const angle=f.wall+f.sign*.01,z=probeWedge(w,165+dx,150-dx*Math.tan(angle));assert.ok(z);near(z.M,f.surface.M);if(f.kind==='Expansion fan'){const head=w.alpha+f.sign*Math.asin(1/w.M),tail=f.wall+f.sign*Math.asin(1/f.surface.M),a=(head+tail)/2,p=probeWedge(w,165+dx,150-dx*Math.tan(a));assert.ok(p.M>w.M&&p.M<f.surface.M);}}}
+ for(const alpha of [0,12,-12]){const w=solveWedge({M:3,thetaCone:10,wedgeAlpha:alpha}),{x,y}=wedgeGeometry(w),dx=80;assert.equal(probeWedge(w,x+dx,y),null);for(const f of w.faces){const angle=f.wall+f.sign*.01,z=probeWedge(w,x+dx,y-dx*Math.tan(angle));assert.ok(z);near(z.M,f.surface.M);if(f.kind==='Expansion fan'){const head=w.alpha+f.sign*Math.asin(1/w.M),tail=f.wall+f.sign*Math.asin(1/f.surface.M),a=(head+tail)/2,p=probeWedge(w,x+dx,y-dx*Math.tan(a));assert.ok(p.M>w.M&&p.M<f.surface.M);}}}
 });
 
-test('Wedge body and accepted gas layers reach the view edge without a false freestream strip',()=>{
- const w=solveWedge({M:2.6443,thetaCone:10.1,wedgeAlpha:-20});
- for(const f of w.faces){const angle=f.wall+f.sign*.02;for(const dx of [380,460]){const z=probeWedge(w,165+dx,150-dx*Math.tan(angle));assert.ok(z);near(z.M,f.surface.M);near(z.p,f.surface.p);}}
+test('Accepted gas layers reach the view edge without a false freestream strip',()=>{
+ const w=solveWedge({M:2.6443,thetaCone:10.1,wedgeAlpha:-20}),g=wedgeGeometry(w);
+ for(const f of w.faces){const angle=f.wall+f.sign*.02;for(const dx of [380,460]){const z=probeWedge(w,g.x+dx,g.y-dx*Math.tan(angle));assert.ok(z);near(z.M,f.surface.M);near(z.p,f.surface.p);}}
  const x={...defaults('cone'),bodyGeometry:'Wedge',M:2.6443,thetaCone:10.1,wedgeAlpha:-20},d=calculate('cone',x),v=sceneSVG(d.scene,x);assert.ok(v.svg.includes('640,'));assert.doesNotMatch(v.svg,/NaN|Infinity/);
+});
+
+test('Freestream pressure view shows the complete wedge and its vertical base',()=>{
+ for(const thetaCone of [1,15,35]){
+  const x={...defaults('cone'),bodyGeometry:'Wedge',M:5,thetaCone,nearbyWall:'None'};
+  const d=calculate('cone',x),w=d.result.wedge,g=wedgeGeometry(w);
+  const {svg}=sceneSVG(d.scene,x);
+  const match=svg.match(/<polygon points="([^"]+)" fill="#d7d9d5"/);
+  assert.ok(match);
+  const [tip,upper,lower]=match[1].split(' ').map(point=>point.split(',').map(Number));
+  assert.deepEqual(tip,[g.x,g.y]);
+  assert.equal(upper[0],lower[0]);
+  assert.ok(upper[0]<g.right);
+  assert.ok(upper[1]>32&&lower[1]<268);
+  near((lower[1]-upper[1])/2,(g.baseX-g.x)*Math.tan(rad(thetaCone)));
+  assert.equal(probeWedge(w,g.baseX+10,g.y),null);
+ }
 });
