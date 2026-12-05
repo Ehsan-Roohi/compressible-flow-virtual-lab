@@ -13,7 +13,7 @@ import {ductContourDrawing} from './duct-contours.js?v=20261128-duct-station-lab
 import {uniformDiagramText,backPressureHTML,coefficientHTML} from './diagram-typography.js?v=20261128-coefficients';
 import {ductSystemSVG,rayleighBoundarySVG} from './duct-system-graphics.js?v=20261114-region-markers';
 import {coneAnnotations} from './cone-annotations.js?v=20261119-cone-clean-diagram';
-import {wedgeDrawing} from './wedge-graphics.js?v=20261126-wedge-labels';
+import {wedgeDrawing} from './wedge-graphics.js?v=20261205-wedge-base-expansion';
 import {trackingDrawing,trackingCoordinates} from './wave-tracker-graphics.js?v=20261205-wall-corner-reflection';
 import {wallDrawing} from './wave-wall-graphics.js?v=20261120-wall-methods';
 import {airfoilDrawing} from './airfoil-graphics.js?v=20261121-airfoil-local-field';
@@ -126,7 +126,7 @@ function renderSceneSVG(s,inputs,time=.001,quantity='pressure',showSchlieren=fal
  }
  if(s.kind==='wedge'){
  const view=wedgeDrawing(s,{txt,line,poly,fmt,quantity,color:cornerContourColor,range:inputs.bodyRange,arrow:directedArrow,inputs,incidence:(x,y,a,l)=>incidenceGlyph(a,x,y,l)});
- return {...view,field:{...view.field,palette:cornerPalette},svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" role="img" aria-label="Wedge at selected incidence">${diagramFontStyle}${readableSceneLabels(view.inner)}</svg>`};
+ return {...view,field:{...view.field,palette:cornerPalette},svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" role="img" aria-label="${view.label}">${diagramFontStyle}${readableSceneLabels(view.inner)}</svg>`};
  }
 if(s.comparison){
  const c=s.comparison,valid=z=>z?.tracking?.slabs?.length||z?.moc?.rows?.length;

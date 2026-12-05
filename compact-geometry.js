@@ -24,7 +24,7 @@ const geometryByLab = {
     'diamondRearLength', 'bendHeight', 'bendPosition', 'plateDefinition', 'plateLengthMode'],
   'critical-mach': ['criticalNacaCode'],
   linear: ['thickness'],
-  cone: ['bodyGeometry', 'nearbyWall', 'wallDistance', 'thetaCone'],
+  cone: ['bodyGeometry', 'nearbyWall', 'wallDistance', 'thetaCone', 'wedgeBaseModel', 'wedgeWakeAngle'],
 };
 
 export function geometryInputKeys(lab, fields) {

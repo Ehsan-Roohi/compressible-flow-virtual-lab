@@ -3,7 +3,7 @@ import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,ca
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,coneFreestreamAxis,coneAngleAxis,obliqueMachAxis} from './calculator-plot-axes.js?v=20261128-shock-cone-axes';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
 import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js?v=20261205-ratio-labels';
-import {changeWedgeInput,wedgeKnownInputs} from './wedge-cone.js?v=20261205-wedge-inverse';
+import {changeWedgeInput,wedgeKnownInputs,wedgeBaseModels} from './wedge-cone.js?v=20261205-wedge-base-expansion';
 import {groupTubeResults} from './tube-result-groups.js?v=20261201-contact-interaction';
 import {tubeComparisonNote} from './linearized-tube.js?v=20261201-shock-tube-gases';
 import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261201-full-two-gas-tube';
@@ -31,7 +31,7 @@ import {rayleighHeatBounds,rayleighInverseSupersonic} from './rayleigh-input.js?
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
 import {chartWorkbook} from './chart-export.js';
 import {pinnedChartFigure} from './pinned-charts.js?v=20261128-cone-freestream';
-import {probeBody} from './body-probe.js?v=20261110-simple-examples';
+import {probeBody} from './body-probe.js?v=20261205-wedge-base-expansion';
 import {comparisonHTML} from './channel-comparison.js?v=20261120-wall-methods';
 import {fittedInspectionHTML,fittedPointHTML,selectedFittedPoint,fittedExportRows} from './channel-moc-shocks-tables.js';
 import {probeFittedMOC} from './channel-moc-shocks-graphics.js?v=20261120-wall-methods';
@@ -47,19 +47,19 @@ import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261204-custom-wall-pressure-angle';
+import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261205-wedge-base-expansion';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261204-nozzle-regime-example';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261203-geometry-controls';
-import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261205-wall-corner-reflection';
+import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261205-wedge-base-expansion';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261205-wall-corner-reflection';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261205-wall-corner-reflection';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261205-wedge-base-expansion';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261205-wedge-base-expansion';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -70,6 +70,10 @@ const coneBookPreset={
 const wedgeDragPreset={
  ...coneBookPreset,bookExample:'wedge-drag',bodyGeometry:'Wedge',M:5,thetaCone:15,
  wedgeAlpha:0,nearbyWall:'None',
+};
+const wedgeBasePreset={
+ ...wedgeDragPreset,bookExample:'wedge-base-expansion',M:3,p1:100,T1:300,
+ wedgeBaseModel:wedgeBaseModels.expansion,wedgeWakeAngle:15,
 };
 const rayleighBookExamples={
  '4–1':rayleighBookInputs,
@@ -138,7 +142,8 @@ function defaults(id,selection={}){
  }
  if(id==='normal')return {...inputs,...normalBookPreset};
  if(id==='cone')return selection.bodyGeometry==='Wedge'
-  ?{...inputs,...wedgeDragPreset}:{...inputs,...coneBookPreset,bookExample:'10-1'};
+  ?{...inputs,...(selection.wedgeBaseModel===wedgeBaseModels.expansion&&selection.nearbyWall==='None'?wedgeBasePreset:wedgeDragPreset)}
+  :{...inputs,...coneBookPreset,bookExample:'10-1'};
  return id==='tube'?{...inputs,tubeDomain:finiteTubeMode,pistonDomain:closedPistonMode,pistonDelay:.001,...(pistonExamplePresets[selection.unsteadyExperiment]??movingNormalShockPreset)}:inputs;
 }
 const movingNormalShockPreset={
@@ -278,7 +283,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261205-wall-corner-reflection',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261205-wedge-base-expansion',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -882,6 +887,15 @@ if(id==='cone'&&x.key==='wedgeKnownInput'){
  request++;
  renderInputs();
  $('value-wedgeKnownInput')?.focus({preventScroll:true});
+ schedule();
+ return;
+}
+if(id==='cone'&&x.key==='wedgeBaseModel'){
+ inputs.wedgeBaseModel=n.value;
+ if(n.value===wedgeBaseModels.expansion)inputs.wedgeAlpha=0;
+ request++;
+ renderInputs();
+ $('value-wedgeBaseModel')?.focus({preventScroll:true});
  schedule();
  return;
 }
@@ -2262,6 +2276,10 @@ function renderExamples(){
   value:wedgeDragPreset.bookExample,label:'Pressure drag on a wedge',
   note:'Find the pressure-drag coefficient of a symmetric 15° half-angle wedge at Mach 5. Take the base pressure equal to freestream static pressure.',
   inputs:wedgeDragPreset,
+ },{
+  value:wedgeBasePreset.bookExample,label:'Wedge with base-corner expansions',
+  note:'A symmetric 15° half-angle wedge at Mach 3 has separated streamlines angled 15° toward the centerline. Use the mean of freestream pressure and pressure after expansion for the base.',
+  inputs:wedgeBasePreset,
  }];
  if(id==='balances')entries=[['nozzle','Balanced nozzle'],['shock','Normal shock']].map(([value,label])=>({value,label,inputs:{...controlVolumePreset(value,{gamma:inputs.gamma,R:inputs.R}),fluid:inputs.fluid,gamma:inputs.gamma,R:inputs.R}}));
  if(id==='balances')entries.push({value:'perturb',label:'Increase outlet pressure 10%',apply:()=>{inputs={...inputs,p2:inputs.p2*1.1,bookExample:'perturb'};}});

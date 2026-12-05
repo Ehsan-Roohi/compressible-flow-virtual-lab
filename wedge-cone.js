@@ -1,8 +1,12 @@
 import {solveWedgeWall,wedgeWallPlots} from './wedge-wall.js?v=20261114-pressure-turning';
 import {normalShock,obliqueShock,expansion,shockLimit,isentropic,rad,deg} from './physics.js';
-import {requireValue,finite} from './numerics.js';
+import {requireValue,finite,PhysicsError} from './numerics.js';
 import {cone} from './cone.js';
 import {coneLimits} from './cone-limits.js';
+
+export const wedgeBaseModels={freestream:'Freestream pressure',expansion:'Corner expansions'};
+export const wedgeBaseExpansionEnabled=x=>x.bodyGeometry==='Wedge'&&
+ (!x.nearbyWall||x.nearbyWall==='None')&&x.wedgeBaseModel===wedgeBaseModels.expansion;
 
 export const wedgeKnownInputs={mach:'Freestream Mach number',angle:'Shock angle β',pressure:'Static pressure ratio'};
 export const wedgeShockFaces=['Upper','Lower'];
@@ -85,6 +89,25 @@ export function solveWedge({M=2,thetaCone=10,wedgeAlpha=0,gamma=1.4}={},shock=nu
  const aerodynamics={status:complete?'ok':'unavailable',Cpu,Cpl,Cx,Cy,CD:complete?Cx*Math.cos(alpha)+Cy*Math.sin(alpha):null,CL:complete?Cy*Math.cos(alpha)-Cx*Math.sin(alpha):null,referenceArea:'Axial reference length × unit span',pressureReference:'Freestream static pressure',scope:'Inclined-face excess-pressure loads only; base-pressure correction and skin friction excluded'};
  return {M,gamma,theta,alpha,faces,aerodynamics,thetaMax:limit.theta,status:faces.every(f=>f.status==='ok')?'ok':faces.some(f=>f.status==='ok')?'partial':'detached'};
 }
+function solveWedgeBase(wedge,separationAngle){
+ const {M,gamma,theta,faces,aerodynamics}=wedge;
+ const face=faces[0],post=face.surface;
+ const unavailable=reason=>({status:'unsupported',reason});
+ if(!post||post.M<=1)return unavailable('Base-corner expansion requires an attached shock and supersonic flow behind it.');
+ if(!finite(separationAngle)||separationAngle<0||separationAngle>45)return unavailable('Enter a wake streamline angle from 0° to 45°.');
+ const separation=rad(separationAngle),turn=theta+separation;
+ if(theta+Math.asin(1/post.M)>=Math.PI/2)return unavailable('The expansion head points upstream. The local base-corner model requires downstream-directed waves.');
+ try{
+  const samples=Array.from({length:33},(_,i)=>{
+   const delta=turn*i/32,heading=theta-delta,z=delta?expansion(post.M,delta,gamma):{M2:post.M,p:1,T:1,rho:1};
+   return {M:z.M2,p:post.p*z.p,T:post.T*z.T,rho:post.rho*z.rho,p0:post.p0,
+    u:z.M2/M*Math.sqrt(post.T*z.T),theta:heading,ray:heading+Math.asin(1/z.M2)};
+  });
+  const after=samples.at(-1),pressureRatio=(1+after.p)/2;
+  const dragIncrement=4*(1-pressureRatio)*Math.tan(theta)/(gamma*M*M);
+  return {status:'ok',separation,turn,samples,after,pressureRatio,dragIncrement,CD:aerodynamics.CD+dragIncrement};
+ }catch(e){if(!(e instanceof PhysicsError))throw e;return unavailable(e.message);}
+}
 const bodyProperties=[['M','Mach number','',s=>s.M],['p','Pressure ratio','p/p∞',s=>s.p],['T','Temperature ratio','T/T∞',s=>s.T],['rho','Density ratio','ρ/ρ∞',s=>s.rho],['p0','Stagnation-pressure recovery','p₀/p₀∞',s=>s.p0],['u','Speed ratio','u/u∞',s=>s.u]];
 
 function bodyFlowTable(columns,directionLabel,gamma){
@@ -105,13 +128,18 @@ function bodyFlowTable(columns,directionLabel,gamma){
  };
 }
 export function solveBodyLab(x,shock){
- const mode=x.bodyGeometry??'Cone',wedge=mode==='Cone'?null:solveWedge(x,shock);let c=null,reason='';
+ const mode=x.bodyGeometry??'Cone',withBase=wedgeBaseExpansionEnabled(x);
+ const wedge=mode==='Cone'?null:solveWedge(withBase?{...x,wedgeAlpha:0}:x,shock);
+ if(withBase)wedge.baseExpansion=solveWedgeBase(wedge,x.wedgeWakeAngle??15);
+ let c=null,reason='';
  if(mode==='Compare both'){
   try{const limits=coneLimits(x.M,x.thetaCone,x.gamma);c=rad(x.thetaCone)>limits.thetaMax+2e-8?{status:'detached',limits}:{...cone({...x,alpha:0,betaLimit:limits.betaAtLimit}),limits};}catch(e){c={status:'unsupported',reason:e.message};}
   if(x.wedgeAlpha)reason='Wedge uses the selected incidence; the axisymmetric cone uses α = 0°. These are different incidence conditions.';
  }
  const warnings=wedge.faces.filter(f=>f.reason).map(f=>f.reason);if(c&&c.status!=='ok')warnings.push(c.reason??'Cone: detached shock; no attached Taylor–Maccoll field.');
+ if(withBase)warnings.push(wedge.baseExpansion.reason??'Base pressure uses pᵦ = (p₁ + p₃)/2. The separated wake is schematic.');
  const r={bodyLab:true,bodyComparison:mode==='Compare both',wedge,cone:c,status:wedge.status,reason:[reason,...warnings].filter(Boolean).join(' ')||null};
+ if(withBase&&wedge.status==='ok'&&wedge.baseExpansion.status!=='ok')r.status='partial';
  if(c){const accepted=wedge.faces.filter(f=>f.surface).length+(c.status==='ok'?1:0);r.status=accepted===3?'ok':accepted?'partial':'unsupported';}
  const columns=wedge.faces.map(f=>({
   name:`${f.side} · ${f.kind}`,state:f.surface,beta:f.beta,turn:f.turn,upstreamMach:wedge.M,
@@ -136,12 +164,26 @@ export function solveBodyLab(x,shock){
   ];
   if(q.both)regions.push({name:'Region 5 · upper reflection',state:z[5],beta:q.upperReflection.shock.beta,upstreamMach:z[4].M});
   r.bodyTable=bodyFlowTable(regions.map(region=>({...region,turn:region.state.theta})),'Flow direction',wedge.gamma);
+ }else if(withBase){
+  const face=wedge.faces[0];
+  const regions=[
+   {name:'Region 1 · freestream',state:{M:wedge.M,p:1,T:1,rho:1,u:1,p0:1},turn:0},
+   {name:'Region 2 · after shock',state:face.surface,beta:face.beta,upstreamMach:wedge.M,turn:face.wall},
+   {name:'Region 3 · after expansion',state:wedge.baseExpansion.after,turn:wedge.baseExpansion.after?.theta},
+  ];
+  r.bodyTable=bodyFlowTable(regions,'Flow direction · upper side',wedge.gamma);
  }else{
   r.bodyTable=bodyFlowTable(columns,'Signed flow turn from inlet',wedge.gamma);
  }
  return r;
 }
 export function bodyPlots(r){
- if(r.wallReflection)return wedgeWallPlots(r);if(!r.bodyLab)return [];const c=r.cone;
+ if(r.wallReflection)return wedgeWallPlots(r);
+ if(!r.bodyLab)return [];
+ const c=r.cone,base=r.wedge.baseExpansion;
+ if(base?.status==='ok')return bodyProperties.map(([key,label,unit,get])=>({
+  key:'body-'+key,label,chart:{title:label,xlabel:'Flow turn through expansion (°)',ylabel:unit||'M',zeroBaseline:false,
+   series:[{name:'Base-corner expansion',points:base.samples.map(z=>[deg(r.wedge.theta-z.theta),get(z)])}]},
+ }));
  return bodyProperties.map(([key,label,unit,get])=>({key:'body-'+key,label,note:'Normalized angular coordinate from the body to the wave. The wedge curves represent uniform flow next to each face.',chart:{title:label,xlabel:'Body → wave · normalized angular coordinate η',ylabel:unit||'M',zeroBaseline:false,series:[...(c?.history?[{name:'Cone · α = 0°',points:c.history.slice().reverse().map(z=>[(z.theta-c.thetaCone)/(c.beta-c.thetaCone),get({...z,p0:c.history[0].p*isentropic(c.Mpost,r.wedge.gamma).p0p/isentropic(r.wedge.M,r.wedge.gamma).p0p,u:z.M/r.wedge.M*Math.sqrt(z.T)})])}]:[]),...r.wedge.faces.filter(f=>f.surface).map((f,i)=>({name:`Wedge ${f.side.toLowerCase()} · uniform`,dash:i?'6 3':'',points:[[0,get(f.surface)],[1,get(f.surface)]]}))]}}));
 }
