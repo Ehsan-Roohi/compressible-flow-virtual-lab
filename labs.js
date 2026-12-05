@@ -629,11 +629,29 @@ export function calculate(id,x,publishedPressure){
  if(id==='wall'&&!derivedWall&&['Compression ramp','Expansion corner'].includes(x.wallShape)){
   const cornerKind=x.wallShape==='Compression ramp'?'oblique':'expansion',theta=x.theta??Math.abs(x.wallSegments?.[0]?.angle??12),side=x.wallSide==='Gas below wall'?-1:1,turn=side*(cornerKind==='oblique'?theta:-theta),d=calculate(cornerKind,{...x,theta,alpha:0}),ratios=d.result;
   const s1={...p.state(x.M1,x.T1,x.p1*1000,g,R),theta:0},s2={...p.state(ratios.M2,x.T1*ratios.T,x.p1*1000*ratios.p,g,R),theta:p.rad(turn)},geometry=wallGeometry({...x,wallSegments:[{angle:turn,length:x.wallSegments?.[0]?.length??1}]});
+  const ramp=cornerKind==='oblique';
+  if(ramp){
+   s1.normalMach=s1.M*Math.sin(ratios.beta);
+   s2.normalMach=s2.M*Math.sin(ratios.beta-p.rad(theta));
+  }
   const result={...ratios,simpleCorner:true,cornerKind,s1,regions:{1:s1,2:s2},geometry,panels:[{...geometry.panels[0],state:s2}],waves:[],gamma:g,R};
   const properties=[['Mach',z=>z.M,''],['Pressure',z=>z.p/1000,'kPa'],['Temperature',z=>z.T,'K'],['Density',z=>z.rho,'kg/m³'],['Speed',z=>z.u,'m/s'],['Flow angle',z=>p.deg(z.theta),'°'],['Stagnation pressure',z=>z.p0/1000,'kPa'],['Stagnation temperature',z=>z.T0,'K']];
+  if(ramp)properties.splice(1,0,['Mach normal to shock',z=>z.normalMach,'']);
   const dimensionalRows=Object.entries(result.regions).flatMap(([n,z])=>properties.map(([label,value,unit])=>({...row(`Region ${result.regionLabels?.[n]??n} · ${label}`,value(z),unit),panel:'wall'})));
-  const shockDetails=cornerKind==='oblique'?[shockStateSection({kind:'oblique',title:`${x.branch??'weak'} oblique shock · 1 → 2`,location:'Compression ramp · direct relations',before:s1,after:s2,gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(ratios.beta),unit:'°'},{label:'Flow-turn magnitude',value:theta,unit:'°'}]})]:[];
-  return {...d,id:'wall',inputs:{...x,theta},result,rows:[...d.rows,...dimensionalRows],shockDetails,scene:{...d.scene,mirrorCorner:side<0}};
+  const shockDetails=ramp?[shockStateSection({
+   kind:'oblique',title:`${x.branch??'weak'} oblique shock · 1 → 2`,location:'Compression ramp · direct relations',
+   before:s1,after:s2,gamma:g,R,extra:[
+    row('Shock angle β',p.deg(ratios.beta),'°'),row('Flow-turn magnitude',theta,'°'),
+   ],
+  })]:[];
+  const summaryRows=ramp?[
+   ...d.rows.filter(r=>r.label!=='Downstream Mach'),
+   row('Downstream density',s2.rho,'kg/m³'),
+   row('Downstream stagnation pressure',s2.p0/1000,'kPa'),
+   row('Downstream stagnation temperature',s2.T0,'K'),
+   row('Entropy rise Δs',R*ratios.ds_R,'J/(kg·K)'),
+  ]:d.rows;
+  return {...d,id:'wall',inputs:{...x,theta},result,rows:[...summaryRows,...dimensionalRows],shockDetails,scene:{...d.scene,mirrorCorner:side<0}};
  }
  // Chapter 6 uses horizontal incident flow; discard legacy saved incidence.
  if(['oblique','expansion','collision'].includes(id)){x={...x};delete x.alpha;}
