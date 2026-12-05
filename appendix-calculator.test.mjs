@@ -331,7 +331,7 @@ test('oblique calculator reports the attached-shock limit and rejects invalid in
 
 test('all calculator modes report ratios separately from distinctly labeled flow states',()=>{
   const labels={
-    [calculatorModes.isentropic]: ['Specified flow state','Stagnation reference'],
+    [calculatorModes.isentropic]: ['Specified flow state','Stagnation reference','Sonic reference'],
     [calculatorModes.normal]: ['Before shock','After shock'],
     [calculatorModes.rayleigh]: ['Specified flow state','Sonic reference'],
     [calculatorModes.fanno]: ['Specified flow state','Sonic reference'],
@@ -346,7 +346,6 @@ test('all calculator modes report ratios separately from distinctly labeled flow
     assert.ok(calculatorSections.flatMap(s=>s.rows).some(r=>r.label.includes('/')),mode);
     assert.ok(calculatorSections.flatMap(s=>s.rows).every(r=>!r.unit||r.unit==='°'),mode);
     const oblique=mode===calculatorModes.oblique;
-    assert.equal(calculatorComparisons.length,mode===calculatorModes.conical?2:1,mode);
     for(const comparison of calculatorComparisons){
       assert.equal(comparison.rows.length,oblique?9:8,mode);
       const values=Object.fromEntries(comparison.rows.map(r=>[r.label,r]));
@@ -360,6 +359,25 @@ test('all calculator modes report ratios separately from distinctly labeled flow
         near(values['Static pressure'].outlet,values['Stagnation pressure'].inlet);
         near(values['Static temperature'].outlet,values['Stagnation temperature'].inlet);
       }
+    }
+  }
+});
+
+test('the isentropic sonic column and export share the specified stagnation state',()=>{
+  for(const M of [0,1,1.5]){
+    const d=run(calculatorModes.isentropic,{M,T1:250,p1:100});
+    const [stagnation,sonic]=d.result.calculatorComparisons;
+    const values=Object.fromEntries(sonic.rows.map(r=>[r.label,r.outlet]));
+    const atRest=Object.fromEntries(stagnation.rows.map(r=>[r.label,r.outlet]));
+    near(values['Stagnation pressure'],atRest['Static pressure']);
+    near(values['Stagnation temperature'],atRest['Static temperature']);
+    near(values['Static pressure']/atRest['Static pressure'],1.2**-3.5);
+    near(values['Static temperature']/atRest['Static temperature'],1/1.2);
+    near(values.Density/atRest.Density,1.2**-2.5);
+    near(values['Flow speed'],values['Speed of sound']);
+    for(const {label,unit,outlet} of sonic.rows){
+      assert.deepEqual(d.rows.find(r=>r.label===`Sonic reference · ${label}`),
+        {label:`Sonic reference · ${label}`,value:outlet,unit});
     }
   }
 });

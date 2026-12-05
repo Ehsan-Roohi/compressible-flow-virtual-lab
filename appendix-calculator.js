@@ -288,16 +288,22 @@ export function isentropicCalculatorOutput(inlet,g,R){
   const sections=[
     section('Stagnation ratios',stagnation),section('Sonic ratios',sonic),section('Angles',angles),
   ];
-  const comparison=stagnationComparison(inlet,g,R);
+  const sonicFactors=isentropic(1,g);
+  const sonicState=state(1,inlet.T0/sonicFactors.T0T,inlet.p0/sonicFactors.p0p,g,R);
+  const calculatorComparisons=[
+    stagnationComparison(inlet,g,R),
+    stateComparison(inlet,sonicState,'Sonic reference'),
+  ];
   const ratios=[row('Mach number M',r.M),...angles,...stagnation,...sonic];
   const rows=[
     row('Stagnation temperature',inlet.T0,'K'),row('Stagnation pressure',inlet.p0/1000,'kPa'),
     row('Speed of sound',inlet.a,'m/s'),row('Velocity',inlet.u,'m/s'),row('Density',inlet.rho,'kg/m³'),
     ...ratios.map(r=>({...r,panel:'isentropic'})),
     row('Static pressure',inlet.p/1000,'kPa'),row('Static temperature',inlet.T,'K'),
-    ...comparison.rows.map(r=>row(`Stagnation reference · ${r.label}`,r.outlet,r.unit)),
+    ...calculatorComparisons.flatMap(({outletLabel,rows})=>
+      rows.map(r=>row(`${outletLabel} · ${r.label}`,r.outlet,r.unit))),
   ];
-  return {rows,calculatorSections:sections,calculatorComparisons:[comparison],calculatorStateLabel:specifiedStateLabel};
+  return {rows,calculatorSections:sections,calculatorComparisons,calculatorStateLabel:specifiedStateLabel};
 }
 function shockRows(s){
   return [
