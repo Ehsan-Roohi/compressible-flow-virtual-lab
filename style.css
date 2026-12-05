@@ -479,6 +479,14 @@ body[data-lab="foundations"] .visual-column{container-type:inline-size}
 body:is([data-lab="rayleigh"],[data-lab="fanno"],[data-lab="normal"]) .region-table:has(thead th:nth-child(3):last-child) { min-width: 0; }
 .flow-relations-panel td, .flow-relations-panel th { padding-block: 5px; }
 .result-row, .result-row:first-child { padding-block: 6px; }
+.output-column .results > .shock-results {
+  margin: 0;
+  padding: 10px var(--card-inset) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
 .tracked-shock-state summary{
   cursor:pointer;
   font-weight:600;

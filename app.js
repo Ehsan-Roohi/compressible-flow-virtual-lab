@@ -1487,6 +1487,9 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
    renderRow({label:`Minimum location · ${side==='both'?'both surfaces':side+' surface'}`,value:x,unit:'x/c'})+
    `<p class="control-hint"><a href="${source.url}" target="_blank" rel="noopener">${source.label}</a>${kind==='published'?` · <a href="${source.dataUrl}" target="_blank" rel="noopener">Pressure data</a>`:''}<br>${coefficientHTML(detail)}</p>`);
  }
+ const shockPanel=$('shockResults');
+ const shockAnchor=isCustomWall(d)?$('results'):$('airfoilWavePanel');
+ if(shockAnchor.nextElementSibling!==shockPanel)shockAnchor.after(shockPanel);
  if(d.result.tracking&&d.inspectTrackingEvent)renderTrackedShockDetails(d.result);
  else {
   const hasRampSummary=d.result.cornerKind==='oblique';
