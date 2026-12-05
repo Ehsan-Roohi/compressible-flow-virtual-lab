@@ -36,18 +36,18 @@ export function contourPixels(rows,width,height,pixels,leftFractions){
 
 const rasterURLs=new WeakMap();
 
-export function contourRasterURL(map){
- if(rasterURLs.has(map))return rasterURLs.get(map);
+export function contourRasterURL(map,size){
+ if(!size && rasterURLs.has(map))return rasterURLs.get(map);
  if(typeof document==='undefined')return null;
  const canvas=document.createElement('canvas');
- canvas.width=Math.max(1080,map.rows[0].length);
- canvas.height=440;
+ canvas.width=size?.width??Math.max(1080,map.rows[0].length);
+ canvas.height=size?.height??440;
  const ctx=canvas.getContext('2d');
  if(!ctx)return null;
  const image=ctx.createImageData(canvas.width,canvas.height);
  contourPixels(map.rows,canvas.width,canvas.height,image.data,map.leftFractions);
  ctx.putImageData(image,0,0);
  const url=canvas.toDataURL('image/png');
- rasterURLs.set(map,url);
+ if(!size)rasterURLs.set(map,url);
  return url;
 }

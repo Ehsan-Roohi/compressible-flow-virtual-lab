@@ -30,7 +30,8 @@ import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} fro
 import {rayleighHeatBounds,rayleighInverseSupersonic} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
 import {chartWorkbook} from './chart-export.js';
-import {pinnedChartFigure} from './pinned-charts.js?v=20261128-cone-freestream';
+import {contourRasterURL} from './contour-raster.js?v=report-images';
+import {pinnedChartPanels,pinnedChartFigure} from './pinned-charts.js?v=20261128-cone-freestream';
 import {probeBody} from './body-probe.js?v=20261205-complete-wedge-view';
 import {comparisonHTML} from './channel-comparison.js?v=20261120-wall-methods';
 import {fittedInspectionHTML,fittedPointHTML,selectedFittedPoint,fittedExportRows} from './channel-moc-shocks-tables.js';
@@ -59,7 +60,7 @@ import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261205-wedge-base-expansion';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261205-complete-wedge-view';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=report-images';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -1918,7 +1919,7 @@ $('exportJson').onclick=()=>{
  download(exportFilename($('exportJson'),`compressible-flow-${id}`,'json'),JSON.stringify(data,null,2),'application/json');
 };
 $('exportCsv').onclick=()=>{if(!current)return;download(exportFilename($('exportCsv'),`compressible-flow-${id}`,'csv'),'property,value,unit\n'+csvDataRows(current).map(unitView.row).map(r=>[r.label,r.value??'',r.unit].map(csvCell).join(',')).join('\n'),'text/csv');};
-$('exportSvg').onclick=()=>{if(current)download(exportFilename($('exportSvg'),`compressible-flow-${id}`,'svg'),$('scene').innerHTML,'image/svg+xml');};
+
 function selectNozzleExamplePlot(){
  plotSelection.nozzle=inputs.bookExample==='8-4'?nozzleBookPlotKey:inputs.bookExample==='10-2'?'nozzle-M':'nozzle-p';
 }
@@ -2075,7 +2076,35 @@ $('copyCaseLink').onclick=async()=>{
 };
 $('guideButton').onclick=()=>{const details=$('modelDetails');details.hidden=!details.hidden;$('guideButton').setAttribute('aria-expanded',String(!details.hidden));};window.addEventListener('hashchange',openLab);openLab();
 
-$('exportPng').onclick=async()=>{if(!current)return;const button=$('exportPng');const name=exportFilename(button,`compressible-flow-${id}`,'png');button.disabled=true;let url;try{const svg=$('scene').querySelector('svg').cloneNode(true);svg.setAttribute('xmlns','http://www.w3.org/2000/svg');const box=svg.viewBox.baseVal;const width=box.width||960,height=box.height||450;svg.setAttribute('width',width);svg.setAttribute('height',height);url=URL.createObjectURL(new Blob([uniformDiagramText(new XMLSerializer().serializeToString(svg))],{type:'image/svg+xml'}));const image=new Image();await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=reject;image.src=url;});const canvas=document.createElement('canvas');canvas.width=width*2;canvas.height=height*2;const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(!blob)throw Error('PNG export failed');const link=document.createElement('a'),pngUrl=URL.createObjectURL(blob);link.href=pngUrl;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(pngUrl),1000);}catch(error){alert('Image export failed. Please use SVG or try again.');}finally{if(url)URL.revokeObjectURL(url);button.disabled=false;}};
+function reportScale(width,height){
+ // Tall pinned figures share the same canvas dimension and memory limits.
+ return Math.min(4000/width,8192/Math.max(width,height),Math.sqrt(16e6/(width*height)));
+}
+
+function exportFlowFigure(format){
+ const button=$(format==='png'?'exportPng':'exportSvg');
+ const live=$('scene').querySelector('svg');
+ if(!current || !live)return;
+ const svg=live.cloneNode(true),{width,height}=svg.viewBox.baseVal;
+ if(svg.querySelector('image') && ['nozzleMoc','nozzleMocComparison'].includes(current.scene.kind)){
+  const input={...(current.inputs??inputs),showNozzleCharacteristics:$('nozzleMocCharacteristics').checked};
+  const view=sceneSVG(current.scene,input,sceneTime,fieldQuantity,reportScale(width,height));
+  const layers=new DOMParser().parseFromString(view.svg,'image/svg+xml').querySelectorAll('image');
+  svg.querySelectorAll('image').forEach((image,i)=>image.setAttribute('href',layers[i].getAttribute('href')));
+ }
+ const name=exportFilename(button,`compressible-flow-${id}`,format);
+ saveChartImage(button,name,format,{svg:new XMLSerializer().serializeToString(svg),width,height});
+}
+$('exportPng').onclick=()=>exportFlowFigure('png');
+$('exportSvg').onclick=()=>exportFlowFigure('svg');
+
+function exportHeatmap(svg,map,scale){
+ const image=svg.querySelector('image');
+ if(!map || !image)return;
+ const width=Math.max(1,Math.ceil(Number(image.getAttribute('width'))*scale));
+ const height=Math.max(1,Math.ceil(Number(image.getAttribute('height'))*scale));
+ image.setAttribute('href',contourRasterURL(map,{width,height}));
+}
 
 function saveChartBlob(name,blob){
  const url=URL.createObjectURL(blob),link=document.createElement('a');
@@ -2084,7 +2113,11 @@ function saveChartBlob(name,blob){
 }
 
 async function saveChartImage(button,name,format,{svg,width,height}){
- const blob=new Blob([svg],{type:'image/svg+xml'});
+ const root=new DOMParser().parseFromString(svg,'image/svg+xml').documentElement;
+ const scale=format==='png'?reportScale(width,height):1;
+ const w=Math.max(1,Math.round(width*scale)),h=Math.max(1,Math.round(height*scale));
+ root.setAttribute('width',w);root.setAttribute('height',h);
+ const blob=new Blob([new XMLSerializer().serializeToString(root)],{type:'image/svg+xml'});
  if(format==='svg'){saveChartBlob(name,blob);return;}
  button.disabled=true;
  const url=URL.createObjectURL(blob);
@@ -2093,10 +2126,8 @@ async function saveChartImage(button,name,format,{svg,width,height}){
   await new Promise((resolve,reject)=>{
    image.onload=resolve;image.onerror=reject;image.src=url;
   });
-  const scale=Math.min(2,8192/Math.max(width,height),Math.sqrt(16e6/(width*height)));
   const canvas=document.createElement('canvas');
-  canvas.width=Math.max(1,Math.round(width*scale));
-  canvas.height=Math.max(1,Math.round(height*scale));
+  canvas.width=w;canvas.height=h;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.drawImage(image,0,0,canvas.width,canvas.height);
@@ -2104,7 +2135,7 @@ async function saveChartImage(button,name,format,{svg,width,height}){
   if(!png)throw Error('PNG encoding failed.');
   saveChartBlob(name,png);
  }catch{
-  alert('The chart could not be exported as PNG.');
+  alert('The figure could not be exported as PNG.');
  }finally{
   URL.revokeObjectURL(url);button.disabled=false;
  }
@@ -2121,6 +2152,7 @@ $('chartExports').onclick=event=>{
  const svg=$('chart').querySelector('svg').cloneNode(true);
  const {width,height:plotHeight}=svg.viewBox.baseVal;
  const height=plotHeight+displayedChart.series.length*22+42;
+ exportHeatmap(svg,displayedChart.heatmap,reportScale(width,height));
  svg.setAttribute('viewBox',`0 0 ${width} ${height}`);
  svg.setAttribute('width',width);svg.setAttribute('height',height);
  const text=(value,y,size=11)=>{
@@ -2181,7 +2213,13 @@ $('pinnedChartExports').onclick=event=>{
  const button=event.target,format=button.dataset.format;
  if(!format||!pinnedFigure)return;
  const name=exportFilename(button,'compressible-flow-pinned-charts',format);
- saveChartImage(button,name,format,pinnedFigure);
+ const {width,height}=pinnedFigure;
+ const svg=$('pinnedChartImage').querySelector('svg').cloneNode(true);
+ const panels=pinnedChartPanels(chartPins);
+ svg.querySelectorAll('[data-pinned-panel]').forEach((panel,i)=>{
+  exportHeatmap(panel,panels[i].chart.heatmap,reportScale(width,height));
+ });
+ saveChartImage(button,name,format,{svg:new XMLSerializer().serializeToString(svg),width,height});
 };
 
 function syncRayleighHeat(){

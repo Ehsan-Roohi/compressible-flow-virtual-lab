@@ -1,7 +1,7 @@
 import {schlierenOutline} from './schlieren.js?v=20261118-schlieren-outline';
 import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261201-full-two-gas-tube';
 import {contourColor as rasterColor,contourRamp as ramp,contourRasterURL} from './contour-raster.js?v=20261117-closed-piston';
-import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=20261128-flow-arrows';
+import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=report-images';
 import {valveClosureDrawing} from './valve-closure.js?v=20261128-wave-direction';
 import {pistonShocksDrawing} from './piston-shocks.js?v=20261121-piston-menu';
 import {multiRampDrawing} from './multi-ramp-inlet.js?v=20261120-region-numbers';
@@ -458,13 +458,13 @@ function renderChartSVG(c){
  return {svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(c.title)}"><title>${esc(c.title)}</title>${diagramFontStyle}${inner}<line id="cursorLine" x1="0" y1="${T}" x2="0" y2="${H-B}" stroke="#8caa8d" stroke-dasharray="3 3" opacity="0"/><circle id="cursorPoint" r="4" fill="#17212b" stroke="#fff" stroke-width="1.5" opacity="0" pointer-events="none"/>${c.heatmap?`<line id="finiteTimeCursor" ${timeCursor} stroke="#29394b" stroke-width="1.2" opacity=".8"/>`:''}<rect id="chartHit" x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent"/></svg>`,legend:c.series.map((s,i)=>s.hideLegend?'':`<span>${showLineKeys?`<svg width="26" height="10" aria-hidden="true"><line x1="0" x2="26" y1="5" y2="5" stroke="${s.legendColor??s.color??colors[i%colors.length]}" stroke-width="2" stroke-dasharray="${s.dash??''}"/></svg>`:`<i style="background:${s.legendColor??s.color??colors[i%colors.length]}"></i>`}${backPressureHTML(coefficientHTML(esc(s.name)))}</span>`).join(''),axis:{xmin,xmax,ymin,ymax,L,R,W,H,T,B}};
 }
 
-export function sceneSVG(scene,inputs,time=.001,quantity='pressure'){
+export function sceneSVG(scene,inputs,time=.001,quantity='pressure',rasterScale){
  const supportsSchlieren=['ramjetInlet','multiRampInlet','wedge','cone','bodyCompare'].includes(scene.kind);
  const schlieren=supportsSchlieren&&quantity==='schlieren';
  if(quantity==='schlieren')quantity='pressure';
  let view;
- if(scene.kind==='nozzleMoc')view=nozzleMocDrawing(scene,inputs.gamma,quantity,inputs.showNozzleCharacteristics!==false);
- else if(scene.kind==='nozzleMocComparison')view=compareNozzleMocDrawing(scene,inputs.gamma,quantity,inputs.showNozzleCharacteristics!==false);
+ if(scene.kind==='nozzleMoc')view=nozzleMocDrawing(scene,inputs.gamma,quantity,inputs.showNozzleCharacteristics!==false,{rasterScale});
+ else if(scene.kind==='nozzleMocComparison')view=compareNozzleMocDrawing(scene,inputs.gamma,quantity,inputs.showNozzleCharacteristics!==false,rasterScale);
  else if(scene.kind==='valveClosure')view=valveClosureDrawing();
  else if(scene.kind==='pistonShocks')view=pistonShocksDrawing(scene);
  else if(scene.kind==='multiRampInlet')view=multiRampDrawing(scene,inputs,quantity);
