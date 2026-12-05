@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261204-nozzle-regime-example';
+import {calculate} from './labs.js?v=20261205-rayleigh-inlet-adjustment';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261203-oblique-ratio-inputs';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 

@@ -34,9 +34,13 @@ test('the duct pressure plot reflects only the current inlet pressure and heat t
  assert.equal(chart.series[0].points[0][1], 115);
 });
 
-test('the pressure profile reaches the sonic endpoint and is absent beyond thermal choking', () => {
+test('the pressure profile follows the adjusted inlet when heating exceeds the supersonic limit', () => {
  const qmax = run(rayleighBookInputs).result.qmax / 1000;
  const sonic = pressurePlot({q: qmax});
  close(sonic.chart.series[0].points.at(-1)[1], 101 * (1 + 1.4 * 9) / 2.4, 1e-8);
- assert.equal(pressurePlot({q: qmax + 1}), undefined);
+ const adjusted = pressurePlot({q: 600});
+ const m = .4321787367001617;
+ close(adjusted.chart.series[0].points.at(-1)[1], 101 * (1 + 1.4 * m * m) / 2.4, 1e-8);
+ const subsonic = {...rayleighBookInputs,M1:.9,q:0};
+ assert.equal(pressurePlot({...subsonic,q:run(subsonic).result.qmax/1000+1}), undefined);
 });

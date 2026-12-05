@@ -26,7 +26,7 @@ import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-rati
 import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs} from './fanno-system.js?v=20261119-fanno-system-relations';
 import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
 import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} from './diagram-typography.js?v=20261128-coefficients';
-import {rayleighHeatBounds,rayleighInverseSupersonic} from './rayleigh-input.js?v=20261129-rayleigh-sonic-branch';
+import {rayleighHeatBounds,rayleighInverseSupersonic} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
 import {chartWorkbook} from './chart-export.js';
 import {pinnedChartFigure} from './pinned-charts.js?v=20261128-cone-freestream';
@@ -56,7 +56,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261204-nozzle-regime-example';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261205-rayleigh-inlet-adjustment';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -270,7 +270,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261204-nozzle-regime-example',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261205-rayleigh-inlet-adjustment',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1329,7 +1329,7 @@ function renderRegionTable(d){
   $('regionTable').append(summary);
  }return;}
 
- if(['normal','rayleigh','fanno'].includes(d.id)&&!d.result.ductSystem){const rows=[['Mach number','',z=>z.M],['Static pressure','kPa',z=>z.p/1000],['Static temperature','K',z=>z.T],['Density','kg/m³',z=>z.rho],['Flow speed','m/s',z=>z.u],...(d.id==='normal'?[['Speed of sound','m/s',z=>z.a]]:[]),['Stagnation pressure','kPa',z=>z.p0/1000],['Stagnation temperature','K',z=>z.T0]];$('regionTablePanel').hidden=false;$('regionTableTitle').textContent=['rayleigh','fanno'].includes(d.id)?'Inlet and outlet properties':'Upstream and downstream properties';$('regionTable').innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th><th>${['rayleigh','fanno'].includes(d.id)?'Inlet':'Upstream'}</th><th>${['rayleigh','fanno'].includes(d.id)?'Outlet':'Downstream'}</th></tr></thead><tbody>${rows.map(([name,unit,get])=>`<tr><th>${name}<span>${unitView.label(unit)}</span></th><td>${displayValue(get(d.scene.s1),unit,6)}</td><td>${displayValue(d.scene.s2?get(d.scene.s2):NaN,unit,6)}</td></tr>`).join('')}</tbody></table></div>`;return;}
+ if(['normal','rayleigh','fanno'].includes(d.id)&&!d.result.ductSystem){const rows=[['Mach number','',z=>z.M],['Static pressure','kPa',z=>z.p/1000],['Static temperature','K',z=>z.T],['Density','kg/m³',z=>z.rho],['Flow speed','m/s',z=>z.u],...(d.id==='normal'?[['Speed of sound','m/s',z=>z.a]]:[]),['Stagnation pressure','kPa',z=>z.p0/1000],['Stagnation temperature','K',z=>z.T0]];$('regionTablePanel').hidden=false;$('regionTableTitle').textContent=d.result.inletAdjustment?'Adjusted inlet and sonic outlet properties':['rayleigh','fanno'].includes(d.id)?'Inlet and outlet properties':'Upstream and downstream properties';$('regionTable').innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th><th>${['rayleigh','fanno'].includes(d.id)?'Inlet':'Upstream'}</th><th>${['rayleigh','fanno'].includes(d.id)?'Outlet':'Downstream'}</th></tr></thead><tbody>${rows.map(([name,unit,get])=>`<tr><th>${name}<span>${unitView.label(unit)}</span></th><td>${displayValue(get(d.scene.s1),unit,6)}</td><td>${displayValue(d.scene.s2?get(d.scene.s2):NaN,unit,6)}</td></tr>`).join('')}</tbody></table></div>`;return;}
 
  if(d.result.tubeComparison){
   const {rows,note}=d.result.tubeComparison,table=$('regionTable');
@@ -1412,14 +1412,21 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
  $('results').closest('.results').hidden=coefficientsOnly;arrangeCollisionOutput(d.result);const matchingView=!!d.result.tracking&&!!d.result.finalStreamMatch&&!d.inspectTrackingEvent;if($('engineLabel'))$('engineLabel').textContent=d.result.mixedNumerical?'TWO-GAS FINITE VOLUME':d.result.contactInteraction?'ANALYTICAL CONTACT INTERACTION':d.result.analyticalReflection?'ANALYTICAL FIRST REFLECTION':d.result.analyticalPreview?'ANALYTICAL INITIAL WAVES':d.result.finiteTube?'FINITE-VOLUME EULER':d.result.bodyLab?(d.result.bodyComparison?'WEDGE vs CONE':'2D WEDGE'):d.result.comparison?'COMPARE BOTH':d.result.tracking?'SHOCK–EXPANSION':d.id==='nozzle-design'?'NUMERICAL MOC':d.result.moc?.fitted?'MOC · FITTED SHOCKS':d.result.moc?'NUMERICAL MOC':'ANALYTICAL ENGINE';if(d.result.tracking)$('limitations').textContent='Attached, downstream-supersonic waves only. Expansion fans use finite fronts; check refinement. The field stops at a physical, accuracy or event-budget limit.';else if(d.result.interaction)$('limitations').textContent='The regular shock interaction and slip direction are solved. The view ends before the next wall reflection. General shock–fan interactions and Mach reflections are outside this model.';$('model').textContent=d.model;
  renderGasSummary(d.gas,d.result.driverGas,coefficientsOnly);
  let notice=d.notice;
+ if(d.result.inletAdjustment){
+  const {initialState,heatLimit}=d.result.inletAdjustment;
+  const heat=measure(d.result.heatAdded,'kJ/kg');
+  const limit=measure(heatLimit/1000,'kJ/kg');
+  const pressure=d.inputs.inletPressureType==='Stagnation pressure'?'inlet stagnation pressure':'inlet static pressure';
+  notice=`The specified heat input (${heat}) exceeds the thermal choking limit (${limit}) for the initial supersonic inlet at M₁ = ${fmt(initialState.M)}. Assuming the inlet stagnation temperature stays at ${measure(initialState.T0,'K')}, the solver estimates the final steady state with an adjusted subsonic inlet and a sonic outlet (M₂ = 1). The specified ${pressure} serves as a reference for the dimensional results.`;
+ }
  if(d.id==='fanno'&&d.inputs.ductProblem==='Single duct'&&d.result.status==='length-limit'){
   const maximumLength=d.rows.find(row=>row.label==='Maximum duct length');
   const inputLabel=maximumLength?'duct length':'friction parameter';
   const limit=maximumLength?measure(maximumLength.value,maximumLength.unit):fmt(d.result.limit);
   notice=`Reduce the ${inputLabel} to the sonic limit (about ${limit}) or below. The outlet is sonic at this limit.`;
  }
- $('status').textContent=d.result.endPreview?'Preview':['heat-limit','length-limit','cooling-limit'].includes(d.result.status)?'Limit exceeded':d.result.status==='sonic-limit'?'Sonic limit':d.result.status==='detached'?'Detached shock':d.result.status==='unsupported'?'Model limit':d.result.status==='partial'?'Local solution':d.result.tracking&&d.result.tracking.hasFanApproximation?'Mixed solution':'Solved';$('status').className='status'+(['heat-limit','length-limit','cooling-limit','detached','unsupported'].includes(d.result.status)?' error':'');if(d.result.external&&!d.result.external.outlet){$('status').textContent=d.result.external.status==='no-flow'?'No flow':'Model limit';$('status').className=d.result.external.status==='no-flow'?'status':'status error';}$('notice').hidden=matchingView||!notice;$('notice').textContent=d.result.tracking&&notice?'Event-driven solution: '+notice:notice??'';if(matchingView){$('status').textContent='Matched reference';$('status').className='status';$('model').textContent='Uniform final-stream matching · schematic reference';}renderIsentropicRelations(d);renderTrackingPanel(d);renderRegionTable(d);renderFlowRelations(d);renderAirfoilPanel(d,coefficientsOnly);const sidebar=resultSidebarRows(d);const slip=opposingShockSlipRows(d);
- const results=sidebar.filter(r=>(!slip.length||r.label!=='Signed slip-line angle φ')&&(d.result.ductSystem||!['rayleigh','fanno'].includes(d.id)||['Maximum heat to sonic state','Remaining heat to sonic state','Required duct length','Maximum duct length','Friction length','Available sonic friction length','Required friction parameter','Maximum friction parameter (sonic exit)','Inlet Mach number','Static-temperature ratio','Static-pressure ratio','Density ratio','Heat transfer','Total-pressure ratio','Entropy change'].includes(r.label))&&(d.id!=='normal'||['Pressure ratio','Temperature ratio','Density ratio','Total-pressure recovery','Pitot pressure ratio','Entropy increase'].includes(r.label))&&!['airfoil','foundations'].includes(d.id)&&!d.result.tracking&&!r.panel&&!(d.id==='collision'&&r.label!=='Signed slip-line angle φ')&&!(d.id==='cone'&&['Conical shock angle β','Recovered cone angle','Surface Mach','Surface pressure','Surface temperature'].includes(r.label)));
+ $('status').textContent=d.result.endPreview?'Preview':['heat-limit','length-limit','cooling-limit'].includes(d.result.status)?'Limit exceeded':d.result.inletAdjustment?'Inlet adjusted':d.result.status==='sonic-limit'?'Sonic limit':d.result.status==='detached'?'Detached shock':d.result.status==='unsupported'?'Model limit':d.result.status==='partial'?'Local solution':d.result.tracking&&d.result.tracking.hasFanApproximation?'Mixed solution':'Solved';$('status').className='status'+(['heat-limit','length-limit','cooling-limit','detached','unsupported'].includes(d.result.status)?' error':'');if(d.result.external&&!d.result.external.outlet){$('status').textContent=d.result.external.status==='no-flow'?'No flow':'Model limit';$('status').className=d.result.external.status==='no-flow'?'status':'status error';}$('notice').hidden=matchingView||!notice;$('notice').textContent=d.result.tracking&&notice?'Event-driven solution: '+notice:notice??'';if(matchingView){$('status').textContent='Matched reference';$('status').className='status';$('model').textContent='Uniform final-stream matching · schematic reference';}renderIsentropicRelations(d);renderTrackingPanel(d);renderRegionTable(d);renderFlowRelations(d);renderAirfoilPanel(d,coefficientsOnly);const sidebar=resultSidebarRows(d);const slip=opposingShockSlipRows(d);
+ const results=sidebar.filter(r=>(!slip.length||r.label!=='Signed slip-line angle φ')&&(d.result.ductSystem||!['rayleigh','fanno'].includes(d.id)||['Initial inlet Mach','Heat limit at initial inlet','Adjusted inlet Mach','Maximum heat to sonic state','Remaining heat to sonic state','Required duct length','Maximum duct length','Friction length','Available sonic friction length','Required friction parameter','Maximum friction parameter (sonic exit)','Inlet Mach number','Static-temperature ratio','Static-pressure ratio','Density ratio','Heat transfer','Total-pressure ratio','Entropy change'].includes(r.label))&&(d.id!=='normal'||['Pressure ratio','Temperature ratio','Density ratio','Total-pressure recovery','Pitot pressure ratio','Entropy increase'].includes(r.label))&&!['airfoil','foundations'].includes(d.id)&&!d.result.tracking&&!r.panel&&!(d.id==='collision'&&r.label!=='Signed slip-line angle φ')&&!(d.id==='cone'&&['Conical shock angle β','Recovered cone angle','Surface Mach','Surface pressure','Surface temperature'].includes(r.label)));
  if(slip.length)results.unshift(...slip);
  results.unshift(...d.rows.filter(r=>r.panel==='channel-height'));
  const renderRow=r=>`<div class="result-row"${d.id==='cone'&&coneLimitHelp.has(r.label)?` title="${coneLimitHelp.get(r.label)}"`:''}><span class="result-label">${backPressureHTML(coefficientHTML(r.label))}</span><span class="result-value">${displayValue(r.value,r.unit)}<small>${backPressureHTML(coefficientHTML(unitView.label(r.unit,r)))}</small></span></div>`;
@@ -2127,11 +2134,11 @@ function syncRayleighHeat(){
  try{bounds=rayleighHeatBounds(inputs);}catch{return;}
  const number=$('value-q'),slider=$('range-q');
  if(!bounds||!number||!slider)return;
- const {min,max}=bounds;
- const openEnded=inputs.rayleighInput==='Heat transfer + Outlet Mach'&&!rayleighInverseSupersonic(inputs);
- const sliderMax=openEnded?Math.min(max,Math.max(1000,(inputs.q??0)*1.2,Math.abs(min)*2)):max;
+ const {min,max,inputMax}=bounds;
+ const openEnded=inputMax>max||inputs.rayleighInput==='Heat transfer + Outlet Mach'&&!rayleighInverseSupersonic(inputs);
+ const sliderMax=openEnded?Math.min(inputMax,Math.max(1000,max<inputMax?max*1.2:0,(inputs.q??0)*1.2,Math.abs(min)*2)):max;
  number.min=unitView.value(min,'kJ/kg');
- number.max=unitView.value(max,'kJ/kg');
+ number.max=unitView.value(inputMax,'kJ/kg');
  slider.min=number.min;
  slider.max=unitView.value(sliderMax,'kJ/kg');
  slider.step='any';
@@ -2327,6 +2334,7 @@ function updateDuctImageNote(){
  image.hidden=!['rayleigh','fanno'].includes(current.id)||!r.longitudinal?.length;
  if(image.hidden)return;
  image.textContent=r.heatedFriction?r.profileNote
+  :r.inletAdjustment?`Profile from the adjusted subsonic inlet to the sonic outlet. ${rayleighDistributionNote}`
   :r.fannoRayleigh?`${r.stageNames[0]} flow from section 1 to 2, followed by ${r.stageNames[1]} flow from section 2 to 3.`
   :r.fullSystem?'Isentropic nozzle flow except at shocks. Constant duct friction factor and hydraulic diameter.'
   :current.id==='rayleigh'?rayleighDistributionNote:fannoDistributionNote;

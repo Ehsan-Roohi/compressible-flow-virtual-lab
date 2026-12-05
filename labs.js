@@ -18,7 +18,7 @@ import {ductProfile} from './duct-contours.js?v=20261128-duct-station-labels';
 import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-inputs.js?v=20261203-normal-velocity';
 import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261130-rayleigh-inlet-mach-label';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
-import {rayleighHeatFromInput} from './rayleigh-input.js?v=20261129-rayleigh-sonic-branch';
+import {rayleighHeatFromInput,solveRayleighInlet} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {solveBodyLab,bodyPlots} from './wedge-cone.js?v=20261203-wedge-flow-properties';
 import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './channel-comparison.js?v=20261120-wall-methods';
 import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261117-example-numbers';
@@ -654,7 +654,24 @@ export function calculate(id,x,publishedPressure){
   chart={title:'Enthalpy and kinetic energy per unit mass',xlabel:'Station: 1 inlet · 2 outlet',ylabel:'Specific energy (kJ/kg)',series:[{name:'Enthalpy h',points:[[1,r.cp*r.a.T/1000],[2,r.cp*r.b.T/1000]]},{name:'Kinetic energy u²/2',points:[[1,r.a.u**2/2000],[2,r.b.u**2/2000]]},{name:'Total h₀',points:[[1,r.cp*r.a.T0/1000],[2,r.cp*r.b.T0/1000]]}]};
  }
  else if(id==='normal'){result=p.normalShock(x.M1,g);let s1=p.state(x.M1,x.T1,x.p1*1000,g,R),s2=p.state(result.M2,x.T1*result.T,x.p1*1000*result.p,g,R);checks=p.conservation(s1,s2,g,R);rows=[row('Downstream Mach',result.M2),row('Pressure ratio',result.p,'p₂/p₁'),row('Temperature ratio',result.T,'T₂/T₁'),row('Density ratio',result.rho,'ρ₂/ρ₁'),row('Total-pressure recovery',result.p0,'p₀₂/p₀₁'),row('Pitot pressure ratio',s2.p0/s1.p,'p₀₂/p₁'),row('Entropy increase',result.ds_R,'Δs/R'),row('Downstream pressure',s2.p/1000,'kPa'),row('Downstream temperature',s2.T,'K'),row('Upstream stagnation pressure',s1.p0/1000,'kPa'),row('Downstream stagnation pressure',s2.p0/1000,'kPa'),row('Specific entropy increase',R*result.ds_R/1000,'kJ/(kg·K)'),row('Upstream speed',s1.u,'m/s'),row('Downstream speed',s2.u,'m/s'),row('Downstream density',s2.rho,'kg/m³')];scene={kind:'normal',s1,s2};chart={title:'Normal-shock property map',xlabel:'Upstream Mach number',ylabel:'Property ratio',series:['p','T','rho'].map((key,i)=>({name:['p₂/p₁','T₂/T₁','ρ₂/ρ₁'][i],points:p.linspace(1,5).map(m=>[m,p.normalShock(m,g)[key]])}))};}
- else if(id==='rayleigh'||id==='fanno'){let params={...x,p1:x.p1*1000,q:id==='rayleigh'?rayleighHeatFromInput(x):(x.q??0)*1000};result=id==='rayleigh'?p.rayleigh(params):p.fanno(params);let {s1,s2}=result;notice=result.message;checks=result.checks??{};rows=[row(id==='rayleigh'?'Maximum heat to sonic state':x.fannoInput==='Outlet Mach'?'Maximum friction parameter (sonic exit)':'Available sonic friction length',id==='rayleigh'?result.qmax/1000:result.limit,id==='rayleigh'?'kJ/kg':'fᴅ L*/D')];if(id==='rayleigh'&&s2)rows.push(row('Remaining heat to sonic state',(result.qmax-params.q)/1000,'kJ/kg'));if(id==='fanno'){rows.push(row(x.fannoInput==='Outlet Mach'?'Required friction parameter':'Friction length',params.lambda,'fᴅL/D'));const D=x.ductSection==='Rectangular'?2*x.ductWidth*x.ductHeight/(x.ductWidth+x.ductHeight):x.hydraulicDiameter;if(D>0&&x.frictionFactor>0&&(x.fannoInput==='Outlet Mach'||x.frictionInput==='Length and friction factor')){const fd=x.frictionFactor*(x.frictionConvention==='Fanning'?4:1);rows.push(row('Required duct length',params.lambda*D/fd,'m'),row('Maximum duct length',result.limit*D/fd,'m'));}}if(id==='fanno'&&s2&&Object.values(fannoInletMachModes).includes(x.fannoInput))rows.unshift(row('Inlet Mach number',s1.M),row('Static-temperature ratio',s2.T/s1.T,'T₂/T₁'));if(s2){
+ else if(id==='rayleigh'||id==='fanno'){
+  const params={...x,p1:x.p1*1000,q:id==='rayleigh'?rayleighHeatFromInput(x):(x.q??0)*1000};
+  result=id==='rayleigh'?solveRayleighInlet(params):p.fanno(params);
+  const {s1,s2,inletAdjustment}=result;
+  notice=result.message;
+  checks=result.checks??{};
+  rows=[row(id==='rayleigh'?'Maximum heat to sonic state':x.fannoInput==='Outlet Mach'?'Maximum friction parameter (sonic exit)':'Available sonic friction length',id==='rayleigh'?result.qmax/1000:result.limit,id==='rayleigh'?'kJ/kg':'fᴅ L*/D')];
+  if(inletAdjustment){
+   const {initialState,heatLimit}=inletAdjustment;
+   rows=[
+    row('Initial inlet Mach',initialState.M),
+    row('Heat limit at initial inlet',heatLimit/1000,'kJ/kg'),
+    row('Adjusted inlet Mach',s1.M),
+   ];
+  }else if(id==='rayleigh'&&s2){
+   rows.push(row('Remaining heat to sonic state',(result.qmax-params.q)/1000,'kJ/kg'));
+  }
+  if(id==='fanno'){rows.push(row(x.fannoInput==='Outlet Mach'?'Required friction parameter':'Friction length',params.lambda,'fᴅL/D'));const D=x.ductSection==='Rectangular'?2*x.ductWidth*x.ductHeight/(x.ductWidth+x.ductHeight):x.hydraulicDiameter;if(D>0&&x.frictionFactor>0&&(x.fannoInput==='Outlet Mach'||x.frictionInput==='Length and friction factor')){const fd=x.frictionFactor*(x.frictionConvention==='Fanning'?4:1);rows.push(row('Required duct length',params.lambda*D/fd,'m'),row('Maximum duct length',result.limit*D/fd,'m'));}}if(id==='fanno'&&s2&&Object.values(fannoInletMachModes).includes(x.fannoInput))rows.unshift(row('Inlet Mach number',s1.M),row('Static-temperature ratio',s2.T/s1.T,'T₂/T₁'));if(s2){
    const totalPressureRatio=row('Total-pressure ratio',s2.p0/s1.p0,'p₀₂/p₀₁');
    rows.unshift(
     row('Static-pressure ratio',s2.p/s1.p,'p₂/p₁'),
@@ -899,7 +916,7 @@ export function calculate(id,x,publishedPressure){
  if(id==='cone'&&!result.bodyLab&&result.status==='ok'){result.relations=conicalRelations(result,x.M,g);result.referenceTable=coneReferenceTable(result.relations);result.referenceTable.rows.splice(1,0,{label:'Surface static pressure (kPa)',values:[result.surfaceDimensional.p/1000]},{label:'Surface static temperature (K)',values:[result.surfaceDimensional.T]});}
  if(result.referenceTable)for(const r of result.referenceTable.rows)r.values.forEach((v,i)=>rows.push({...row(`${result.referenceTable.title} · ${r.label} · ${result.referenceTable.columns[i]}`,v),panel:'reference'}));
 
- return {id,inputs:x,gas:workingGas,model:result.ramjet?'Two successive weak oblique shocks · regular reflection from a horizontal wall':result.bodyLab?(result.bodyComparison?'2D wedge at selected incidence · axisymmetric cone at zero incidence':'2D symmetric wedge · weak attached shocks and centered expansions'):result.comparison?'Shock–Expansion and numerical MOC · common-domain comparison':id==='nozzle'?nozzleInfo(x).model:id==='wall'&&result.tracking?'Shock–Expansion · direct jump/polar relations · downstream propagation with finite expansion fronts':id==='wall'&&result.interaction?'Regular shock interaction · exact shock/expansion relations · matched pressure and slip direction':id==='wall'&&result.moc?.fitted?'Rotational numerical MOC · fitted regular shocks · streamline stagnation-pressure transport':id==='wall'&&result.moc?'Numerical isentropic 2D method of characteristics · shock-free expanding channels':id==='wall'&&result.channel?'Steady 2D custom channel · local wall streams · first-interaction limit':labs[id].model,result,rows,shockDetails,chart,scene,checks,notice,version:'0.1.0'};
+ return {id,inputs:x,gas:workingGas,model:result.inletAdjustment?'Steady Rayleigh flow · adjusted subsonic inlet and sonic outlet':result.ramjet?'Two successive weak oblique shocks · regular reflection from a horizontal wall':result.bodyLab?(result.bodyComparison?'2D wedge at selected incidence · axisymmetric cone at zero incidence':'2D symmetric wedge · weak attached shocks and centered expansions'):result.comparison?'Shock–Expansion and numerical MOC · common-domain comparison':id==='nozzle'?nozzleInfo(x).model:id==='wall'&&result.tracking?'Shock–Expansion · direct jump/polar relations · downstream propagation with finite expansion fronts':id==='wall'&&result.interaction?'Regular shock interaction · exact shock/expansion relations · matched pressure and slip direction':id==='wall'&&result.moc?.fitted?'Rotational numerical MOC · fitted regular shocks · streamline stagnation-pressure transport':id==='wall'&&result.moc?'Numerical isentropic 2D method of characteristics · shock-free expanding channels':id==='wall'&&result.channel?'Steady 2D custom channel · local wall streams · first-interaction limit':labs[id].model,result,rows,shockDetails,chart,scene,checks,notice,version:'0.1.0'};
 }
 
 export function trackingShockDetails(r,{all=false}={}){

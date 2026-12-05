@@ -138,3 +138,42 @@ test('A sonic Rayleigh outlet admits both inlet branches and uses their heat bou
 test('Heat just above choking returns the physical limit rather than a root-bracket failure',()=>{
  for(const M of [.5,2]){const z=p.rayleigh({M1:M,q:0});assert.equal(p.rayleigh({M1:M,q:z.qmax*(1+1e-9)}).status,'heat-limit');}
 });
+test('Overheating a supersonic Rayleigh inlet estimates an adjusted inlet and sonic outlet',()=>{
+ const inputs={...defaults('rayleigh'),M1:3,T1:300,p1:101,q:600};
+ const {result:r,scene,rows}=run(inputs);
+ const {initialState,heatLimit}=r.inletAdjustment;
+ assert.equal(initialState.M,3);
+ close(heatLimit,446444.4444444444);
+ close(r.s1.T0,initialState.T0);
+ close(r.s1.M,.4321787367001617);
+ close(r.s1.p,101000);
+ assert.equal(r.status,'sonic-limit');
+ assert.equal(r.s2.M,1);
+ close(r.s2.T0,1437.3120955699353);
+ balances(r.s1,r.s2,600000);
+ assert.deepEqual(scene.longitudinal[0].state,r.s1);
+ assert.deepEqual(scene.longitudinal.at(-1).state,r.s2);
+ assert.ok(rows.some(row=>row.label==='Heat limit at initial inlet'));
+ const bounds=rayleighHeatBounds(inputs);
+ close(bounds.max,heatLimit/1000);
+ assert.ok(bounds.inputMax>=inputs.q);
+});
+test('Rayleigh inlet adjustment respects pressure and temperature input types and the original sonic threshold',()=>{
+ const initial={...defaults('rayleigh'),M1:3,T1:300,p1:240,q:600};
+ const bySpeed={...initial,velocityInput:'Flow speed',inletSpeed:3*Math.sqrt(1.4*287*300),
+  temperatureInput:'Stagnation temperature',inletT0:840,inletPressureType:'Stagnation pressure'};
+ const {result:r}=run(bySpeed);
+ close(r.s1.p0,240000);
+ close(r.s1.T0,840);
+ close(r.s1.M,.4321787367001617);
+ assert.ok(rayleighHeatBounds(bySpeed).inputMax>=initial.q);
+ const limit=rayleighHeatBounds(initial).max;
+ const atLimit=run({...initial,q:limit}).result;
+ assert.equal(atLimit.inletAdjustment,undefined);
+ close(atLimit.s1.M,3);
+ assert.equal(atLimit.s2.M,1);
+ assert.ok(run({...initial,q:limit+1e-5}).result.inletAdjustment);
+ const subsonic=run({...initial,M1:.9}).result;
+ assert.equal(subsonic.status,'heat-limit');
+ assert.equal(subsonic.inletAdjustment,undefined);
+});
