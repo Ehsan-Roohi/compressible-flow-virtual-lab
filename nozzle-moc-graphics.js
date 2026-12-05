@@ -46,10 +46,10 @@ function triangleInterpolator(a,b,c){
  };
 }
 
-function rasterField(triangles,W,H){
+function rasterField(triangles,W,H,scale=2){
  if(typeof document==='undefined')return null;
  const canvas=document.createElement('canvas');
- const width=canvas.width=2*W,height=canvas.height=2*H;
+ const width=canvas.width=Math.ceil(scale*W),height=canvas.height=Math.ceil(scale*H);
  const ctx=canvas.getContext('2d');
  if(!ctx)return null;
  const image=ctx.createImageData(width,height),pixels=image.data;
@@ -59,10 +59,10 @@ function rasterField(triangles,W,H){
   const interpolate=triangleInterpolator(a,b,c);
   if(!interpolate)return;
   const [ax,ay]=a,[bx,by]=b,[cx,cy]=c;
-  const xmin=Math.max(0,Math.floor(2*Math.min(ax,bx,cx))),xmax=Math.min(width-1,Math.ceil(2*Math.max(ax,bx,cx)));
-  const ymin=Math.max(0,Math.floor(2*Math.min(ay,by,cy))),ymax=Math.min(height-1,Math.ceil(2*Math.max(ay,by,cy)));
+  const xmin=Math.max(0,Math.floor(scale*Math.min(ax,bx,cx))),xmax=Math.min(width-1,Math.ceil(scale*Math.max(ax,bx,cx)));
+  const ymin=Math.max(0,Math.floor(scale*Math.min(ay,by,cy))),ymax=Math.min(height-1,Math.ceil(scale*Math.max(ay,by,cy)));
   for(let y=ymin;y<=ymax;y++)for(let x=xmin;x<=xmax;x++){
-   const t=interpolate((x+.5)/2,(y+.5)/2);
+   const t=interpolate((x+.5)/scale,(y+.5)/scale);
    if(!Number.isFinite(t))continue;
    const index=y*width+x,rgb=colors[Math.round(1023*t)],k=4*index;
    values[index]=t;
@@ -72,7 +72,7 @@ function rasterField(triangles,W,H){
  ctx.putImageData(image,0,0);
  return {
   drawing:`<image width="${W}" height="${H}" href="${canvas.toDataURL('image/png')}"/>`,
-  sample:(x,y)=>x>=0&&x<W&&y>=0&&y<H?values[Math.floor(2*y)*width+Math.floor(2*x)]:NaN
+  sample:(x,y)=>x>=0&&x<W&&y>=0&&y<H?values[Math.floor(scale*y)*width+Math.floor(scale*x)]:NaN
  };
 }
 
@@ -87,7 +87,7 @@ function sampleTriangles(triangles,x,y){
  return value;
 }
 
-function contourField({mesh,wall,fan},gamma,quantity,project,W,H){
+function contourField({mesh,wall,fan},gamma,quantity,project,W,H,rasterScale){
  const {label,unit,value}=properties[quantity];
  const inlet={...wall[0],theta:0},exit=wall.at(-1);
  const limit=deg(wall[0].theta);
@@ -100,7 +100,7 @@ function contourField({mesh,wall,fan},gamma,quantity,project,W,H){
    visit(...[a,b,c].map(p=>[...project(p,side),constant??normal(value(p,gamma,side))]));
   }
  },fan);
- const raster=rasterField(triangles,W,H);
+ const raster=rasterField(triangles,W,H,rasterScale);
  let drawing=raster?.drawing;
  if(!raster){
   const paths=new Map();
@@ -132,7 +132,7 @@ export function nozzleMocDrawing(design,gamma=1.4,quantity='mach',showCharacteri
  const outline=side=>wall.map(p=>point(p,side)).join(' ');
  const path=(points,side)=>'M'+points.map(p=>point(p,side)).join('L');
  const stride=Math.ceil(mesh.length/22);
- const {drawing,field,sample}=contourField(design,gamma,quantity,project,W,H);
+ const {drawing,field,sample}=contourField(design,gamma,quantity,project,W,H,viewport?.rasterScale);
  let minus='',plus='';
  for(const side of [1,-1]){
   let reflected='',incident='';
@@ -193,12 +193,12 @@ export function nozzleMocDrawing(design,gamma=1.4,quantity='mach',showCharacteri
  </svg>`,label:field.label,field,probe,meta:'Planar flow · equal axial and transverse scale'};
 }
 
-export function compareNozzleMocDrawing({designs},gamma,quantity,showCharacteristics){
+export function compareNozzleMocDrawing({designs},gamma,quantity,showCharacteristics,rasterScale){
  const exits=designs.map(design=>design.wall.at(-1));
  const maxX=Math.max(...exits.map(exit=>exit.x)),maxY=Math.max(...exits.map(exit=>exit.y));
  const scale=Math.min(526/maxX,104/maxY),x0=(640-maxX*scale)/2;
  const views=designs.map((design,i)=>nozzleMocDrawing(design,gamma,quantity,showCharacteristics,
-  {scale,x0,clipId:`nozzle-moc-domain-${i}`}));
+  {scale,x0,rasterScale,clipId:`nozzle-moc-domain-${i}`}));
  const panels=views.map(({svg},i)=>`<g transform="translate(0 ${300*i})" data-nozzle-moc-method="${designs[i].method}">
   ${svg.replace(/^<svg[^>]*>|<\/svg>$/g,'')}
  </g>`).join('');
