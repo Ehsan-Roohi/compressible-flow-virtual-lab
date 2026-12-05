@@ -20,7 +20,7 @@ function visibleGeometry(lab, patch) {
 
 test('airfoil reference dimensions and cone body angles belong to geometry, with flow incidence in the input column', () => {
   assert.deepEqual(visibleGeometry('normal'), []);
-  assert.deepEqual(visibleGeometry('foundations', {calculatorKnownInput:'area'}), ['calculatorKnownValue']);
+  assert.deepEqual(visibleGeometry('foundations', {calculatorKnownInput:'area'}), []);
   assert.deepEqual(visibleGeometry('foundations', {calculatorKnownInput:'pressure'}), []);
   assert.deepEqual(visibleGeometry('foundations', {calculatorMode:calculatorModes.conical, calculatorConeGiven:conicalInputs.cone}), ['calculatorConeAngle']);
   assert.deepEqual(visibleGeometry('foundations', {calculatorMode:calculatorModes.conical, calculatorConeGiven:conicalInputs.wave}), []);

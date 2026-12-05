@@ -29,9 +29,6 @@ const geometryByLab = {
 
 export function geometryInputKeys(lab, fields) {
   const keys = new Set(geometryByLab[lab] ?? []);
-  if (lab === 'foundations' && fields.some(field => field.key === 'calculatorKnownInput' && field.selection === 'area')) {
-    keys.add('calculatorKnownValue');
-  }
   for (const field of fields) if (field.geometrySetting) keys.add(field.key);
   return [...keys];
 }
