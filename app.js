@@ -42,7 +42,7 @@ import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selec
 import {probeTracking} from './wave-tracker-graphics.js?v=20261205-wall-corner-reflection';
 import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult} from './chapter6-book.js?v=20261204-flat-plate-comparison';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
-import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261204-flat-plate-regions';
+import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261205-airfoil-wave-ratios';
 import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
@@ -1408,7 +1408,7 @@ function renderAirfoilPanel(d,coefficientsOnly){
  const angleLabel=trailing?.interfaceKind==='Common streamline'?'Common flow angle φ':'Slip-line angle φ';
  const method='Local Shock–Expansion match · angle to horizontal';
  if(!regions.hidden){
-  const heading=flat?'Wave property ratios':waves.length?'Changes across waves':'Trailing edge';
+  const heading=flat||waves.length?'Wave property ratios':'Trailing edge';
   const summary=flat
    ?waves.length?'':'<p class="airfoil-empty">No shocks or expansion waves for this case.</p>'
    :`<div class="result-row" title="${method}"><span class="result-label">${angleLabel}</span><span class="result-value">${matched?fmt(angle,6):'Unavailable'}${matched?'<small>°</small>':''}</span></div>

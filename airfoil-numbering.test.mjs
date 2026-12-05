@@ -1,4 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
+import {createUnitView} from './unit-system.js';
 import {calculate,defaults} from './labs.js';import {sceneSVG} from './graphics.js';import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js';import {plotOptions} from './plot-options.js';
 test('Diamond figure and state table retain textbook region numbers without charts',()=>{
  const d=calculate('airfoil',{...defaults('airfoil'),alpha:4}),svg=sceneSVG(d.scene,d.inputs).svg;
@@ -44,15 +45,22 @@ test('Flat plate uses regions 1–5 consistently in the figure, tables and conto
  }
 });
 
-test('Diamond sidebar reports before and after for each actual wave',()=>{
+test('Diamond sidebar reports before, after and the downstream-to-upstream property ratios',()=>{
  const x={...defaults('airfoil'),airfoilShape:'Diamond',alpha:4},r=calculate('airfoil',x).result;
  const waves=airfoilWaveChanges(r);
  assert.deepEqual(waves.map(w=>[w.from,w.to]),[['1','2'],['2','3'],['1','4'],['4','5'],['3','6 (upper)'],['5','6 (lower)']]);
- const pressure=waves[0].rows.find(z=>z.property==='Static pressure (kPa)');
+ const pressure=waves[0].rows.find(z=>z.property==='Static pressure (p₂/p₁) (kPa)');
  assert.equal(pressure.before,r.freestream.p/1000);
  assert.equal(pressure.after,r.nonlinear.waves[0].after.p/1000);
- assert.equal(pressure.change,pressure.after-pressure.before);
- assert.equal((airfoilWaveDetails(waves,String).match(/<details /g)??[]).length,6);
+ assert.equal(pressure.ratio,pressure.after/pressure.before);
+ assert.equal(createUnitView('US').exportData(pressure).ratio,pressure.ratio);
+ assert.equal(createUnitView('US').exportData(pressure).property,'Static pressure (p₂/p₁) (psia)');
+ assert.ok(waves.every(w=>w.rows.find(z=>z.property==='Flow angle (°)').ratio===null));
+ const details=airfoilWaveDetails(waves,String);
+ assert.equal((details.match(/<details /g)??[]).length,6);
+ assert.match(details,/>After \/ before</);
+ assert.doesNotMatch(details,/>Δ</);
+ assert.match(details,/Flow angle \(°\)<\/th><td>[^<]+<\/td><td>[^<]+<\/td><td>—<\/td>/);
  const linear=calculate('airfoil',{...x,airfoilMethod:'Linearized theory'}).result;
  assert.deepEqual(airfoilWaveChanges(linear),[]);
 });

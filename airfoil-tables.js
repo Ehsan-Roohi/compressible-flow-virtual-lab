@@ -115,21 +115,25 @@ export function airfoilWaveChanges(r) {
   }
   for(const w of r.trailingEdge?.waves??[])transitions.set(w.id,[upstream[w.side],w.id+'+']);
   const properties=[
-    ['Mach number','',z=>z.M],['Static pressure','kPa',z=>z.p/1000],
-    ['Static temperature','K',z=>z.T],['Density','kg/m³',z=>z.rho],['Speed','m/s',z=>z.u],
-    ...(!flat?[['Flow angle','°',z=>z.theta*180/Math.PI]]:[]),
-    ['Stagnation pressure','kPa',z=>z.p0/1000],['Stagnation temperature','K',z=>z.T0]
+    ['Mach number','M₂/M₁','',z=>z.M],
+    ['Static pressure','p₂/p₁','kPa',z=>z.p/1000],
+    ['Static temperature','T₂/T₁','K',z=>z.T],
+    ['Density','ρ₂/ρ₁','kg/m³',z=>z.rho],
+    ['Speed','u₂/u₁','m/s',z=>z.u],
+    ...(!flat?[['Flow angle','','°',z=>z.theta*180/Math.PI]]:[]),
+    ['Stagnation pressure','p₀₂/p₀₁','kPa',z=>z.p0/1000],
+    ['Stagnation temperature','T₀₂/T₀₁','K',z=>z.T0]
   ];
   return [...r.nonlinear.waves,...(r.trailingEdge?.waves??[])]
     .filter(w=>w.kind!=='No wave')
     .map(w=>{
       const [from,to]=transitions.get(w.id).map(key=>airfoilRegionLabel(r,key));
-      const rows=properties.map(([label,unit,read])=>{
+      const rows=properties.map(([label,symbol,unit,read])=>{
         const before=read(w.before),after=read(w.after);
-        if(flat)return {property:label,ratio:after/before};
-        const property=unit?`${label} (${unit})`:label,delta=after-before;
-        const change=Math.abs(delta)<=8*Number.EPSILON*Math.max(1,Math.abs(before),Math.abs(after))?0:delta;
-        return {property,before,after,change};
+        const ratio=symbol&&Number.isFinite(before)&&before!==0&&Number.isFinite(after)?after/before:null;
+        const property=symbol?`${label} (${symbol})`:label;
+        if(flat)return {property,ratio};
+        return {property:unit?`${property} (${unit})`:property,before,after,ratio};
       });
       const beta=Number.isFinite(w.beta)?w.beta*180/Math.PI:null;
       return {key:w.id,from,to,kind:w.kind,beta,rows};
@@ -140,9 +144,10 @@ export function airfoilWaveDetails(waves,fmt) {
   return waves.map(({key,from,to,kind,beta,rows})=>{
     const name=`${from} → ${to} · ${kind}`;
     const note=beta===null?'':`<p class="control-hint">Shock angle β = ${fmt(beta,6)}°</p>`;
-    if(Object.hasOwn(rows[0],'ratio'))return detail('wave-'+key,name,note+table(name,['Property','Downstream / upstream'],
-      rows.map(({property,ratio})=>[property,fmt(ratio,6)])));
-    return detail('wave-'+key,name,note+table(name,['Property','Before','After','Δ'],
-      rows.map(({property,before,after,change})=>[property,fmt(before,5),fmt(after,5),fmt(change,4)])));
+    const ratioText=ratio=>Number.isFinite(ratio)?fmt(ratio,6):'—';
+    if(Object.hasOwn(rows[0],'before'))return detail('wave-'+key,name,note+table(name,['Property','Before','After','After / before'],
+      rows.map(({property,before,after,ratio})=>[property,fmt(before,5),fmt(after,5),ratioText(ratio)])));
+    return detail('wave-'+key,name,note+table(name,['Property','Downstream / upstream'],
+      rows.map(({property,ratio})=>[property,ratioText(ratio)])));
   }).join('');
 }
