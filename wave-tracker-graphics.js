@@ -72,6 +72,9 @@ export function trackingDrawing(s,{txt,line,poly,fmt,range=null,quantity='mach',
  inner+='</g>';
  for(const wall of [lower,upper])for(let i=0;i<wall.length-1;i++)inner+=line(...V(wall[i]),...V(wall[i+1]),'#111',1.6);
  if(s.limitX!==null)inner+=line(X(t.endX),43,X(t.endX),height-54,'#8e6d42',1,'4 4');
- inner+=txt(24,height-31,`Solved distance from inlet: ${fmt(t.endX,5)} m`,'#53616b',12)+txt(616,height-31,`Channel length: ${fmt(end,5)} m`,'#53616b',12,'end')+txt(24,height-8,t.hasFanApproximation?'Direct relations + approximate fan interactions':'Direct shock relations · inspect events below','#53616b',12);
+ const shownLength=s.normalizedCoordinates?`Shown length / inlet height: ${fmt(t.endX,5)}`:`Solved distance from inlet: ${fmt(t.endX,5)} m`;
+ inner+=txt(24,height-31,shownLength,'#53616b',12);
+ if(!s.normalizedCoordinates)inner+=txt(616,height-31,`Channel length: ${fmt(end,5)} m`,'#53616b',12,'end');
+ inner+=txt(24,height-8,t.hasFanApproximation?'Direct relations + approximate fan interactions':'Direct shock relations · inspect events below','#53616b',12);
  return {inner,densityCells,label:'Attached shocks, expansion fronts and slip-line interactions',meta:'Computed event-driven field · region properties are listed in the table',field:{quantity:key,options,label,min,max,units,note:t.hasFanApproximation?'Direct relations + finite-fan approximation':'Direct shock–expansion states',palette:cornerPalette}};
 }

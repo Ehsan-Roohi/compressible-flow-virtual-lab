@@ -35,10 +35,11 @@ import {probeBody} from './body-probe.js?v=20261110-simple-examples';
 import {comparisonHTML} from './channel-comparison.js?v=20261120-wall-methods';
 import {fittedInspectionHTML,fittedPointHTML,selectedFittedPoint,fittedExportRows} from './channel-moc-shocks-tables.js';
 import {probeFittedMOC} from './channel-moc-shocks-graphics.js?v=20261120-wall-methods';
-import {channelSolverName} from './channel-solver.js?v=20261114-custom-final';
-import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261203-regular-reflection-default';
-import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261203-regular-reflection-default';
-import {probeTracking} from './wave-tracker-graphics.js?v=20261118-wave-density';
+import {channelSolverName} from './channel-solver.js?v=20261205-wall-corner-reflection';
+import {isWallCornerReflection,wallCornerReflectionExample,wallCornerReflectionMode,wallCornerReflectionPreset} from './wall-corner-reflection.js?v=20261205-wall-corner-reflection';
+import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261205-wall-corner-reflection';
+import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingCoordinate,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261205-wall-corner-reflection';
+import {probeTracking} from './wave-tracker-graphics.js?v=20261205-wall-corner-reflection';
 import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult} from './chapter6-book.js?v=20261204-flat-plate-comparison';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
 import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261204-flat-plate-regions';
@@ -51,14 +52,14 @@ import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-meth
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261204-nozzle-regime-example';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261203-geometry-controls';
-import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261203-channel-height-by-reflections';
+import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261205-wall-corner-reflection';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261205-wedge-inverse';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261201-full-two-gas-tube';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261205-wall-corner-reflection';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261205-wall-corner-reflection';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -114,7 +115,10 @@ function defaults(id,selection={}){
   return {...inputs,...heatedFrictionPreset};
  if(['rayleigh','fanno'].includes(id)&&selection.ductProblem===fannoRayleighMode)
   return {...inputs,...stagedDuctDefaults(selection.ductStageOrder)};
- if(id==='wall')return {...inputs,...chapter6WallDefaults(selection),channelSolver:channelSolverName(selection.channelSolver)};
+ if(id==='wall'){
+  const preset=chapter6WallDefaults(selection);
+  return {...inputs,...preset,channelSolver:isWallCornerReflection(preset??{})?preset.channelSolver:channelSolverName(selection.channelSolver)};
+ }
  if(id==='airfoil'){
   const geometry={...inputs,airfoilShape:selection.airfoilShape??inputs.airfoilShape,bookAirfoilChord:1};
   if(selection.bookExample==='9-7'&&selection.airfoilShape===chapter9Triangle.airfoilShape)return {...geometry,...chapter9Triangle};
@@ -274,7 +278,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261205-wedge-inverse',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261205-wall-corner-reflection',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -298,6 +302,7 @@ const chapter9TriangleSegments=presetSegments(chapter9TriangleGeometry);
 const chapter9Triangle={...chapter9TriangleGeometry,geometryInput:'Angles & lengths',upperSegments:chapter9TriangleSegments.upper,
  lowerSegments:chapter9TriangleSegments.lower,airfoilMethod:'Linearized theory',M:2,alpha:0,bookExample:'9-7'};
 function chapter6WallDefaults(selection){
+ if(isWallCornerReflection(selection))return wallCornerReflectionPreset;
  if(selection.customInteraction===multiRampMode)return {...multiRampProblemPreset,bookExample:'6–P1b'};
  if(selection.wallShape==='Custom wall'){
   if(selection.bookExample==='expansion')return expansionChannelPreset;
@@ -849,8 +854,12 @@ if(id==='rayleigh'){const heatInput=$('value-q');if(heatInput)heatInput.closest(
 const commitOutletMach=id==='rayleigh'&&x.key==='targetMach';
 n.oninput=()=>{
 if(id==='wall'&&x.key==='channelHeightInput'){
- if(current?.result.channelHeightDesign)inputs.channelHeight=current.result.channelHeightDesign.height;
- inputs.channelHeightInput=n.value;
+ if(n.value===wallCornerReflectionMode)inputs=defaults('wall',wallCornerReflectionPreset);
+ else{
+  if(current?.result.channelHeightDesign)inputs.channelHeight=current.result.channelHeightDesign.height;
+  if(inputs.bookExample===wallCornerReflectionExample)inputs.bookExample='';
+  inputs.channelHeightInput=n.value;
+ }
  request++;
  renderInputs();
  $('value-channelHeightInput')?.focus({preventScroll:true});
@@ -1275,7 +1284,7 @@ function renderTrackingPanel(d){
  }
  if(!d.inspectTrackingEvent){panel.innerHTML=`<div class="final-result-summary"><strong>Final-stream matching · schematic</strong><span>φ = ${fmt(final.slipAngle,6)}° to horizontal · p₄ = p₅ = ${fmt(final.regions[4].p/1000,6)} kPa</span><p>The table and pressure–deflection diagram below belong to this matching reference. Internal shock–fan interactions are not resolved.</p></div>`;return;}
  const events=d.result.tracking.events,drawable=drawableTrackingEvents(d.result);
- panel.innerHTML=`<div class="tracking-event-picker"><label for="trackingEventSelect">Inspect event</label><select id="trackingEventSelect">${events.map(e=>`<option value="${e.index}" ${!drawable.has(e.index)?'disabled':''} ${e.index===d.result.selectedTrackingEvent?'selected':''}>E${e.index} · ${e.type}${e.side?' · '+e.side+' wall':''} · x = ${measure(e.x,'m',5)}${!drawable.has(e.index)?' · downstream field not drawn':''}</option>`).join('')}</select><p class="control-hint">Diagram and table: selected computed event. All angles are measured from the horizontal. Events without drawn downstream regions are unavailable.${d.result.status==='partial'?' The tracked field is incomplete; the stop message applies only to this event-driven calculation.':''}</p></div>`;
+ panel.innerHTML=`<div class="tracking-event-picker"><label for="trackingEventSelect">Inspect event</label><select id="trackingEventSelect">${events.map(e=>`<option value="${e.index}" ${!drawable.has(e.index)?'disabled':''} ${e.index===d.result.selectedTrackingEvent?'selected':''}>E${e.index} · ${e.type}${e.side?' · '+e.side+' wall':''} · ${trackingCoordinate(d.result,'x',e.x,n=>measure(n,'m',5),n=>fmt(n,5))}${!drawable.has(e.index)?' · downstream field not drawn':''}</option>`).join('')}</select><p class="control-hint">Diagram and table: selected computed event. All angles are measured from the horizontal. Events without drawn downstream regions are unavailable.${d.result.status==='partial'?' The tracked field is incomplete; the stop message applies only to this event-driven calculation.':''}</p></div>`;
  $('trackingEventSelect').onchange=()=>{selectTrackingEvent(d.result,$('trackingEventSelect').value);d.scene={kind:'wall',...d.result,inspectEvent:true};d.shockDetails=trackingShockDetails(d.result);d.rows=[...d.rows.filter(r=>r.panel),...trackingSummaryRows(d.result)];renderResult();};
 }
 function hasFannoFrictionAnswer(d){
@@ -1536,7 +1545,7 @@ function bindFieldProbe(view){
  }
  if((current?.scene.kind==='airfoil'||current?.scene.wallReflection||current?.scene.ramjet||current?.scene.tracking||current?.scene.moc?.fitted)&&svg){
   const hide=()=>box.hidden=true;
-  const inspect=e=>{const matrix=svg.getScreenCTM();if(!matrix)return hide();const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(matrix.inverse()),v=(current.scene.kind==='airfoil'?probeAirfoilField:current.scene.wallReflection?probeWedgeWall:current.scene.ramjet?probeInlet:current.scene.moc?.fitted?probeFittedMOC:probeTracking)(current.scene,q.x,q.y);if(!v)return hide();box.innerHTML=current.scene.kind==='airfoil'?`<strong>${v.region==='Expansion fan'?'Expansion fan':'Region '+v.region}</strong>`:'';box.innerHTML+=`<strong>${current.scene.kind==='airfoil'?(v.approximate?'Schematic overlap state · interactions neglected':'Local analytical flow state'):`x = ${measure(v.x,'m',5)} · y = ${measure(v.y,'m',5)}`}</strong><dl>${[...(current.scene.kind==='airfoil'?[['Cp',(v.p-current.result.freestream.p)/current.result.q]]:[]),['Mach M',v.M],['p (kPa)',v.p/1000],['T (K)',v.T],['ρ (kg/m³)',v.rho],['u (m/s)',v.u],['θ (°)',v.theta*180/Math.PI]].map(displayProbe).map(([label,value])=>`<div><dt>${coefficientHTML(label)}</dt><dd>${fmt(value,6)}</dd></div>`).join('')}</dl>`;box.hidden=false;const bounds=box.getBoundingClientRect();box.style.left=Math.max(8,Math.min(innerWidth-bounds.width-8,e.clientX+16))+'px';box.style.top=Math.max(8,Math.min(innerHeight-bounds.height-8,e.clientY+16))+'px';};scene.onpointermove=inspect;scene.onpointerdown=inspect;scene.onpointerleave=hide;return;
+  const inspect=e=>{const matrix=svg.getScreenCTM();if(!matrix)return hide();const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(matrix.inverse()),v=(current.scene.kind==='airfoil'?probeAirfoilField:current.scene.wallReflection?probeWedgeWall:current.scene.ramjet?probeInlet:current.scene.moc?.fitted?probeFittedMOC:probeTracking)(current.scene,q.x,q.y);if(!v)return hide();box.innerHTML=current.scene.kind==='airfoil'?`<strong>${v.region==='Expansion fan'?'Expansion fan':'Region '+v.region}</strong>`:'';box.innerHTML+=`<strong>${current.scene.kind==='airfoil'?(v.approximate?'Schematic overlap state · interactions neglected':'Local analytical flow state'):`${trackingCoordinate(current.result,'x',v.x,n=>measure(n,'m',5),n=>fmt(n,5))} · ${trackingCoordinate(current.result,'y',v.y,n=>measure(n,'m',5),n=>fmt(n,5))}`}</strong><dl>${[...(current.scene.kind==='airfoil'?[['Cp',(v.p-current.result.freestream.p)/current.result.q]]:[]),['Mach M',v.M],['p (kPa)',v.p/1000],['T (K)',v.T],['ρ (kg/m³)',v.rho],['u (m/s)',v.u],['θ (°)',v.theta*180/Math.PI]].map(displayProbe).map(([label,value])=>`<div><dt>${coefficientHTML(label)}</dt><dd>${fmt(value,6)}</dd></div>`).join('')}</dl>`;box.hidden=false;const bounds=box.getBoundingClientRect();box.style.left=Math.max(8,Math.min(innerWidth-bounds.width-8,e.clientX+16))+'px';box.style.top=Math.max(8,Math.min(innerHeight-bounds.height-8,e.clientY+16))+'px';};scene.onpointermove=inspect;scene.onpointerdown=inspect;scene.onpointerleave=hide;return;
  }
  if(!['cone','wedge','bodyCompare'].includes(current?.scene.kind)||!svg)return;
  const hide=()=>{box.hidden=true;$('fieldProbePoint')?.setAttribute('visibility','hidden');};
@@ -2240,6 +2249,8 @@ function renderExamples(){
   for(const [code,label,segments] of [['6–P1a','Single 15° inlet ramp',[{angle:15,length:1}]],['6–P1b','Two inlet ramps · 7° + 8° turns',[{angle:7,length:.5},{angle:15,length:.5}]]])entries.push({value:code,label,note:'M₁ = 2.5, p₁ = 11.6 kPa, T₁ = 216.65 K. Lengths and cowl clearance are illustrative; angles are absolute to horizontal. Sequential oblique shocks followed by a normal shock.',inputs:{...multiRampProblemPreset,inletLowerSegments:segments}});
   entries.push({value:'expansion',label:'Expanding channel',inputs:expansionChannelPreset});
   entries.push(...trackedChannelExamples.map(example=>({...example,inputs:trackingPreset(example.value)})));
+  entries.push({value:wallCornerReflectionExample,label:wallCornerReflectionMode,inputs:wallCornerReflectionPreset,
+   note:'Air at Mach 3, 101.325 kPa and 300 K encounters a 14° lower ramp. The upper wall turns down 10° at the incident shock impact. Find the flow properties behind the reflected shock.'});
  }
 
  if(id==='airfoil')entries.push({value:'9-7',label:'Linearized triangular airfoil',note:'At Mach 2, the upper surface peaks at x/c = 0.5 and y/c = 0.1 above a flat lower surface. Vary incidence from −10° to +10° and compare lift and wave drag.',inputs:chapter9Triangle});
@@ -2310,7 +2321,7 @@ function exampleInputs(entry){
  const example={...base,...preset,bookExample:value};
  if(id==='rayleigh'&&preset.rayleighInput==='Outlet Mach + stagnation temperatures')example.rayleighInput=base.rayleighInput;
  if(id==='wall'){
-  example.channelSolver=channelSolverName(value===regularReflectionExample?preset.channelSolver:inputs.channelSolver);
+  example.channelSolver=channelSolverName([regularReflectionExample,wallCornerReflectionExample].includes(value)?preset.channelSolver:inputs.channelSolver);
   if(example.wallShape!=='Custom wall')example.boundaryMode='Single wall';
  }
  return example;

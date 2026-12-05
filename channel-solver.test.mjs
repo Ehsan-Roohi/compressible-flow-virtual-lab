@@ -4,8 +4,9 @@ import {channelHeightModes,countShockReflections} from './channel-height.js';
 import {geometryInputKeys} from './compact-geometry.js';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js';
 import {defaults,calculate,inputDefinitions,trackingShockDetails} from './labs.js';import {chapter6Example} from './regular-channel.js';
+import {wallCornerReflectionMode,wallCornerReflectionPreset} from './wall-corner-reflection.js';
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js';
-import {reflectedShockAngleToWall,selectTrackingEvent,trackingInspectionHTML} from './wave-tracker-tables.js';
+import {reflectedShockAngleToWall,selectTrackingEvent,trackingExportRows,trackingInspectionHTML} from './wave-tracker-tables.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(a),Math.abs(b)));
 test('Channel selection exposes exactly two methods and migrates both former methods',()=>{
  const x={...defaults('wall'),...trackingPreset('reflection')},f=inputDefinitions('wall',x).find(z=>z.key==='channelSolver');assert.deepEqual(f.options,['Shock–Expansion','Method of characteristics','Compare both']);assert.equal(f.value,'Shock–Expansion');
@@ -121,4 +122,37 @@ test('Target shock reflections yield verified inlet heights and estimated ranges
  assert.equal(reflections(compared,'Shock reflections before exit'),2);
  for(const target of [-1,1.5,1601])assert.throws(()=>calculate('wall',{...x,targetShockReflections:target}),/whole number/);
  assert.throws(()=>calculate('wall',{...x,wallSegments:[{angle:0,length:1}]}),/No height.*sampled range/);
+});
+
+test('Corner reflection takes angles only and resolves coincident shock impact and upper wall turn',()=>{
+ const x={...defaults('wall'),...wallCornerReflectionPreset};
+ const fields=inputDefinitions('wall',x);
+ assert.ok(fields.find(f=>f.key==='channelHeightInput').options.includes(wallCornerReflectionMode));
+ assert.ok(fields.some(f=>f.key==='wallCornerRampAngle')&&fields.some(f=>f.key==='wallCornerUpperAngle'));
+ assert.ok(!fields.some(f=>['channelHeight','wallSegments','upperWallSegments'].includes(f.key)));
+ assert.ok(!inputDefinitions('wall',heightCase).some(f=>f.key.startsWith('wallCorner')));
+ const {result:r}=calculate('wall',x);
+ const [incident,reflected]=r.tracking.events;
+ assert.equal(r.status,'ok');
+ assert.deepEqual(r.tracking.events.map(e=>e.type),['Wall corner','Wall reflection']);
+ assert.equal(r.selectedTrackingEvent,reflected.index);
+ assert.equal(r.normalizedCoordinates,true);
+ near(reflected.x,1.6499969459);
+ near(reflected.y,1);
+ near(reflected.after.M,1.283854129);
+ near(reflected.after.p/1000,1002.120957);
+ near(reflected.after.T,631.74221);
+ near(reflected.after.theta*180/Math.PI,-10);
+ assert.deepEqual(r.regions,{'Region 1':r.s1,'Region 2':incident.after,'Region 3':reflected.after});
+ assert.ok(r.tracking.maxMassResidual<1e-10);
+ assert.equal(trackingExportRows(r).find(row=>row.label==='E2 · Wall reflection · x/H').unit,'');
+ assert.match(trackingShockDetails(r,{all:true})[1].location,/x\/H = 1\.65 · y\/H = 1/);
+
+ const straight=calculate('wall',{...x,wallCornerUpperAngle:0}).result;
+ near(straight.regions['Region 3'].theta,0);
+ near(straight.tracking.events[1].x,reflected.x);
+ const nearDetachment=calculate('wall',{...x,wallCornerUpperAngle:13.5}).result;
+ assert.equal(nearDetachment.status,'ok');
+ assert.ok(nearDetachment.regions['Region 3'].M<1);
+ assert.throws(()=>calculate('wall',{...x,wallCornerUpperAngle:14}),/Attached-shock limit/);
 });

@@ -21,10 +21,11 @@ import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-i
 import {rayleighHeatFromInput,solveRayleighInlet} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {solveBodyLab,bodyPlots,resolveWedgeInput,wedgeKnownInputs,wedgeShockFaces,wedgePressureSolutions} from './wedge-cone.js?v=20261205-wedge-inverse';
 import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './channel-comparison.js?v=20261120-wall-methods';
-import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261117-example-numbers';
+import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261205-wall-corner-reflection';
+import {isWallCornerReflection,solveWallCornerReflection,wallCornerReflectionMode} from './wall-corner-reflection.js?v=20261205-wall-corner-reflection';
 import {channelHeightModes,channelHeightLimits,channelSupportsHeightDesign,countShockReflections,solveChannelHeight} from './channel-height.js?v=20261203-channel-height-by-reflections';
-import {solveWaveTracker,trackingPlots} from './wave-tracker.js?v=20261109-wedge-cone';
-import {defaultTrackingEvent,reflectedShockAngleToWall,selectTrackingEvent,trackingSummaryRows} from './wave-tracker-tables.js?v=20261203-regular-reflection-default';
+import {solveWaveTracker,trackingPlots} from './wave-tracker.js?v=20261205-wall-corner-reflection';
+import {defaultTrackingEvent,reflectedShockAngleToWall,selectTrackingEvent,trackingCoordinate,trackingSummaryRows} from './wave-tracker-tables.js?v=20261205-wall-corner-reflection';
 import {solveRegularChannel,regularChannelPlots} from './regular-channel.js?v=20261120-moc-slip-angle';
 import {solveChannelMOC,mocProfilePlots} from './channel-moc.js?v=20261120-wall-methods';
 import {fittedShockFanSlipLayer} from './channel-moc-shocks.js?v=20261120-moc-slip-angle';
@@ -144,7 +145,9 @@ export const labs={
  input('mocResolution','Characteristic resolution',81,31,201,10,'points'),
  input('mocStation','Profile station x/L',1,0,1,.01,''),
  {key:'mocLines',label:'Characteristic lines',value:'Shown',options:['Shown','Hidden']},
- {key:'channelHeightInput',label:'Known input',value:channelHeightModes.height,options:Object.values(channelHeightModes)},
+ {key:'channelHeightInput',label:'Known input',value:channelHeightModes.height,options:[...Object.values(channelHeightModes),wallCornerReflectionMode]},
+ input('wallCornerRampAngle','Lower ramp angle θ₁',14,.1,45,.1,'°'),
+ input('wallCornerUpperAngle','Upper wall downward turn θ₂',10,0,45,.1,'°'),
  input('channelHeight','Channel inlet height',1,channelHeightLimits.min,channelHeightLimits.max,.01,'m'),
  {...input('targetShockReflections','Target shock reflections',1,0,channelHeightLimits.maxReflections,1,''),slider:false},
  {key:'upperWallSegments',label:'Upper wall segments',type:'wall-segments',value:[{angle:0,length:3}]},
@@ -306,11 +309,12 @@ function experimentInputs(id,x={}){
  if(id==='wall'&&x.wallShape===ramjetMode)return [{key:'ramjetOrientation',label:'Inlet orientation',value:ramjetOrientations[0],options:ramjetOrientations},input('theta','Ramp turn angle',8,.01,40,.1,'°'),input('channelHeight','Inlet channel height',1,.01,100,.01,'m'),...(channelSolverName(x.channelSolver)==='Shock–Expansion'?[cornerView]:[]),...wallSolverFields(x),M('M1',2),T,P,g];
  if(id==='wall'&&x.wallShape===shockFanMode)return [...labs.wall.inputs.filter(f=>['M1','T1','p1'].includes(f.key)),input('fanShockAngle','Lower-wall angle θₗ',10,.1,30,.1,'°'),input('fanExpansionAngle','Upper-wall angle θᵤ',10,.1,30,.1,'°'),...wallSolverFields(x)];
  if(id==='wall'){
+  if(isWallCornerReflection(x))return labs.wall.inputs.filter(f=>['boundaryMode','channelHeightInput','wallCornerRampAngle','wallCornerUpperAngle','M1','T1','p1'].includes(f.key));
   const channel=x.wallShape==='Custom wall'&&x.boundaryMode==='Channel';
   const keys=wallSolverFields(x,channel).map(f=>f.key),spatial=hasWallMethodChoice(x)&&channelSolverName(x.channelSolver)!=='Shock–Expansion';
   const heightDesign=channelSupportsHeightDesign(x);
   const fromReflections=heightDesign&&x.channelHeightInput===channelHeightModes.reflections;
-  return labs.wall.inputs.filter(f=>(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall')&&(f.key!=='cornerView'||x.wallShape!=='Custom wall'&&!spatial)&&(f.key!=='branch'||x.wallShape==='Compression ramp')&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&
+  return labs.wall.inputs.filter(f=>!['wallCornerRampAngle','wallCornerUpperAngle'].includes(f.key)&&(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall')&&(f.key!=='cornerView'||x.wallShape!=='Custom wall'&&!spatial)&&(f.key!=='branch'||x.wallShape==='Compression ramp')&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&
    (f.key!=='channelHeightInput'||heightDesign)&&(f.key!=='channelHeight'||!fromReflections)&&
    (f.key!=='targetShockReflections'||fromReflections)&&(f.key!=='wallSide'||!channel)).map(f=>f.key==='theta'?{...f,label:x.wallShape==='Expansion corner'?'Expansion turn angle':'Ramp turn angle',max:x.wallShape==='Expansion corner'?60:40}:f.key==='wallSegments'?{...f,label:channel?'Lower wall segments':'Wall segments'}:f);
  }
@@ -651,7 +655,7 @@ export function calculate(id,x,publishedPressure){
   }
   return {id,inputs:x,gas:workingGas,model:result.wallReflections?'Computed supersonic wall waves and regular reflections':'Sequential wall shocks/expansions + optional terminal normal shock',result,rows,shockDetails,chart,scene,checks,notice:result.inletSides||result.wallReflections?result.note:'Independent-wave inlet estimate. '+(result.overlap?'Ramp waves intersect before the cowl; interactions are not solved. ':'')+'The field is schematic. Horizontal wall lengths control the drawing, not subsonic diffuser pressure; downstream colour denotes the entry state only.'};
  }
- const wallMethod=id==='wall'&&hasWallMethodChoice(x)?channelSolverName(x.channelSolver):'Shock–Expansion';
+ const wallMethod=id==='wall'&&hasWallMethodChoice(x)&&!isWallCornerReflection(x)?channelSolverName(x.channelSolver):'Shock–Expansion';
  const derivedWall=id==='wall'&&wallMethod!=='Shock–Expansion'&&!(x.wallShape==='Custom wall'&&x.boundaryMode==='Channel');
  if(id==='wall'&&x.wallShape===shockFanMode&&!derivedWall){const solved=solveShockFan(x),r=solved.result;const rows=[row('Slip-line angle φ · to horizontal',r.slipAngle,'°'),row('Common pressure p₄ = p₅',r.regions[4].p/1000,'kPa')];return {id,inputs:x,gas:workingGas,model:'Uniform-stream shock–expansion matching',result:r,rows,shockDetails:[],chart:{title:'Pressure–deflection diagram',xlabel:'θ (°)',ylabel:'p/p₁',series:[]},scene:{kind:'shockFanReference',...r},checks:{pressure:Math.abs(r.residual)},notice:solved.notice};}
  if(id==='wall'&&!derivedWall&&['Compression ramp','Expansion corner'].includes(x.wallShape)){
@@ -859,11 +863,12 @@ export function calculate(id,x,publishedPressure){
    x={...x,channelHeight:heightDesign.height};
   }
   const solve=wallMethod==='Compare both'?solveChannelComparison:wallMethod==='Method of characteristics'?solveChannelMOC:solveShockExpansionChannel;
-  result=(channel?solve:solveSingleWall)(config);
+  result=isWallCornerReflection(x)?solveWallCornerReflection(config):(channel?solve:solveSingleWall)(config);
   if(channelSupportsHeightDesign(x)){
    const shockExpansion=result.comparison?.se??result;
    if(shockExpansion.tracking){
-    const countLabel=shockExpansion.status==='ok'?'Shock reflections before exit':'Shock reflections in solved length';
+    const countLabel=shockExpansion.normalizedCoordinates?'Shock reflections shown':
+     shockExpansion.status==='ok'?'Shock reflections before exit':'Shock reflections in solved length';
     const heightRows=[row(countLabel,countShockReflections(shockExpansion.tracking))];
     if(heightDesign){
      result.channelHeightDesign=heightDesign;
@@ -872,6 +877,7 @@ export function calculate(id,x,publishedPressure){
     rows.push(...heightRows.map(r=>({...r,panel:'channel-height'})));
    }
   }
+  if(result.normalizedCoordinates)domainNote='Coordinates are scaled by the inlet height H. The view ends before the reflected shock reaches the lower wall.';
   notice=[result.reason,domainNote].filter(Boolean).join(' ')||null;
   if(reference){
    result.wallReference=reference.result;
@@ -980,7 +986,7 @@ export function trackingShockDetails(r,{all=false}={}){
    ...(wallAngle===null?[]:[{label:'Reflected shock angle Φ to wall',value:wallAngle,unit:'°'}]),
    {label:'Flow turn',value:p.deg(w.after.theta-w.before.theta),unit:'°'},
   ];
-  return {...shockStateSection({kind:'oblique',title,location:`x = ${Number(e.x.toPrecision(6))} m · y = ${Number(e.y.toPrecision(6))} m`,
+  return {...shockStateSection({kind:'oblique',title,location:`${trackingCoordinate(r,'x',e.x)} · ${trackingCoordinate(r,'y',e.y)}`,
    before:w.before,after:w.after,gamma:r.gamma,R:r.R,extra}),eventIndex:e.index};
  }));
 }

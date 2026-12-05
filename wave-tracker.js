@@ -16,11 +16,11 @@ function accepted(s){
  requireValue(Math.abs(s.theta)+Math.asin(1/s.M)<Math.PI/2-1e-5,'A characteristic points upstream in x. This downstream wave tracker stops here.','tracking-limit');
  return s;
 }
-function turn(s,theta,side,g,R){
+function turn(s,theta,side,g,R,terminal=false){
  const d=theta-s.theta,a=Math.abs(d);
  if(a<1e-11)return {kind:'No wave',before:s,after:s,side,beta:null};
  const shock=side*d>0,w=shock?obliqueShock(s.M,a,g):expansion(s.M,a,g),after=apply(s,w,theta,g,R);
- accepted(after);
+ if(!terminal)accepted(after);
  return {...w,kind:shock?'Oblique shock':'Expansion fan',before:s,after,side};
 }
 export function matchTrackingStreams(lower,upper,g=1.4,R=287){
@@ -38,10 +38,10 @@ export function matchTrackingStreams(lower,upper,g=1.4,R=287){
  requireValue(Math.abs(Math.log(a.after.p/b.after.p))<1e-7,'The pressure-matching tolerance was not met.','tracking-limit');
  return {a,b,theta,pressure:(a.after.p+b.after.p)/2,residual:Math.abs(Math.log(a.after.p/b.after.p))};
 }
-function bundle(w,origin,step,g,R,allocate){
+function bundle(w,origin,step,g,R,allocate,terminal=false){
  if(w.kind==='No wave')return [];
  const fronts=[];
- const add=(before,after,angle,kind,beta=null)=>{accepted(before);accepted(after);requireValue(Math.abs(angle)<Math.PI/2-1e-5,'An emitted wave is not downstream-directed.','tracking-limit');fronts.push({origin:{...origin},m:Math.tan(angle),angle,kind,beta,before,after,side:w.side,lower:w.side>0?after:before,upper:w.side>0?before:after});};
+ const add=(before,after,angle,kind,beta=null)=>{accepted(before);if(!terminal)accepted(after);requireValue(Math.abs(angle)<Math.PI/2-1e-5,'An emitted wave is not downstream-directed.','tracking-limit');fronts.push({origin:{...origin},m:Math.tan(angle),angle,kind,beta,before,after,side:w.side,lower:w.side>0?after:before,upper:w.side>0?before:after});};
  if(w.kind==='Oblique shock')add(w.before,w.after,w.before.theta+w.side*w.beta,w.kind,w.beta);
  else{
   const n=Math.max(1,Math.ceil(Math.abs(w.after.theta-w.before.theta)/step));let before=w.before;
@@ -75,7 +75,7 @@ function geometry(x){
  requireValue(xs.every(a=>channelOrdinate(upper,a)-channelOrdinate(lower,a)>1e-8),'The walls close or cross before the shared channel exit.');
  return g;
 }
-function trackCore(x){
+function trackCore(x,{stopAtUpperReflection=false}={}){
  const g=geometry(x),gamma=x.gamma??1.4,R=x.R??287,step=rad(Number(x.trackingStep??.5)),s1=accepted({...state(x.M1,x.T1,x.p1*1000,gamma,R),theta:0});
  requireValue(x.M1>1&&x.M1<=20&&x.T1>0&&x.p1>0,'Require 1 < inlet Mach ≤ 20 and positive temperature and pressure.');
  requireValue(step>=rad(.125)-1e-12&&step<=rad(2),'Expansion-front width must be 0.125–2°.');
@@ -90,7 +90,7 @@ function trackCore(x){
  requireValue(Number.isFinite(upperOpenUntil)&&upperOpenUntil>=0,'Upper-wall start must be finite and non-negative.');
  if(upperOpenUntil>0&&upperOpenUntil<g.end)corners.push({x:upperOpenUntil,side:'upper'});
  corners.sort((a,b)=>a.x-b.x);
- let ci=0;
+ let ci=0,terminalReflection=false;
  const install=fronts=>{for(const f of fronts){f.start={...f.origin};traces.push(f);}return fronts;};
  const endFront=(f,point)=>{f.end={...point};};
  const commitWall=(side,xx,reflection=false)=>{
@@ -102,15 +102,17 @@ function trackCore(x){
    // Solve before changing the accepted active list: failed events leave the
    // valid incoming solution available right up to this station.
   }
-  const open=lower?xx>=lowerOpenAfter-eps:xx<upperOpenUntil-eps,theta=open?before.theta:wallTheta(side,xx),w=turn(before,theta,lower?1:-1,gamma,R);allocate(w.after);
+  const terminal=stopAtUpperReflection&&reflection&&!lower;
+  const open=lower?xx>=lowerOpenAfter-eps:xx<upperOpenUntil-eps,theta=open?before.theta:wallTheta(side,xx),w=turn(before,theta,lower?1:-1,gamma,R,terminal);allocate(w.after);
   const approximate=!!before.approximate||(reflection&&(lower?active.slice(0,remove):active.slice(-remove)).some(f=>f.kind==='Expansion front'));
   if(approximate){w.after={...w.after,stateId:undefined,approximate:true};allocate(w.after);}
-  const fronts=bundle(w,point,step,gamma,R,allocate);
+  const fronts=bundle(w,point,step,gamma,R,allocate,terminal);
   const consumed=reflection?(lower?active.splice(0,remove):active.splice(active.length-remove,remove)):[];
   consumed.forEach(f=>endFront(f,point));install(fronts);
   if(lower){active.unshift(...fronts);lowState=w.after;}else{active.push(...fronts);highState=w.after;}
   const e={index:events.length+1,type:open?'Open boundary exit':!lower&&upperOpenUntil>0&&Math.abs(xx-upperOpenUntil)<eps?'Wall leading edge':reflection?'Wall reflection':'Wall corner',side,x:xx,y:point.y,before,after:w.after,waves:[w],incoming:consumed.map(f=>f.kind),theta,pressure:w.after.p,approximate};events.push(e);
   surfaces[side].push({x:xx,state:w.after});
+  if(terminal)terminalReflection=true;
  };
  const recordSlab=right=>{
   if(right-xNow<eps*.01)return;
@@ -137,7 +139,11 @@ function trackCore(x){
     const mw=Math.tan(p.theta),den=f.m-mw;if(Math.abs(den)<1e-13)continue;
     if((side==='lower'&&den>=0)||(side==='upper'&&den<=0))continue;
     const xx=(p.a.y-f.origin.y+f.m*f.origin.x-mw*p.a.x)/den;
-    if(xx>=p.a.x-eps&&xx<=p.b.x+eps)candidate({type:'wall',x:xx,side});
+    if(xx>=p.a.x-eps&&xx<=p.b.x+eps){
+     if(next.type==='corner'&&next.side===side&&Math.abs(xx-next.x)<=eps*.001)
+      next={type:'wall',x:next.x,side};
+     else candidate({type:'wall',x:xx,side});
+    }
    }
    recordSlab(next.x);xNow=next.x;
    if(next.type==='exit')break;
@@ -165,6 +171,7 @@ function trackCore(x){
    // A corner and a reflection can occupy the same station; the wall solver
    // already used the downstream segment angle, so do not turn it twice.
    while(ci<corners.length&&corners[ci].x<=xNow+eps){const c=corners[ci++];if(!(next.type==='wall'&&c.side===next.side&&Math.abs(c.x-xNow)<eps))commitWall(c.side,xNow);}
+   if(terminalReflection){recordSlab(g.end);xNow=g.end;break;}
   }
  }catch(e){if(!(e instanceof PhysicsError))throw e;reason=e.message;}
  for(const f of active)if(!f.end)endFront(f,{x:xNow,y:ordinate(f,xNow)});
@@ -180,12 +187,12 @@ export function trackingProfile(r,fraction=1){
  const target=Math.min(r.tracking.endX,r.geometry.end*Math.max(0,Math.min(1,fraction))),slab=ss.find(s=>target<s.right-1e-10)??ss.at(-1),t=Math.max(0,Math.min(1,(target-slab.left)/(slab.right-slab.left)));
  return {x:Math.max(slab.left,Math.min(slab.right,target)),states:slab.states,ys:slab.bottoms.map((a,i)=>a+(slab.tops[i]-a)*t)};
 }
-export function solveWaveTracker(x){
+export function solveWaveTracker(x,options){
  requireValue(finite(x.trackingStation??1)&&(x.trackingStation??1)>=0&&(x.trackingStation??1)<=1,'Profile station x/L must be between 0 and 1.');
- const r=trackCore(x),profile=trackingProfile(r,x.trackingStation??1);
+ const r=trackCore(x,options),profile=trackingProfile(r,x.trackingStation??1);
  if(profile){const locate=y=>profile.states[Math.max(0,profile.ys.findIndex((v,i)=>i>0&&y<=v)-1)]??profile.states.at(-1);r.regions={Inlet:r.s1,'Lower sample':profile.states[0],'Centre sample':locate((profile.ys[0]+profile.ys.at(-1))/2),'Upper sample':profile.states.at(-1)};}
  if(x.trackingRefine==='On'&&r.tracking.slabs.length){
-  const fine=trackCore({...x,trackingStep:Math.max(.125,(x.trackingStep??.5)/2)}),a=trackingProfile(r,x.trackingStation??1),b=trackingProfile(fine,x.trackingStation??1);
+  const fine=trackCore({...x,trackingStep:Math.max(.125,(x.trackingStep??.5)/2)},options),a=trackingProfile(r,x.trackingStation??1),b=trackingProfile(fine,x.trackingStation??1);
   const comparable=r.status==='ok'&&fine.status==='ok'&&Math.abs(a.x-b.x)<1e-7*Math.max(1,r.geometry.end);
   const sample=(p,t)=>{const y=p.ys[0]+t*(p.ys.at(-1)-p.ys[0]);return p.states[Math.max(0,p.ys.findIndex((v,i)=>i>0&&y<=v)-1)]??p.states.at(-1);};
   let pressureL1=0,machL1=0;for(let i=0;i<201;i++){const t=(i+.5)/201,u=sample(a,t),v=sample(b,t);pressureL1+=Math.abs(u.p-v.p)/r.s1.p/201;machL1+=Math.abs(u.M-v.M)/r.s1.M/201;}

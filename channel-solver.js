@@ -1,5 +1,5 @@
 import {customFinalMatch} from './custom-final-match.js?v=20261114-custom-final';
-import {solveWaveTracker} from './wave-tracker.js';
+import {solveWaveTracker} from './wave-tracker.js?v=20261205-wall-corner-reflection';
 import {regularPattern} from './regular-channel.js';
 import {deg} from './physics.js';
 export function channelSolverName(value){return ['Method of characteristics','Compare both'].includes(value)?value:'Shock–Expansion';}
