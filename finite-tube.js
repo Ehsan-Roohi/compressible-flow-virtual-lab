@@ -264,6 +264,8 @@ export function solveFiniteTube(raw){
    ['Pressure behind reflected shock',reflected.p/1000,'kPa'],
    ['Temperature behind reflected shock',reflected.T,'K']
   ]:[]),
+  ['Expansion head speed · laboratory',incident.head,'m/s'],
+  ['Expansion tail speed · laboratory',incident.tail,'m/s'],
   ['Expansion pressure ratio',incident.p/(x.p4*1000),'p₃/p₄'],
   ['Expansion temperature ratio',incident.T3/x.T4,'T₃/T₄'],
   ['Expansion density ratio',incident.rho3/(x.p4*1000/(driverGas.R*x.T4)),'ρ₃/ρ₄'],

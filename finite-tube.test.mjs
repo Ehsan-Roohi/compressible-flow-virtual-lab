@@ -15,6 +15,22 @@ import {groupTubeResults} from './tube-result-groups.js';
 const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tolerance,`${actual} vs ${expected}`);
 const base={...defaults('tube'),tubeDomain:finiteTubeMode};
 
+test('Both shock-tube domains group the signed expansion-front speeds in the expansion fan results',()=>{
+ const setup={...base,driverGas:'Helium (He)',T4:300,tubeInitialVelocity:-50,finiteCells:160,finiteEndTime:4};
+ for(const tubeDomain of [finiteTubeMode,'Before wall reflections']){
+  const d=calculate('tube',{...setup,tubeDomain});
+  const incident=d.result.incident??d.result;
+  const {gamma,R}=d.result.driverGas;
+  const fan=groupTubeResults(d.rows).sidebar.find(group=>group.title==='Expansion fan');
+  const speeds=fan.rows.filter(row=>row.label.endsWith('speed · laboratory'));
+  assert.deepEqual(speeds.map(row=>[row.label,row.unit]),[
+   ['Expansion head speed · laboratory','m/s'],['Expansion tail speed · laboratory','m/s']
+  ]);
+  near(speeds[0].value,setup.tubeInitialVelocity-Math.sqrt(gamma*R*setup.T4),1e-8);
+  near(speeds[1].value,incident.u-Math.sqrt(gamma*R*incident.T3),1e-8);
+ }
+});
+
 test('Unsteady examples report laboratory stagnation enthalpy changes and a spatial change profile',()=>{
  const changes=d=>d.rows.filter(r=>r.label.includes('Δh₀'));
  const setup={...base,finiteCells:160,T4:300,T1:300};

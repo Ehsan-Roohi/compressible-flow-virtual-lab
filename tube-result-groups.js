@@ -7,7 +7,7 @@ const groups=[
  ['Contact surface', /^Contact (surface speed|velocity|pressure)/],
  ['Reflected shock', /^(Reflected (shock|pressure|temperature ratio)|Pressure behind reflected|Temperature behind reflected)/],
  ['Shock–contact interaction', /^Contact interaction ·/],
- ['Expansion fan', /^Expansion (pressure|temperature|density) ratio|^Expanded driver/],
+ ['Expansion fan', /^Expansion ((pressure|temperature|density) ratio|(head|tail) speed)|^Expanded driver/],
  ['Moving-shock sonic limit', /^Critical shock Mach/],
  ['First launch shock', /^(First shock launch|Shock 1 )/],
  ['Second launch shock', /^(Second shock launch|Second-shock launch|Shock 2 )/],
