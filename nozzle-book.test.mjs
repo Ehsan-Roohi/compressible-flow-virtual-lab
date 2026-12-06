@@ -172,7 +172,7 @@ test('a specified shock section in the flow regime menu determines the exit pres
 });
 
 test('Chapter 8 presets list the remaining examples and reproduce the converging and choked throat cases',()=>{
-  assert.deepEqual(nozzleExamples.map(e=>e.value),['10-1','10-2','8-1a','8-2a','8-2b','8-2c','8-3','5-3','subsonic-exit-pressure']);
+  assert.deepEqual(nozzleExamples.map(e=>e.value),['10-1','10-2','8-1a','8-2a','8-2b','8-2c','8-3','5-3','subsonic-exit-pressure','3-4']);
   const a=bookCase('8-1a').result,choked=bookCase('8-1b'),b=choked.result;
   assert.equal(choked.inputs.bookExample,'8-1a');
   assert.equal(b.backRatio,0.4);
@@ -253,6 +253,27 @@ test('Required reservoir pressure matches the selected regime at the specified b
   assert.equal(input.find(f=>f.key==='nozzleExitPressure').label,'Back pressure');
   assert.deepEqual(input.find(f=>f.key==='nozzlePressureTarget').options,Object.values(nozzlePressureTargets));
   assert.ok(!inputDefinitions('nozzle',defaults('nozzle')).some(f=>f.key==='nozzlePressureTarget'));
+});
+
+test('The converging nozzle defaults to the isentropic example with specified inlet speed',()=>{
+  const base=defaults('nozzle');
+  const input=nozzleModeDefaults(base,{nozzleType:'Converging'});
+  assert.equal(input.bookExample,'3-4');
+  assert.deepEqual(input,nozzleModeDefaults(base,{bookExample:'3-4'}));
+  assert.equal(input.nozzleBackPressureInput,nozzleBackPressureInputs.inletMach);
+  assert.equal(input.nozzlePressureType,'Static pressure');
+  assert.equal(input.nozzleTemperatureType,'Static temperature');
+  const {result}=calculate('nozzle',input);
+  const inlet=result.points[0];
+  near(inlet.area*1e4,50,1e-10);
+  near(result.exitArea*1e4,40,1e-10);
+  near(inlet.T,300,1e-10);
+  near(inlet.P/1000,100,1e-10);
+  near(inlet.u,100,1e-8);
+  assert.equal(result.choked,false);
+  near(result.Me,.371929586987,1e-9);
+  near(result.exitPressure/1000,96.278867583,1e-8);
+  near(result.exitTemperature,296.76714495,1e-8);
 });
 
 test('A converging nozzle can solve from inlet Mach while retaining its back-pressure inputs',()=>{
@@ -413,7 +434,7 @@ test('Static inlet with absolute back pressure retains both branches when both e
 
 test('Nozzle modes select the corresponding chapter defaults',()=>{
   const base=defaults('nozzle');
-  for(const [selection,example]of [[{},'8-2a'],[{nozzleType:'Converging'},'8-1a'],
+  for(const [selection,example]of [[{},'8-2a'],[{nozzleType:'Converging'},'3-4'],
     [{nozzleSolve:nozzleSolveModes[1]},'8-2c'],[{nozzleSolve:nozzleSolveModes[2]},'8-3']]){
     assert.equal(nozzleModeDefaults(base,selection).bookExample,example);
   }

@@ -1,6 +1,6 @@
 import {areaMach,cdNozzlePressureRatios,isentropic,machFromArea} from './physics.js?v=20261129-nozzle-pressure-target';
 import {gas,positive,requireValue} from './numerics.js';
-import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleUsesFlowRegime,nozzleUsesKnownShock} from './nozzle-back-pressure.js?v=20261206-known-nozzle-shock';
+import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleUsesFlowRegime,nozzleUsesKnownShock} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 
 export const nozzleSolveModes = [
   'Specified back pressure', 'Required reservoir pressure', 'Design exit Mach'
@@ -46,6 +46,15 @@ const rocketNozzleExample = {
   note:'For γ = 1.22, a molar mass of 16 kg/kmol, p₀ = 25 atm, T₀ = 3517 K, pₑ = 0.01174 atm and Aₜ = 0.4 m², find the exit Mach number and speed, mass flow rate and exit area. The gas is calorically perfect and the nozzle flow is isentropic.',
 };
 
+const convergingIsentropicExample = {
+  value:'3-4', label:'Isentropic flow in a converging nozzle',
+  inputs:{nozzleType:'Converging',contractionRatio:50/40,minAreaCm2:40,
+    nozzleBackPressureInput:nozzleBackPressureInputs.inletMach,
+    nozzlePressureType:'Static pressure',p0:100,nozzleTemperatureType:'Static temperature',T0:300,
+    MIn:100/Math.sqrt(nozzlePresetDefaults.gamma*nozzlePresetDefaults.R*300)},
+  note:'Air enters at p₁ = 100 kPa, T₁ = 300 K and V₁ = 100 m/s. The inlet and exit areas are 50 cm² and 40 cm². The inlet Mach number is calculated from V₁ and T₁. Find the exit Mach number, static pressure and static temperature.',
+};
+
 export const nozzleExamples = [
   {value:'10-1', label:'Design from exit-to-throat area ratio',
     inputs:{nozzleSolve:nozzleSolveModes[2],nozzleDesignTarget:nozzleDesignTargets[1],
@@ -68,6 +77,7 @@ export const nozzleExamples = [
   {value:'subsonic-exit-pressure', label:'Subsonic nozzle with specified exit pressure',
     inputs:{...cd,areaRatio:2,p0:101.325,T0:288,backRatio:0.95,nozzleBackPressureInput:nozzleBackPressureInputs.ratio},
     note:'For Aₑ/Aₜ = 2, p₀ = 1 atm and pₑ = 0.95 atm, find the Mach numbers at the throat and exit. The reservoir temperature and throat area are reference values.'},
+  convergingIsentropicExample,
 ];
 
 export function nozzleModeDefaults(base,selection={}){
@@ -79,7 +89,7 @@ export function nozzleModeDefaults(base,selection={}){
   const bookExample=chokedPreset?'8-1a':selection.bookExample;
   const example=nozzleExamples.find(e=>e.value===bookExample);
   const specifiedDiverging=nozzleType==='Diverging'&&outletCondition==='Specified back pressure';
-  const fallback=nozzleType==='Converging'?'8-1a':nozzleType==='Diverging'?
+  const fallback=nozzleType==='Converging'?convergingIsentropicExample.value:nozzleType==='Diverging'?
     (specifiedDiverging?null:sonicBranch==='subsonic'?'8-2b':'8-2a'):
     nozzleSolve===nozzleSolveModes[1]?(massFlow?null:'8-2c'):
     nozzleSolve===nozzleSolveModes[2]?(pressureDesign?rocketNozzleExample.value:'8-3'):'8-2a';
