@@ -1998,15 +1998,18 @@ function syncSweep(){
   const control=$('value-backRatio');
   if(control){control.min=plan.min;control.max=plan.max;}
  }
- const pressureInput=$('pressureScrub');
- pressureInput.min=plan.min;
- pressureInput.max=plan.max;
- pressureInput.value=position;
- pressureInput.disabled=!plan.enabled;
+ $('pressureSlider').hidden=id!=='nozzle';
+ for(const key of ['pressureScrub','pressureSlider']){
+  const control=$(key);
+  control.min=plan.min;
+  control.max=plan.max;
+  control.value=position;
+  control.disabled=!plan.enabled;
+ }
  $('sweepMin').textContent=fmt(plan.min,5);$('sweepMax').textContent=fmt(plan.max,6);
  $('sweepPlay').disabled=!plan.enabled;$('sweepPlay').textContent=sweepPlaying?'Ⅱ Pause':'▶ Play sweep';$('sweepPlay').setAttribute('aria-pressed',String(sweepPlaying));$('sweepRestart').disabled=!plan.enabled;
  $('sweepEnable').hidden=!plan.canEnable;
- const pressureInputNote=id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)?' Entering a ratio or running the sweep selects pressure-ratio input.':'';
+ const pressureInputNote=id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)?' Changing the ratio or running the sweep selects pressure-ratio input.':'';
  $('sweepAvailability').textContent=(sweepFinished?'Sweep complete. ':'')+plan.message+pressureInputNote;
  const signature=JSON.stringify(plan.milestones);if($('sweepJump').dataset.plan!==signature){$('sweepJump').innerHTML='<option value="">Choose a state…</option>'+plan.milestones.map(m=>`<option value="${m.pressure}">${m.label} · ${fmt(m.pressure,6)}</option>`).join('');$('sweepJump').dataset.plan=signature;}
  $('sweepJump').disabled=!plan.enabled;const mark=plan.milestones.find(m=>Math.abs(m.pressure-position)<1e-12);$('sweepJump').value=mark?String(mark.pressure):'';
@@ -2056,15 +2059,15 @@ function continueSweep(){
 function toggleSweep(){
  if(sweepPlaying){stopSweep();syncSweep();return;}
  const plan=getSweepPlan();if(!plan.enabled)return;
- if(matchMedia('(prefers-reduced-motion: reduce)').matches){$('sweepAvailability').textContent='Reduced motion is enabled. Use the pressure-ratio field or jump controls to inspect each steady state.';return;}
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){$('sweepAvailability').textContent='Reduced motion is enabled. Adjust the pressure ratio or jump to a flow regime to inspect each steady state.';return;}
  clearTimeout(timer);stopAnimation();const direction=Number($('sweepDirection').value),end=direction===1?plan.max:plan.min;
  if(!sweepPositioned||!Number.isFinite(inputs.backRatio)||Math.abs(inputs.backRatio-end)<1e-12)inputs.backRatio=direction===1?plan.min:plan.max;
  inputs.backRatio=Math.max(plan.min,Math.min(plan.max,inputs.backRatio));if(id==='nozzle')inputs.nozzleView='Nozzle + external waves';if(id==='fanno')inputs.fannoCondition=fannoConditions[0];sweepPlaying=true;sweepPositioned=true;sweepFinished=false;sweepDelay=700;sweepAtEnd=false;renderInputs();setSweepPressure(inputs.backRatio);solve({stream:true});
 }
 $('sweepPlay').onclick=toggleSweep;
 $('sweepRestart').onclick=()=>{stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;const p=getSweepPlan();if(p.enabled){setSweepPressure(Number($('sweepDirection').value)===1?p.min:p.max);solve({stream:true});}};
-$('pressureScrub').onfocus=()=>{if(sweepPlaying)stopSweep();};
-$('pressureScrub').onchange=event=>{
+$('pressureSlider').onfocus=$('pressureScrub').onfocus=()=>{if(sweepPlaying)stopSweep();};
+$('pressureSlider').oninput=$('pressureScrub').onchange=event=>{
  const value=event.target.valueAsNumber;
  if(!Number.isFinite(value)){syncSweep();return;}
  stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;request++;

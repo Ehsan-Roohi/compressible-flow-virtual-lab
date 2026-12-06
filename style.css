@@ -231,7 +231,10 @@ main{max-width:none;margin:0;padding:0 clamp(8px,1.2vw,16px) 12px;min-width:0}
 #unsteadyProfileTimeLabel:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-block:8px}
 #unsteadyProfileTimeLabel .number-wrap{width:9rem}
 #unsteadyTimeReadout{font-size:.875em}
-.pressure-sweep .number-wrap{width:min(100%,12rem);margin-top:4px}
+.sweep-pressure-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin-top:4px}
+.sweep-pressure-controls .number-wrap{width:min(100%,12rem)}
+#pressureSlider:not([hidden]){flex:1 1 7rem;min-width:0;min-height:32px;margin:0;accent-color:var(--teal);cursor:pointer}
+#pressureSlider:disabled{opacity:.55;cursor:default}
 #surfacePlotToggle{justify-self:start}
 .plot-controls [hidden]{display:none}
 @media(max-width:560px){.plot-controls.chart-axes{display:block}.chart-axes #plotXAxis{margin-bottom:8px}}
