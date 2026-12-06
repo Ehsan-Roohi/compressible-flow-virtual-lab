@@ -9,6 +9,7 @@ import {plotOptions} from './plot-options.js';
 import {finiteTubeDrawing,finiteTubeFrame,finiteTubeMode,tubeCellCenter} from './finite-tube.js';
 import {solveTubeContact,tubeContactState} from './tube-contact.js';
 import {simulateMixedTube} from './tube-multigas.js';
+import {tubeShockSpeedMode} from './tube-input.js';
 import {groupTubeResults} from './tube-result-groups.js';
 
 const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tolerance,`${actual} vs ${expected}`);
@@ -379,7 +380,7 @@ test('every browser example opens the closed model and the separate demo is gone
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
  const elements=new Map();
  const context=vm.createContext({unitView:createUnitView(),id:'tube',inputDefinitions,structuredClone,updateExampleSelection:undefined,experimentDefaults:defaults,inputs:{},plotSelection:{},sinusoidalExperiment:'Sinusoidal piston',finiteTubeMode,closedPistonMode:'Finite tube · closed far end',
-  valveExperiment:'Sudden valve closure',request:0,sweepFinished:false,sweepPositioned:false,timer:undefined,clearTimeout(){},
+  tubeShockSpeedMode,valveExperiment:'Sudden valve closure',request:0,sweepFinished:false,sweepPositioned:false,timer:undefined,clearTimeout(){},
   $:key=>{if(!elements.has(key))elements.set(key,{});return elements.get(key);},
   stopAnimation(){},stopSweep(){},renderInputs(){},solve(){}});
  context.addDataExport=()=>{};
@@ -398,7 +399,7 @@ test('every browser example opens the closed model and the separate demo is gone
  }
  context.renderExamples();
  assert.doesNotMatch(elements.get('examplesPanel').innerHTML,/closed-piston-demo|7–12|sinusoidal-ten-cycles/);
- for(const code of ['7–1','7–2','7–3','7–4','7–7','7–10','7–13','tube-helium-air']){
+ for(const code of ['7–1','7–2','7–3','7–4','7–7','7–10','7–13','tube-helium-air','moving-normal-shock-speed']){
   assert.ok(elements.get('examplesPanel').innerHTML.includes(`value="${code}"`));
   elements.get('exampleSelect').onchange({target:{value:code}});
   assert.equal(context.inputs.tubeDomain,finiteTubeMode);
@@ -406,6 +407,16 @@ test('every browser example opens the closed model and the separate demo is gone
   assert.equal(solved.result.finiteTube,true);
   assert.ok(solved.rows.some(r=>r.label.includes('Δh₀')&&Number.isFinite(r.value)),code);
   if(code==='7–13')assert.equal(solved.inputs.p4,200);
+  if(code==='moving-normal-shock-speed'){
+   const {result}=solved;
+   const value=label=>solved.rows.find(row=>row.label===label)?.value;
+   assert.equal(solved.inputs.tubeInput,tubeShockSpeedMode);
+   assert.ok(result.end<Math.min(result.wallTime,result.driverWallTime));
+   near(value('Incident shock speed'),600,1e-7);
+   near(value('Gas velocity behind incident shock'),336.40601389,1e-7);
+   near(value('Pressure behind incident shock'),344.32595114,1e-7);
+   near(value('Temperature behind incident shock'),437.75836759,1e-7);
+  }
   if(code==='tube-helium-air'){
    const {result}=solved;
    assert.equal(solved.gas.name,'Air');

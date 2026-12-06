@@ -26,12 +26,14 @@ export function tubeGasFields(x){
  ];
 }
 
-export const tubeModes=['Chamber pressures','Initial pressure ratio p₄/p₁','Shock pressure ratio p₂/p₁','Induced gas speed'];
+export const tubeShockSpeedMode='Incident shock speed';
+export const tubeModes=['Chamber pressures','Initial pressure ratio p₄/p₁','Shock pressure ratio p₂/p₁','Induced gas speed',tubeShockSpeedMode];
 export const tubeFields=[
  {key:'tubeInput',label:'Known data',value:tubeModes[0],options:tubeModes},
  {key:'tubeInitialVelocity',label:'Initial gas velocity · both chambers',value:0,min:-3000,max:3000,step:1,unit:'m/s',help:'Signed velocity in the laboratory frame. Positive is toward the driven chamber; negative is toward the driver.'},
  {key:'driverRatio',label:'Initial driver-to-driven pressure ratio',value:40,min:1.000001,max:1e8,step:.1,unit:'p₄/p₁',help:'Initial chamber pressures before diaphragm rupture; this is not the shock pressure ratio.'},
  {key:'shockRatio',label:'Pressure ratio across the incident shock',value:10,min:1.000001,max:10000,step:.1,unit:'p₂/p₁',help:'Post-shock pressure divided by initial driven pressure. The required driver pressure depends on the driver gas and temperature.'},
+ {key:'tubeShockSpeed',label:'Incident shock speed · laboratory frame',value:600,min:-3000,max:10000,step:1,unit:'m/s'},
  {key:'inducedSpeed',label:'Gas velocity behind the shock · laboratory frame',value:150,min:-3000,max:10000,step:1,unit:'m/s',help:'Signed downstream gas velocity. It must exceed the initial gas velocity to produce this compression shock.'}
 ];
 
@@ -45,11 +47,19 @@ export function resolveTubeInputs(raw){
  if(mode===tubeModes[1]){
   requireValue(Number.isFinite(x.driverRatio)&&x.driverRatio>1,'Require initial pressure ratio p₄/p₁ > 1.');
   x.p4=x.p1*x.driverRatio;
- }else if(mode===tubeModes[2]||mode===tubeModes[3]){
-  if(mode===tubeModes[3]){
-   const velocityRise=x.inducedSpeed-x.tubeInitialVelocity;
-   positive(velocityRise,'Induced gas speed minus initial gas velocity');
-   const a1=Math.sqrt(g*R*x.T1),q=(g+1)*velocityRise/(4*a1),Ms=q+Math.hypot(1,q);
+ }else if(mode!==tubeModes[0]){
+  if(mode===tubeModes[3]||mode===tubeShockSpeedMode){
+   const a1=Math.sqrt(g*R*x.T1);
+   let Ms;
+   if(mode===tubeShockSpeedMode){
+    Ms=(x.tubeShockSpeed-x.tubeInitialVelocity)/a1;
+    requireValue(Number.isFinite(Ms)&&Ms>1,'The incident shock speed relative to the upstream gas must exceed the local speed of sound.');
+   }else{
+    const velocityRise=x.inducedSpeed-x.tubeInitialVelocity;
+    positive(velocityRise,'Induced gas speed minus initial gas velocity');
+    const q=(g+1)*velocityRise/(4*a1);
+    Ms=q+Math.hypot(1,q);
+   }
    x.shockRatio=1+2*g/(g+1)*(Ms*Ms-1);
   }
   const r=x.shockRatio;

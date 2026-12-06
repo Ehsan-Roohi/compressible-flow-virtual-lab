@@ -3,7 +3,7 @@ import {gas, positive, requireValue} from './numerics.js';
 import {normalShock,state} from './physics.js';
 import {pistonShockJump,solvePistonShocks} from './piston-shocks.js?v=20261121-piston-menu';
 import {solveValveClosure} from './valve-closure.js';
-import {solveTube,tubeExpansionSound,tubeSimilarityProfile} from './tube-input.js?v=20261201-shock-tube-gases';
+import {solveTube,tubeExpansionSound,tubeSimilarityProfile,tubeShockSpeedMode} from './tube-input.js?v=20261206-specified-shock-speed';
 import {endSelection,hasOpenEnd,closedEnd} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
 import {solveTubeContact,tubeContactState} from './tube-contact.js?v=20261201-full-two-gas-tube';
 import {mixedTubeFace,simulateMixedTube} from './tube-multigas.js?v=20261201-full-two-gas-tube';
@@ -246,13 +246,16 @@ export function solveFiniteTube(raw){
     points:domain.frames.map(frame=>[frame.contact,frame.time*1000])}]:[]),
    ...(sample===null?[]:[trajectory('Sample · 3 m',0,sample,0,end,'#ffd06b','4 3')])
   ]};
+ const specifiedShockSpeed=x.tubeInput===tubeShockSpeedMode;
  const rows=[
   ['Incident shock speed',incident.shockSpeed,'m/s'],['Incident pressure ratio',incident.p2p1,'p₂/p₁'],
   ['Incident temperature ratio',incident.T2/x.T1,'T₂/T₁'],
   ['Incident density ratio',incident.rho2/(x.p1*1000/(R*x.T1)),'ρ₂/ρ₁'],
   ['Contact surface speed',incident.u,'m/s'],['Mach behind incident shock · laboratory',incident.u/Math.sqrt(gamma*R*incident.T2)],
   ['Initial gas velocity · laboratory',incident.initialVelocity,'m/s'],
-  ['Gas velocity behind incident shock',incident.u,'m/s'],['Temperature behind incident shock',incident.T2,'K'],
+  ['Gas velocity behind incident shock',incident.u,'m/s'],
+  ...(specifiedShockSpeed?[['Pressure behind incident shock',incident.p/1000,'kPa']]:[]),
+  ['Temperature behind incident shock',incident.T2,'K'],
   ['Incident shock Mach · relative to upstream gas',incident.Ms],
   ...(reflected?[
    ['Reflected shock speed · upstream',reflected.speed,'m/s'],['Reflected shock Mach · relative to zone 2',reflected.mach],
@@ -267,7 +270,7 @@ export function solveFiniteTube(raw){
   ['Expansion fan · Δh₀',(driverGas.cp*(incident.T3-x.T4)+(incident.u**2-incident.initialVelocity**2)/2)/1000,'kJ/kg'],
   ...(mixedGas?[
    ['Initial pressure ratio',x.p4/x.p1,'p₄/p₁'],['Required driver pressure',x.p4,'kPa'],
-   ['Contact pressure',incident.p/1000,'kPa'],['Expanded driver T₃',incident.T3,'K']
+   ...(!specifiedShockSpeed?[['Contact pressure',incident.p/1000,'kPa']]:[]),['Expanded driver T₃',incident.T3,'K']
   ]:[]),
   ...(stationary?[
    ['Incident shock reaches driven wall · estimate',wallTime*1000,'ms'],['Expansion head reaches driver wall',driverWallTime*1000,'ms']

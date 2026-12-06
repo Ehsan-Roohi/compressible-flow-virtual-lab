@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculate,defaults,inputDefinitions} from './labs.js';
-import {resolveTubeInputs,tubeModes} from './tube-input.js';
+import {resolveTubeInputs,tubeModes,tubeShockSpeedMode} from './tube-input.js';
 import {plotOptions} from './plot-options.js';
 import {sceneSVG} from './graphics.js';
 import {finiteTubeMode} from './finite-tube.js';
@@ -17,10 +17,11 @@ test('Example 7–1 reproduces independent moving-shock results and resolved plo
  near(pressure.chart.series[0].points[0][1],d.inputs.p4);
  assert.ok(!sceneSVG(d.scene,d.inputs,.001,'pressure').svg.includes('NaN'));
 });
-test('all four input modes give the same solution, including non-air gas',()=>{
+test('all input modes give the same solution, including non-air gas',()=>{
  for(const [gamma,R] of [[1.4,287],[1.667,2076.9]]){
   const x={...defaults('tube'),gamma,R,T4:500},d=calculate('tube',x);
-  for(const extra of [{tubeInput:tubeModes[1],driverRatio:x.p4/x.p1},{tubeInput:tubeModes[2],shockRatio:d.result.p2p1},{tubeInput:tubeModes[3],inducedSpeed:d.result.u}]){
+  for(const extra of [{tubeInput:tubeModes[1],driverRatio:x.p4/x.p1},{tubeInput:tubeModes[2],shockRatio:d.result.p2p1},
+    {tubeInput:tubeModes[3],inducedSpeed:d.result.u},{tubeInput:tubeShockSpeedMode,tubeShockSpeed:d.result.shockSpeed}]){
    const z=calculate('tube',{...x,...extra});near(z.inputs.p4,x.p4,1e-6);near(z.result.u,d.result.u,1e-6);
   }
  }
@@ -32,6 +33,21 @@ test('conditional pressure fields preserve original input mode',()=>{
  }
  near(calculate('tube',defaults('tube')).result.p2p1,4.738621385708);
 });
+test('A prescribed laboratory shock speed uses the speed relative to the upstream gas',()=>{
+ const x={...defaults('tube'),tubeInput:tubeShockSpeedMode,tubeShockSpeed:600,p1:101.3,T1:293.15,T4:293.15};
+ const still=calculate('tube',x).result;
+ const moving=calculate('tube',{...x,tubeShockSpeed:700,tubeInitialVelocity:100}).result;
+ near(still.shockSpeed,600);near(still.u,336.40601389);
+ near(moving.shockSpeed,700);near(moving.u,still.u+100);
+ near(moving.p,still.p);near(moving.T2,still.T2);
+ const fields=inputDefinitions('tube',x).map(f=>f.key);
+ assert.ok(fields.includes('tubeShockSpeed')&&fields.includes('p1'));
+ assert.ok(!fields.some(key=>['shockRatio','inducedSpeed','p4'].includes(key)));
+ assert.ok(!inputDefinitions('tube',defaults('tube')).some(f=>f.key==='tubeShockSpeed'));
+ for(const tubeShockSpeed of [400,100,NaN])assert.throws(
+  ()=>resolveTubeInputs({...x,tubeShockSpeed,tubeInitialVelocity:100}),/must exceed the local speed of sound/);
+});
+
 test('reject nonphysical ratios and unattainable driver expansion',()=>{
  for(const value of [1,0,NaN,Infinity])for(const [mode,key] of [[tubeModes[1],'driverRatio'],[tubeModes[2],'shockRatio']])
   assert.throws(()=>resolveTubeInputs({...defaults('tube'),tubeInput:mode,[key]:value}),/ratio/);

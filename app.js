@@ -6,9 +6,9 @@ import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js?v=202
 import {changeWedgeInput,wedgeKnownInputs,wedgeBaseModels} from './wedge-cone.js?v=20261205-wedge-base-expansion';
 import {groupTubeResults} from './tube-result-groups.js?v=20261206-reflected-temperature';
 import {tubeComparisonNote} from './linearized-tube.js?v=20261206-stagnation-enthalpy';
-import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261206-reflected-temperature';
+import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261206-specified-shock-speed';
 import {endSelection,hasOpenEnd,tubeEndField,tubeEndKeys} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
-import {tubeDriverGas} from './tube-input.js?v=20261201-shock-tube-gases';
+import {tubeDriverGas,tubeShockSpeedMode} from './tube-input.js?v=20261206-specified-shock-speed';
 import {valveExperiment} from './valve-closure.js';
 import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=20261120-region-numbers';
 import {probeAirfoilField} from './airfoil-field.js?v=20261121-airfoil-local-field';
@@ -59,7 +59,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-converging-outlet';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-specified-shock-speed';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261206-converging-outlet';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -156,7 +156,7 @@ const tubeChamberLabels={
 };
 const tubeInputOrder=[
  'fluid','gamma','R','driverGas','driverGamma','driverR','unsteadyExperiment','tubeLeftBoundary','tubeRightBoundary','tubeSolutionMethod','tubeInput',
- 'driverRatio','shockRatio','inducedSpeed','p4','T4','p1','T1','tubeInitialVelocity',
+ 'driverRatio','shockRatio','inducedSpeed','tubeShockSpeed','p4','T4','p1','T1','tubeInitialVelocity',
  'finiteDriverLength','finiteDrivenLength','finiteCells','finiteEndTime'
 ];
 const pistonExamplePresets={
@@ -284,7 +284,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261206-converging-outlet',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261206-specified-shock-speed',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -777,7 +777,8 @@ function renderInputs(){
  const pistonType=id==='tube'&&Object.hasOwn(pistonExamplePresets,inputs.unsteadyExperiment);
  const fields=(id==='rayleigh'?rayleighFormFields(definedFields,inputs):id==='fanno'?fannoFormFields(definedFields,inputs):definedFields).filter(field=>id!=='tube'||!['tubeDomain','pistonDomain'].includes(field.key))
  .filter(field=>!shockTube||!['inletPressureType','driverPressureType','temperatureInput','driverTemperatureType'].includes(field.key))
- .filter(field=>!shockTube||!['p1','p4'].includes(field.key)||inputs.tubeInput==='Chamber pressures')
+ .filter(field=>!shockTube||!['p1','p4'].includes(field.key)||inputs.tubeInput==='Chamber pressures'||
+  field.key==='p1'&&inputs.tubeInput===tubeShockSpeedMode)
  .map(field=>id==='tube'?tubeEndField(field,inputs):field)
  .map(field=>mixedGasTube&&hasOpenEnd(inputs)&&field.key==='finiteCells'?{...field,label:'Profile sampling points',help:'More sample points resolve the analytical profiles more sharply.'}:field)
  .map(field=>shockTube&&Object.hasOwn(tubeChamberLabels,field.key)?{...field,label:tubeChamberLabels[field.key]}:field)
@@ -2304,6 +2305,9 @@ function renderExamples(){
    note:'Helium at 200 kPa drives air at 5 kPa. Both gases start at 300 K. The driver and driven chambers are 8 m and 4 m long. Follow the wall reflections and the changing motion of the material contact.',
    inputs:{tubeDomain:finiteTubeMode,tubeInput:'Chamber pressures',driverGas:'Helium (He)',fluid:'Air',
     p4:200,p1:5,T4:300,T1:300,finiteDriverLength:8,finiteDrivenLength:4}});
+  entries.push({value:'moving-normal-shock-speed',label:'Moving normal shock from specified speed',
+   note:'A normal shock travels at 600 m/s into still air at 101.3 kPa and 293.15 K. Find the downstream laboratory-frame velocity, static pressure and static temperature before wall reflections.',
+   inputs:{tubeInput:tubeShockSpeedMode,tubeShockSpeed:600,p1:101.3,T1:293.15,T4:293.15,finiteEndTime:8}});
  }
  if(id==='normal')entries=[
   {value:normalBookPreset.bookExample,label:'Downstream shock state',note:'For air at M₁ = 2, p₁ = 137.9 kPa and T₁ = 277.78 K, find the downstream state, stagnation-pressure loss and entropy increase.',inputs:normalBookPreset},
