@@ -45,7 +45,7 @@ function bookCase(code, overrides={}){
 }
 const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<=tolerance,`${actual} differs from ${expected}`);
 
-test('Nozzle station properties sit below the visualization and replace repeated sidebar rows',()=>{
+test('Nozzle station properties and design back-pressure regimes are shown separately from the sidebar',()=>{
   const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
   const move=value=>source.slice(source.indexOf('function '+value[0]+'('),source.indexOf('function '+value[1]+'('));
   const chart={},results={},relations={nextElementSibling:results},caption={};
@@ -53,8 +53,9 @@ test('Nozzle station properties sit below the visualization and replace repeated
     flowRelationsPanel:relations,regionTablePanel:{nextElementSibling:chart}};
   caption.after=panel=>{caption.nextElementSibling=panel;panel.nextElementSibling=null;};
   results.before=panel=>{caption.nextElementSibling=null;panel.nextElementSibling=results;};
-  const view=createContext({id:'nozzle',$:key=>elements[key],nozzleSolveModes,arrangeCollisionOutput(){}});
-  runInContext(move(['arrangePropertyPanels','groupedInputFields'])+move(['resultSidebarRows','nozzleRegimeTable']),view);
+  const unitView=createUnitView();
+  const view=createContext({id:'nozzle',$:key=>elements[key],nozzleSolveModes,unitView,arrangeCollisionOutput(){}});
+  runInContext(move(['arrangePropertyPanels','groupedInputFields'])+move(['resultSidebarRows','renderRegionTable']),view);
   view.arrangePropertyPanels();
   assert.equal(caption.nextElementSibling,relations);
   view.id='normal';
@@ -75,6 +76,14 @@ test('Nozzle station properties sit below the visualization and replace repeated
   assert.ok(labels(design).includes('Exit area'));
   for(const label of ['Design pressure ratio','Back pressure for perfect expansion','Back pressure at onset of choking'])
     assert.ok(!labels(design).includes(label),label);
+
+  const {result}=bookCase('8-3',{nozzleDesignMach:1.75,p0:5000});
+  const supersonicRow=()=>view.nozzleRegimeTable(result).match(/<tr><th scope="row">Supersonic exit[^<]*<\/th>.*?<\/tr>/)?.[0];
+  assert.ok(supersonicRow()?.includes('0 &lt; p<sub>b</sub>/p<sub>0</sub> &lt; 0.639775'));
+  assert.ok(supersonicRow()?.includes('0 &lt; p<sub>b</sub> &lt; 3198.88'));
+  unitView.setSystem('US');
+  const upper=Number(unitView.value(result.exitShock*result.p0/1000,'kPa').toPrecision(6));
+  assert.ok(supersonicRow()?.includes(`0 &lt; p<sub>b</sub> &lt; ${upper}</td>`));
 });
 
 test('Nozzle station table reports the local stagnation pressure and common stagnation temperature',()=>{

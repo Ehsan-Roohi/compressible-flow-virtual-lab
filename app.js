@@ -1367,6 +1367,7 @@ function nozzleRegimeTable(result){
   ['Onset of choking · sonic throat, subsonic exit',([,,choke],p)=>`${p} = ${choke}`],
   ['Normal shock inside the nozzle',([,shock,choke],p)=>`${shock} &lt; ${p} &lt; ${choke}`],
   ['Normal shock at the nozzle exit',([,shock],p)=>`${p} = ${shock}`],
+  ['Supersonic exit · all expansion regimes',([,shock],p)=>`0 &lt; ${p} &lt; ${shock}`],
   ['Overexpanded · compression outside the nozzle',([matched,shock],p)=>`${matched} &lt; ${p} &lt; ${shock}`],
   ['Perfectly expanded',([matched],p)=>`${p} = ${matched}`],
   ['Underexpanded · expansion outside the nozzle',([matched],p)=>`0 &lt; ${p} &lt; ${matched}`],
