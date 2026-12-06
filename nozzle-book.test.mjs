@@ -144,7 +144,7 @@ test('Example 10–2 switches nozzle regimes without a pressure input',()=>{
 });
 
 test('Chapter 8 presets list the remaining examples and reproduce the converging and choked throat cases',()=>{
-  assert.deepEqual(nozzleExamples.map(e=>e.value),['10-1','10-2','8-1a','8-2a','8-2b','8-2c','8-3','5-3']);
+  assert.deepEqual(nozzleExamples.map(e=>e.value),['10-1','10-2','8-1a','8-2a','8-2b','8-2c','8-3','5-3','subsonic-exit-pressure']);
   const a=bookCase('8-1a').result,choked=bookCase('8-1b'),b=choked.result;
   assert.equal(choked.inputs.bookExample,'8-1a');
   assert.equal(b.backRatio,0.4);
@@ -164,6 +164,18 @@ test('Chapter 8 presets list the remaining examples and reproduce the converging
     near(result.referenceTable.rows[1].values[1],642.391,.002);
     near(result.referenceTable.rows[2].values[1],416.667,.001);
   }
+});
+
+test('specified subsonic exit pressure gives the throat and exit Mach numbers',()=>{
+  const {inputs,result}=bookCase('subsonic-exit-pressure');
+  assert.equal(inputs.nozzleSolve,nozzleSolveModes[0]);
+  assert.equal(inputs.nozzleBackPressureInput,nozzleBackPressureInputs.ratio);
+  assert.equal(result.exitAreaRatio,2);
+  assert.equal(result.p0,101325);
+  assert.equal(result.regime,'Unchoked · subsonic');
+  near(result.exitPressure/result.p0,0.95,1e-10);
+  near(result.minimumMach,0.67603052,1e-8);
+  near(result.Me,0.27169046,1e-8);
 });
 
 test('The chapter inverse cases recalculate from changed known data and expose their solved outputs',()=>{

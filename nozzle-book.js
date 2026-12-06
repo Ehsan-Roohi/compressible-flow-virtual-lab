@@ -65,6 +65,9 @@ export const nozzleExamples = [
   {value:'8-3', label:'Design for Mach 3.5', inputs:{nozzleSolve:nozzleSolveModes[2],nozzleDesignMach:3.5,p0:1000,T0:333.15,minAreaCm2:500},
     note:'Find exit area, design mass flow and the back-pressure ranges for internal shock, overexpanded flow and underexpanded flow.'},
   rocketNozzleExample,
+  {value:'subsonic-exit-pressure', label:'Subsonic nozzle with specified exit pressure',
+    inputs:{...cd,areaRatio:2,p0:101.325,T0:288,backRatio:0.95,nozzleBackPressureInput:nozzleBackPressureInputs.ratio},
+    note:'For Aₑ/Aₜ = 2, p₀ = 1 atm and pₑ = 0.95 atm, find the Mach numbers at the throat and exit. The reservoir temperature and throat area are reference values.'},
 ];
 
 export function nozzleModeDefaults(base,selection={}){
