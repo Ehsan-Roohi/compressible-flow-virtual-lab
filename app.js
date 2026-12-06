@@ -1116,7 +1116,8 @@ function clearSolveRangeHint(){
  $('solveRangeHint')?.remove();
 }
 function showSolveRangeHint(){
- const key=id==='rayleigh'?'q':id==='nozzle'?'backRatio':null;
+ const absolute=id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs);
+ const key=id==='rayleigh'?'q':id==='nozzle'?(absolute?'nozzleAbsoluteBackPressure':'backRatio'):null;
  if(!key)return;
  const input=$('value-'+key),value=input?.valueAsNumber;
  if(!Number.isFinite(value))return;
@@ -1124,8 +1125,12 @@ function showSolveRangeHint(){
  if(key==='q'){
   if(!input.validity.rangeUnderflow&&!input.validity.rangeOverflow)return;
   message=`Allowed heat transfer is approximately ${fmt(Number(input.min),6)} to ${fmt(Number(input.max),6)} ${unitView.label('kJ/kg')}.`;
+ }else if(inputs.nozzleType==='Converging'&&value===0){
+  const minimum=fmt(Number(input.min),6);
+  const unit=absolute?` ${unitView.label('kPa')}`:'';
+  message=`Enter ${minimum}${unit} to model near-vacuum back pressure.`;
  }else{
-  if(value>0&&value<=1)return;
+  if(absolute||value>0&&value<=1)return;
   message='Enter a pressure ratio greater than 0 and at most 1.';
  }
  const hint=document.createElement('p');
