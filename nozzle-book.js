@@ -16,8 +16,13 @@ export const nozzlePressureTargets = {
 };
 
 export function normalizeNozzleSolveMode(inputs){
-  if(inputs.nozzleSolve!==formerMassFlowMode)return inputs;
-  return {...inputs,nozzleSolve:nozzleSolveModes[1],nozzlePressureTarget:nozzlePressureTargets.massFlow};
+  if(inputs.nozzleSolve===formerMassFlowMode)
+    inputs={...inputs,nozzleSolve:nozzleSolveModes[1],nozzlePressureTarget:nozzlePressureTargets.massFlow};
+  if(inputs.nozzleType!=='Converging'||inputs.nozzleBackPressureInput===undefined)return inputs;
+  // Older converging cases identified the outlet mode by the prescribed quantity.
+  const outletCondition=inputs.nozzleBackPressureInput===nozzleBackPressureInputs.inletMach?
+    'Matched isentropic':'Specified back pressure';
+  return inputs.outletCondition===outletCondition?inputs:{...inputs,outletCondition};
 }
 
 const nozzlePresetDefaults = {
@@ -34,7 +39,8 @@ const nozzlePresetDefaults = {
   plotProperty: 'Pressure'
 };
 
-const converging = {nozzleType:'Converging',p0:500,T0:400,minAreaCm2:6};
+const converging = {nozzleType:'Converging',outletCondition:'Specified back pressure',
+  nozzleBackPressureInput:nozzleBackPressureInputs.ratio,p0:500,T0:400,minAreaCm2:6};
 const cd = {areaRatio:3,p0:1216,T0:500,minAreaCm2:6};
 const pressureRatio = (M,gamma=1.4) => 1/isentropic(M,gamma).p0p;
 const subsonicRatio = (areaRatio,gamma=1.4) => cdNozzlePressureRatios(areaRatio,gamma).onset;
@@ -48,7 +54,7 @@ const rocketNozzleExample = {
 
 const convergingIsentropicExample = {
   value:'3-4', label:'Isentropic flow in a converging nozzle',
-  inputs:{nozzleType:'Converging',contractionRatio:50/40,minAreaCm2:40,
+  inputs:{nozzleType:'Converging',outletCondition:'Matched isentropic',contractionRatio:50/40,minAreaCm2:40,
     nozzleBackPressureInput:nozzleBackPressureInputs.inletMach,
     nozzlePressureType:'Static pressure',p0:100,nozzleTemperatureType:'Static temperature',T0:300,
     MIn:100/Math.sqrt(nozzlePresetDefaults.gamma*nozzlePresetDefaults.R*300)},
@@ -89,7 +95,8 @@ export function nozzleModeDefaults(base,selection={}){
   const bookExample=chokedPreset?'8-1a':selection.bookExample;
   const example=nozzleExamples.find(e=>e.value===bookExample);
   const specifiedDiverging=nozzleType==='Diverging'&&outletCondition==='Specified back pressure';
-  const fallback=nozzleType==='Converging'?convergingIsentropicExample.value:nozzleType==='Diverging'?
+  const fallback=nozzleType==='Converging'?(outletCondition==='Specified back pressure'?'8-1a':convergingIsentropicExample.value):
+    nozzleType==='Diverging'?
     (specifiedDiverging?null:sonicBranch==='subsonic'?'8-2b':'8-2a'):
     nozzleSolve===nozzleSolveModes[1]?(massFlow?null:'8-2c'):
     nozzleSolve===nozzleSolveModes[2]?(pressureDesign?rocketNozzleExample.value:'8-3'):'8-2a';

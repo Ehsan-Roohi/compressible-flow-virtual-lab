@@ -260,6 +260,7 @@ test('The converging nozzle defaults to the isentropic example with specified in
   const input=nozzleModeDefaults(base,{nozzleType:'Converging'});
   assert.equal(input.bookExample,'3-4');
   assert.deepEqual(input,nozzleModeDefaults(base,{bookExample:'3-4'}));
+  assert.deepEqual(input,nozzleModeDefaults(base,{nozzleType:'Converging',outletCondition:'Matched isentropic'}));
   assert.equal(input.nozzleBackPressureInput,nozzleBackPressureInputs.inletMach);
   assert.equal(input.nozzlePressureType,'Static pressure');
   assert.equal(input.nozzleTemperatureType,'Static temperature');
@@ -280,9 +281,23 @@ test('A converging nozzle can solve from inlet Mach while retaining its back-pre
   const id='nozzle',base={...defaults(id),nozzleType:'Converging',contractionRatio:2,p0:500,T0:400};
   const known={...base,nozzleBackPressureInput:nozzleBackPressureInputs.inletMach};
   const fields=inputDefinitions(id,known);
-  assert.ok(fields.find(f=>f.key==='nozzleBackPressureInput').options.includes(nozzleBackPressureInputs.inletMach));
+  const outlet=fields.find(f=>f.key==='outletCondition');
+  assert.deepEqual(outlet.options,['Matched isentropic','Specified back pressure']);
+  assert.equal(outlet.selection,'Matched isentropic');
   assert.ok(fields.some(f=>f.key==='MIn'));
-  assert.ok(!fields.some(f=>['backRatio','nozzleAbsoluteBackPressure'].includes(f.key)));
+  assert.ok(!fields.some(f=>['nozzleBackPressureInput','backRatio','nozzleAbsoluteBackPressure'].includes(f.key)));
+  const pressure=nozzleModeDefaults(base,{nozzleType:'Converging',outletCondition:'Specified back pressure'});
+  assert.equal(pressure.bookExample,'8-1a');
+  const pressureFields=inputDefinitions(id,pressure);
+  assert.equal(pressureFields.find(f=>f.key==='outletCondition').selection,'Specified back pressure');
+  assert.deepEqual(pressureFields.find(f=>f.key==='nozzleBackPressureInput').options,
+    [nozzleBackPressureInputs.ratio,nozzleBackPressureInputs.absolute]);
+  assert.ok(pressureFields.some(f=>f.key==='backRatio'));
+  assert.ok(!pressureFields.some(f=>f.key==='MIn'));
+  const legacyPressure={...pressure,outletCondition:'Matched isentropic'};
+  assert.equal(inputDefinitions(id,legacyPressure).find(f=>f.key==='outletCondition').selection,'Specified back pressure');
+  assert.equal(normalizeNozzleSolveMode(legacyPressure).outletCondition,'Specified back pressure');
+  near(calculate(id,legacyPressure).result.backPressure/1000,350,1e-8);
   for(const nozzleType of ['Converging–diverging','Diverging']){
     const other=inputDefinitions(id,{...base,nozzleType,outletCondition:'Specified back pressure'});
     assert.ok(!other.find(f=>f.key==='nozzleBackPressureInput').options.includes(nozzleBackPressureInputs.inletMach));

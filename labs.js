@@ -2,7 +2,7 @@ import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculat
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-example';
+import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-outlet';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure,nozzleFlowRegimes,nozzleUsesFlowRegime,nozzleUsesKnownShock,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261206-stagnation-enthalpy';
 import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261206-reflected-temperature';
@@ -383,7 +383,7 @@ function experimentInputs(id,x={}){
   if(f.key==='nozzleDesignPressureRatio')return design&&target===nozzleDesignTargets[2];
   if(f.key==='nozzleTargetMassFlow')return supply||sizeByFlow;
   if(f.key==='nozzleAbsoluteBackPressure')return supply||absolute;
-  if(f.key==='nozzleBackPressureInput')return specified;
+  if(f.key==='nozzleBackPressureInput')return specified&&!byMach;
   if(f.key==='nozzleFlowRegime')return byRegime;
   if(f.key==='nozzleShockAreaRatio')return nozzleUsesKnownShock(x);
   if(f.key==='nozzleBackPressureBranch')return cd&&absolute&&x.nozzlePressureType==='Static pressure';
@@ -394,14 +394,15 @@ function experimentInputs(id,x={}){
   if(f.key==='ambientRatio')return ['External waves','Nozzle + external waves'].includes(x.nozzleView)&&type==='Diverging'&&x.outletCondition!=='Specified back pressure';
   if(f.key==='areaRatio')return type!=='Converging';
   if(f.key==='contractionRatio')return type==='Converging';
-  if(f.key==='outletCondition')return type==='Diverging';
+  if(f.key==='outletCondition')return type==='Diverging'||type==='Converging';
   if(f.key==='MIn')return type==='Diverging'||byMach;
   if(f.key==='sonicBranch')return type==='Diverging'&&x.MIn===1;
   return true;
  }).map(f=>{
-  if(f.key==='nozzleBackPressureInput')return {...f,
-   label:type==='Converging'?'Known flow input':f.label,options:f.options.filter(option=>
-    (cd||option!==nozzleBackPressureInputs.regime)&&(type==='Converging'||option!==nozzleBackPressureInputs.inletMach))};
+  if(f.key==='outletCondition'&&type==='Converging')
+   return {...f,selection:byMach?'Matched isentropic':'Specified back pressure'};
+  if(f.key==='nozzleBackPressureInput')return {...f,options:f.options.filter(option=>
+   option!==nozzleBackPressureInputs.inletMach&&(cd||option!==nozzleBackPressureInputs.regime))};
   if(f.key==='MIn'&&byMach)return {...f,min:0,max:1,step:'any'};
   if(f.key==='nozzleShockAreaRatio')return {...f,max:x.areaRatio??f.max};
   if((sizeByFlow||supply)&&['p0','T0'].includes(f.key))return {...f,stagnationOnly:true};
@@ -776,6 +777,7 @@ export function calculate(id,x,publishedPressure){
    shockAreaRatio:knownShock?x.nozzleShockAreaRatio:undefined,convergingInletMach:byMach?x.MIn??NaN:undefined});
   const backPressureKnown=result.backRatio!==null;
   result.backPressure=backPressureKnown?result.p0*result.backRatio:null;
+  if(type==='Converging')result.outletCondition=x.outletCondition;
   if(byMach)x.backRatio=result.backRatio;
   const specified=nozzleHasSpecifiedBackPressure(x);
   const externalView=['External waves','Nozzle + external waves'].includes(x.nozzleView);
@@ -785,9 +787,9 @@ export function calculate(id,x,publishedPressure){
   const exitPressure=row('Exit static pressure',result.exitPressure/1000,'kPa');
   const exitSummary=specified?[
    row(type==='Diverging'?'Inlet stagnation pressure':'Reservoir stagnation pressure',result.p0/1000,'kPa'),
-   ...(backPressureKnown?[row('Back pressure',result.backPressure/1000,'kPa')]:[]),
+   ...(backPressureKnown?[row(byMach?'Matched back pressure':'Back pressure',result.backPressure/1000,'kPa')]:[]),
    exitPressure,
-   ...(knownShock||!backPressureKnown?[row('Exit-to-reservoir pressure ratio',result.exitPressure/result.p0,'pₑ/p₀')]:
+   ...(knownShock||byMach?[row('Exit-to-reservoir pressure ratio',result.exitPressure/result.p0,'pₑ/p₀')]:
     [row(type==='Diverging'?'Back-to-inlet stagnation pressure ratio':'Back-to-reservoir pressure ratio',result.backRatio,'pᵦ/p₀')]),
    exitMach,
   ]:[exitMach,exitPressure];
@@ -835,7 +837,7 @@ export function calculate(id,x,publishedPressure){
   scene={kind:'nozzle',...result};
   const prop=x.plotProperty??'Pressure',field=prop==='Mach number'?'M':prop==='Temperature'?'T':'p';
   chart={title:prop==='Pressure'?'Section-averaged pressure':prop==='Mach number'?'Section-averaged Mach number':'Section-averaged temperature',xlabel:'Axial position x/L',ylabel:prop==='Pressure'?'p/p₀':prop==='Mach number'?'Mach number':'Temperature (K)',series:[{name:prop,points:result.points.map(s=>[s.x,s[field]])}]};
-  if(prop==='Pressure'&&backPressureKnown)chart.series.push({name:type==='Diverging'&&result.outletCondition!=='Specified back pressure'?'Matched outlet pressure':'Back pressure',points:[[0,result.backRatio],[1,result.backRatio]]});
+  if(prop==='Pressure'&&backPressureKnown)chart.series.push({name:result.outletCondition==='Matched isentropic'?'Matched outlet pressure':'Back pressure',points:[[0,result.backRatio],[1,result.backRatio]]});
   checks={massConservation:result.massResidual,...(result.pressureMatched?{pressureClosure:result.pressureResidual}:{}),...(result.shockChecks?{shockMass:result.shockChecks.mass,shockMomentum:result.shockChecks.momentum,shockEnergy:result.shockChecks.energy}:{})};
   if(externalView&&backPressureKnown){
    const ambient=type==='Diverging'&&result.outletCondition!=='Specified back pressure'?(x.ambientRatio??.1)*result.p0:result.backRatio*result.p0;

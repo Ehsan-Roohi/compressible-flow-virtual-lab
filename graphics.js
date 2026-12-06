@@ -205,7 +205,7 @@ if(s.comparison){
   if(s.massFlow>0)for(let x=55;x<610;x+=75)inner+=arrow(x,150,25)+dot(x+9,150,x);
   inner+=txt(320,280,s.regime,undefined,11,'middle');
   const inletLabel=s.nozzleType==='diverging'||s.inletMachLimit!==undefined?`INLET M = ${fmt(s.points[0].M)}`:'RESERVOIR';
-  const pressureLabel=s.backRatio===null?'CHOKING LIMIT':s.nozzleType==='diverging'&&s.outletCondition!=='Specified back pressure'?'MATCHED OUTLET':'BACK PRESSURE';
+  const pressureLabel=s.backRatio===null?'CHOKING LIMIT':s.outletCondition==='Matched isentropic'?'MATCHED OUTLET':'BACK PRESSURE';
   const pressureValue=s.backRatio===null?`pᵦ/p₀ ≤ ${fmt(s.onset)}`:`p/p₀ = ${fmt(s.backRatio)}`;
   inner+=txt(40,18,inletLabel,undefined,9)+txt(40,35,`p₀ = ${fmt(s.p0/1000)} kPa`,undefined,10)+txt(600,18,pressureLabel,undefined,9,'end')+txt(600,35,pressureValue,undefined,10,'end');
   label=`Quasi-1D analytical field · ${field.label}`;meta='Cross-section averaged · auto-scaled range · no CFD';
