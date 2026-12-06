@@ -1,6 +1,6 @@
 import {valveExperiment} from './valve-closure.js';
-import {isentropic,nozzle} from './physics.js?v=20261129-absolute-back-pressure';
-import {absoluteNozzleBackPressure,nozzleUsesAbsoluteBackPressure} from './nozzle-back-pressure.js?v=20261129-absolute-back-pressure';
+import {isentropic,nozzle} from './physics.js?v=20261206-known-nozzle-shock';
+import {absoluteNozzleBackPressure,nozzleUsesAbsoluteBackPressure,nozzleUsesKnownShock} from './nozzle-back-pressure.js?v=20261206-known-nozzle-shock';
 import {isShockTube,tubeDriverGas} from './tube-input.js?v=20261201-shock-tube-gases';
 import {gas,positive,requireValue} from './numerics.js';
 import {expandedInput} from './input-ranges.js';
@@ -70,7 +70,11 @@ export function normalizeStateInputs(id,raw){
  if(['rayleigh','fanno'].includes(id))return x; // Mach may still be unknown; handled with duct equations.
  if(id==='nozzle'){
   if(nozzleUsesAbsoluteBackPressure(x))Object.assign(x,absoluteNozzleBackPressure(x));
-  const M=x.nozzleType==='Diverging'?x.MIn:nozzle({...x,p0:100000,T0:400,minArea:.0006}).points[0].M;
+  const knownShock=nozzleUsesKnownShock(x);
+  const reference=x.nozzleType==='Diverging'?null:nozzle({...x,p0:100000,T0:400,minArea:.0006,
+   shockAreaRatio:knownShock?(x.nozzleShockAreaRatio??NaN):undefined});
+  if(knownShock)x.backRatio=reference.backRatio;
+  const M=reference?reference.points[0].M:x.MIn;
   const iso=isentropic(M,g);
   if(x.nozzlePressureType==='Static pressure')x.p0*=iso.p0p;
   if(x.nozzleTemperatureType==='Static temperature')x.T0*=iso.T0T;

@@ -14,7 +14,7 @@ import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=2026
 import {probeAirfoilField} from './airfoil-field.js?v=20261121-airfoil-local-field';
 import {shockFanMode} from './shock-fan-example.js?v=20261118-wave-density';
 import {hasWallMethodChoice} from './wall-methods.js?v=20261120-wall-methods';
-import {changeNormalVelocityInput} from './state-inputs.js?v=20261203-normal-velocity';
+import {changeNormalVelocityInput} from './state-inputs.js?v=20261206-known-nozzle-shock';
 import {compactTypedInputs} from './typed-inputs.js?v=20261114-compact-inputs';
 import {probeWedgeWall} from './wedge-wall.js?v=20261114-region-markers';
 import {ramjetMode,ramjetLimit} from './ramjet-inlet.js?v=20261114-restored-inlet-text';
@@ -51,15 +51,15 @@ import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
 import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261206-nozzle-external-ratios';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-subsonic-nozzle-example';
+import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-known-nozzle-shock';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261203-geometry-controls';
 import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261205-calculator-area-input';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
-import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
+import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261206-known-nozzle-shock';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-rocket-nozzle-example';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-known-nozzle-shock';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=report-images';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -284,7 +284,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261206-rocket-nozzle-example',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261206-known-nozzle-shock',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -578,6 +578,7 @@ function arrangeGeometryInputs(fields,{editorsOpen,settingsOpen}){
  }
  const hints={
   nozzleDesignPressureRatio:'Use the exit static pressure divided by the reservoir stagnation pressure. For a perfectly expanded design, the exit pressure equals the back pressure.',
+  nozzleShockAreaRatio:'Enter the area at the shock divided by the throat area. Aₛ/Aₜ = 1 gives the sonic-throat limit, and Aₛ/Aₜ = Aₑ/Aₜ places the shock at the exit.',
   wedgeShockBeta:'Measure β from the incoming flow to the attached leading-edge shock.',
   wedgeShockPressureRatio:'Static pressure immediately behind the selected leading-edge shock divided by freestream static pressure.',
   wedgePressureSolution:'The same pressure ratio and face turn may give two shock angles. Choose the angle that matches the observed shock.',
@@ -854,6 +855,10 @@ if(id==='rayleigh'){const heatInput=$('value-q');if(heatInput)heatInput.closest(
  continue;
 }
 const commitOutletMach=id==='rayleigh'&&x.key==='targetMach';
+if(id==='nozzle'&&x.key==='areaRatio')n.addEventListener('input',()=>{
+ const shockSection=$('value-nozzleShockAreaRatio');
+ if(shockSection)shockSection.max=n.value;
+});
 n.oninput=()=>{
 if(id==='wall'&&x.key==='channelHeightInput'){
  if(n.value===wallCornerReflectionMode)inputs=defaults('wall',wallCornerReflectionPreset);
@@ -959,6 +964,16 @@ if(id==='nozzle'&&x.key==='nozzleBackPressureInput'){
   inputs.nozzleBackPressureBranch=result.choked?nozzleBackPressureBranches.choked:nozzleBackPressureBranches.unchoked;
  }
  inputs.nozzleBackPressureInput=n.value;
+ renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
+}
+if(id==='nozzle'&&x.key==='nozzleFlowRegime'){
+ stopSweep();request++;
+ if(n.value===nozzleFlowRegimes.knownShock){
+  const result=current?.id==='nozzle'?current.result:null;
+  inputs.nozzleShockAreaRatio=result?.exitAreaRatio===inputs.areaRatio&&result.AsAt!==null?
+   result.AsAt:(1+inputs.areaRatio)/2;
+ }
+ inputs.nozzleFlowRegime=n.value;
  renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
 }
 if(id==='nozzle'&&x.key==='nozzlePressureTarget'){

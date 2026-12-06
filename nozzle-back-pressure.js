@@ -6,6 +6,7 @@ export const nozzleFlowRegimes={
  design:'Supersonic exit · perfectly expanded',
  exitShock:'Normal shock at exit',
  internalShock:'Internal normal shock',
+ knownShock:'Internal normal shock · specified section',
  onset:'Sonic throat · subsonic exit',
 };
 export const nozzleBackPressureBranches={choked:'Choked flow',unchoked:'Unchoked or no flow'};
@@ -21,6 +22,10 @@ export function nozzleUsesAbsoluteBackPressure(x){
 
 export function nozzleUsesFlowRegime(x){
  return x.nozzleType==='Converging–diverging'&&nozzleHasSpecifiedBackPressure(x)&&x.nozzleBackPressureInput===nozzleBackPressureInputs.regime;
+}
+
+export function nozzleUsesKnownShock(x){
+ return nozzleUsesFlowRegime(x)&&x.nozzleFlowRegime===nozzleFlowRegimes.knownShock;
 }
 
 const same=(a,b)=>Number.isFinite(b)&&Math.abs(a-b)<=64*Number.EPSILON*Math.max(Math.abs(a),Math.abs(b));

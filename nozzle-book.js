@@ -1,6 +1,6 @@
 import {areaMach,cdNozzlePressureRatios,isentropic,machFromArea} from './physics.js?v=20261129-nozzle-pressure-target';
 import {gas,positive,requireValue} from './numerics.js';
-import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
+import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleUsesFlowRegime,nozzleUsesKnownShock} from './nozzle-back-pressure.js?v=20261206-known-nozzle-shock';
 
 export const nozzleSolveModes = [
   'Specified back pressure', 'Required reservoir pressure', 'Design exit Mach'
@@ -111,6 +111,7 @@ function sonicMassFluxPerPressure(T0,gamma,R){
 export function resolveNozzleCase(raw){
   const x=normalizeNozzleSolveMode(raw);
   if(x.nozzleType!=='Converging–diverging')return x;
+  if(nozzleUsesKnownShock(x))return x;
   const {gamma:g=1.4,R=287,T0=400}=x;
   if(nozzleUsesFlowRegime(x)){
     const selection=x.nozzleFlowRegime??nozzleFlowRegimes.design;

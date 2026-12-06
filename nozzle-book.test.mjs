@@ -143,6 +143,34 @@ test('Example 10–2 switches nozzle regimes without a pressure input',()=>{
   assert.ok(!converging.find(f=>f.key==='nozzleBackPressureInput').options.includes(nozzleBackPressureInputs.regime));
 });
 
+test('a specified shock section in the flow regime menu determines the exit pressure',()=>{
+  const inputs={...nozzleModeDefaults(defaults('nozzle'),{bookExample:'10-2'}),areaRatio:3,
+    nozzleFlowRegime:nozzleFlowRegimes.knownShock,nozzleShockAreaRatio:2};
+  const fields=inputDefinitions('nozzle',inputs);
+  assert.ok(fields.find(f=>f.key==='nozzleFlowRegime').options.includes(nozzleFlowRegimes.knownShock));
+  assert.equal(fields.find(f=>f.key==='nozzleShockAreaRatio').max,3);
+  assert.ok(!fields.some(f=>['backRatio','nozzleAbsoluteBackPressure'].includes(f.key)));
+  const run=At=>calculate('nozzle',{...inputs,nozzleShockAreaRatio:At});
+  const {result,rows}=run(2);
+  assert.equal(result.AsAt,2);
+  assert.equal(result.regime,'Internal normal shock');
+  near(result.Me,0.32650195,1e-8);
+  near(result.exitPressure/result.p0,0.584612585,1e-9);
+  assert.ok(rows.some(r=>r.label==='Exit-to-reservoir pressure ratio'&&r.unit==='pₑ/p₀'));
+  near(result.exitPressure/result.p0,result.backRatio,1e-10);
+  for(const [section,pressure,regime] of [[1,result.onset,nozzleFlowRegimes.onset],
+    [3,result.exitShock,nozzleFlowRegimes.exitShock]]){
+    const solved=run(section).result;
+    assert.equal(solved.backRatio,pressure);
+    assert.equal(solved.regime,regime);
+  }
+  assert.equal(run(1.00001).result.AsAt,1.00001);
+  for(const section of [0.99,3.01,NaN])assert.throws(()=>run(section),/specified shock section/);
+  const byPressure={...inputs,nozzleBackPressureInput:nozzleBackPressureInputs.ratio,backRatio:result.backRatio};
+  assert.ok(!inputDefinitions('nozzle',byPressure).some(f=>f.key==='nozzleShockAreaRatio'));
+  near(calculate('nozzle',byPressure).result.AsAt,2,1e-9);
+});
+
 test('Chapter 8 presets list the remaining examples and reproduce the converging and choked throat cases',()=>{
   assert.deepEqual(nozzleExamples.map(e=>e.value),['10-1','10-2','8-1a','8-2a','8-2b','8-2c','8-3','5-3','subsonic-exit-pressure']);
   const a=bookCase('8-1a').result,choked=bookCase('8-1b'),b=choked.result;
