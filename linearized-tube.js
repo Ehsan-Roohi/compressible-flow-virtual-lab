@@ -1,5 +1,4 @@
 import {tubeDriverGas} from './tube-input.js?v=20261201-shock-tube-gases';
-import {idealGasEntropyChange} from './ideal-gas-entropy.js';
 
 export const tubeSolutionMethods=['Nonlinear','Linearized','Compare both'];
 export const tubeComparisonNote='Initial diaphragm waves, before any end-wall encounter. The acoustic approximation uses one reference pressure and density and is valid for small differences in chamber conditions. All velocities are signed in the laboratory frame.';
@@ -41,8 +40,13 @@ export function linearizedTube(x,nonlinear){
   {label:'Intermediate velocity',unit:'m/s',linear:linear.velocity,nonlinear:nonlinear?.u??null},
   {label:'Left wave speed · acoustic / fan head',unit:'m/s',linear:linear.leftSpeed,nonlinear:nonlinear?.head??null},
   {label:'Right wave speed · acoustic / shock',unit:'m/s',linear:linear.rightSpeed,nonlinear:nonlinear?.shockSpeed??null},
-  {label:'Entropy change across the right-going wave Δs',unit:'J/(kg·K)',linear:0,
-   nonlinear:nonlinear?idealGasEntropyChange({T:x.T1,p:pRight},{T:nonlinear.T2,p:nonlinear.p},g1,R1):null}
+  // The isentropic acoustic perturbation satisfies dh = dp/ρ in each chamber.
+  {label:'Static enthalpy change across the left-going wave Δh',unit:'kJ/kg',
+   linear:(linear.pressure/pLeft-1)*driver.R*x.T4/1000,
+   nonlinear:nonlinear?driver.cp*(nonlinear.T3-x.T4)/1000:null},
+  {label:'Static enthalpy change across the right-going wave Δh',unit:'kJ/kg',
+   linear:(linear.pressure/pRight-1)*R1*x.T1/1000,
+   nonlinear:nonlinear?g1*R1/(g1-1)*(nonlinear.T2-x.T1)/1000:null}
  ];
  return {...linear,end,note,driverGas:driver,rows,chart:{title:nonlinear?'Wave trajectories · method comparison':'Linearized wave trajectories',xlabel:'Position x (m)',ylabel:'Time t (ms)',series}};
 }

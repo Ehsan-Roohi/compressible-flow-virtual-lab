@@ -16,7 +16,7 @@ const groups=[
  ['Intermediate state', /^Intermediate /],
  ['Acoustic waves', /^(Left|Right) wave speed/],
  ['Final state', /^Final /],
- ['Entropy change', /Δs/],
+ ['Static enthalpy', /Δh(?!₀)/],
  ['Stagnation enthalpy',/ · (?:h₀|Δh₀)/,true],
  ['Simulation', /^(Initial gas mass|Simulated time|Numerical time steps|Piston work)/,true]
 ];
