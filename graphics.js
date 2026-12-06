@@ -204,7 +204,10 @@ if(s.comparison){
   if(s.choked){const x=s.nozzleType==='converging'?605:s.nozzleType==='diverging'?35:35+570*.28,h=.12*scale;inner+=`<line x1="${x}" x2="${x}" y1="${150-h}" y2="${150+h}" stroke="#137d73" stroke-width="1.5" stroke-dasharray="4 3"/>`+txt(x,s.nozzleType==='cd'||s.shockX===0?244:258,s.nozzleType==='converging'?'SONIC EXIT':s.nozzleType==='diverging'?'SONIC INLET':'SONIC THROAT','#137d73',9,s.nozzleType==='converging'?'end':s.nozzleType==='diverging'?'start':'middle');}
   if(s.massFlow>0)for(let x=55;x<610;x+=75)inner+=arrow(x,150,25)+dot(x+9,150,x);
   inner+=txt(320,280,s.regime,undefined,11,'middle');
-  inner+=txt(40,18,s.nozzleType==='diverging'?`INLET M = ${fmt(s.inletMach)}`:'RESERVOIR',undefined,9)+txt(40,35,`p₀ = ${fmt(s.p0/1000)} kPa`,undefined,10)+txt(600,18,s.nozzleType==='diverging'&&s.outletCondition!=='Specified back pressure'?'MATCHED OUTLET':'BACK PRESSURE',undefined,9,'end')+txt(600,35,`p/p₀ = ${fmt(s.backRatio)}`,undefined,10,'end');
+  const inletLabel=s.nozzleType==='diverging'||s.inletMachLimit!==undefined?`INLET M = ${fmt(s.points[0].M)}`:'RESERVOIR';
+  const pressureLabel=s.backRatio===null?'CHOKING LIMIT':s.nozzleType==='diverging'&&s.outletCondition!=='Specified back pressure'?'MATCHED OUTLET':'BACK PRESSURE';
+  const pressureValue=s.backRatio===null?`pᵦ/p₀ ≤ ${fmt(s.onset)}`:`p/p₀ = ${fmt(s.backRatio)}`;
+  inner+=txt(40,18,inletLabel,undefined,9)+txt(40,35,`p₀ = ${fmt(s.p0/1000)} kPa`,undefined,10)+txt(600,18,pressureLabel,undefined,9,'end')+txt(600,35,pressureValue,undefined,10,'end');
   label=`Quasi-1D analytical field · ${field.label}`;meta='Cross-section averaged · auto-scaled range · no CFD';
  }
  else if(s.kind==='nozzleJet'){

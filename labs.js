@@ -3,7 +3,7 @@ import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-known-nozzle-shock';
-import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure,nozzleFlowRegimes,nozzleUsesFlowRegime,nozzleUsesKnownShock} from './nozzle-back-pressure.js?v=20261206-known-nozzle-shock';
+import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure,nozzleFlowRegimes,nozzleUsesFlowRegime,nozzleUsesKnownShock,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261206-stagnation-enthalpy';
 import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261206-reflected-temperature';
 import {tubeEndFields,tubeEndKeys,hasOpenEnd,beforeOpenEnd} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
@@ -15,7 +15,7 @@ import {airfoilRegionLabel} from './airfoil-region-labels.js';
 import {shockFanMode,shockFanPreset,solveShockFan} from './shock-fan-example.js?v=20261120-shock-fan-contours';
 import {ramjetMode,ramjetOrientations,solveRamjetInlet,ramjetPlots} from './ramjet-inlet.js?v=20261113-inlet-clearance';
 import {ductProfile} from './duct-contours.js?v=20261128-duct-station-labels';
-import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-inputs.js?v=20261206-known-nozzle-shock';
+import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-inputs.js?v=20261206-converging-inlet-mach';
 import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261130-rayleigh-inlet-mach-label';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {rayleighHeatFromInput,solveRayleighInlet} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
@@ -40,7 +40,7 @@ import {expandedInput,validateMachInputs} from './input-ranges.js?v=20261109-wed
 import {gasInputFields,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolume,controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {externalJet} from './jet.js?v=20261109-wedge-cone';
-import * as p from './physics.js?v=20261206-known-nozzle-shock';
+import * as p from './physics.js?v=20261206-converging-inlet-mach';
 import {cone} from './cone.js?v=20261109-wedge-cone';
 import {coneLimits} from './cone-limits.js?v=20261109-wedge-cone';
 const input=(key,label,value,min,max,step=1,unit='')=>({key,label,value,min,max,step,unit});
@@ -370,7 +370,7 @@ function experimentInputs(id,x={}){
  const design=cd&&x.nozzleSolve===nozzleSolveModes[2];
  const supply=inverse&&x.nozzlePressureTarget===nozzlePressureTargets.massFlow;
  const specified=nozzleHasSpecifiedBackPressure(x),absolute=nozzleUsesAbsoluteBackPressure(x);
- const byRegime=nozzleUsesFlowRegime(x);
+ const byRegime=nozzleUsesFlowRegime(x),byMach=nozzleUsesInletMach(x);
  const sizeByFlow=design&&x.nozzleSizingInput===nozzleSizingInputs[1];
  const target=x.nozzleDesignTarget??nozzleDesignTargets[0];
  return labs.nozzle.inputs.filter(f=>{
@@ -389,17 +389,20 @@ function experimentInputs(id,x={}){
   if(f.key==='nozzleBackPressureBranch')return cd&&absolute&&x.nozzlePressureType==='Static pressure';
   if(f.key==='p0'&&inverse)return false;
   if(f.key==='minAreaCm2'&&sizeByFlow)return false;
-  if(f.key==='backRatio')return specified&&!absolute&&!byRegime;
+  if(f.key==='backRatio')return specified&&!absolute&&!byRegime&&!byMach;
   if(f.key==='areaRatio'&&design)return false;
   if(f.key==='ambientRatio')return ['External waves','Nozzle + external waves'].includes(x.nozzleView)&&type==='Diverging'&&x.outletCondition!=='Specified back pressure';
   if(f.key==='areaRatio')return type!=='Converging';
   if(f.key==='contractionRatio')return type==='Converging';
   if(f.key==='outletCondition')return type==='Diverging';
-  if(f.key==='MIn')return type==='Diverging';
+  if(f.key==='MIn')return type==='Diverging'||byMach;
   if(f.key==='sonicBranch')return type==='Diverging'&&x.MIn===1;
   return true;
  }).map(f=>{
-  if(f.key==='nozzleBackPressureInput'&&!cd)return {...f,options:f.options.filter(option=>option!==nozzleBackPressureInputs.regime)};
+  if(f.key==='nozzleBackPressureInput')return {...f,
+   label:type==='Converging'?'Known flow input':f.label,options:f.options.filter(option=>
+    (cd||option!==nozzleBackPressureInputs.regime)&&(type==='Converging'||option!==nozzleBackPressureInputs.inletMach))};
+  if(f.key==='MIn'&&byMach)return {...f,min:0,max:1,step:'any'};
   if(f.key==='nozzleShockAreaRatio')return {...f,max:x.areaRatio??f.max};
   if((sizeByFlow||supply)&&['p0','T0'].includes(f.key))return {...f,stagnationOnly:true};
   if(f.key==='minAreaCm2')return {...f,label:type==='Converging'?'Exit area':type==='Diverging'?'Inlet area':'Throat area'};
@@ -768,18 +771,23 @@ export function calculate(id,x,publishedPressure){
  }
  else if(id==='nozzle'){
   const type=x.nozzleType??'Converging–diverging';
-  const knownShock=nozzleUsesKnownShock(x);
+  const knownShock=nozzleUsesKnownShock(x),byMach=nozzleUsesInletMach(x);
   result=p.nozzle({...x,p0:x.p0===undefined?500000:x.p0*1000,minArea:x.minAreaCm2===undefined?.0006:x.minAreaCm2*1e-4,
-   shockAreaRatio:knownShock?x.nozzleShockAreaRatio:undefined});
-  result.backPressure=result.p0*result.backRatio;
+   shockAreaRatio:knownShock?x.nozzleShockAreaRatio:undefined,convergingInletMach:byMach?x.MIn??NaN:undefined});
+  const backPressureKnown=result.backRatio!==null;
+  result.backPressure=backPressureKnown?result.p0*result.backRatio:null;
+  if(byMach)x.backRatio=result.backRatio;
   const specified=nozzleHasSpecifiedBackPressure(x);
+  const externalView=['External waves','Nozzle + external waves'].includes(x.nozzleView);
+  if(!backPressureKnown)notice='The prescribed inlet Mach gives a sonic exit. Back pressure may be at or below the choking limit.'+
+   (externalView?' Select a back-pressure input to show the external jet.':'');
   const exitMach=row('Exit Mach',result.Me);
   const exitPressure=row('Exit static pressure',result.exitPressure/1000,'kPa');
   const exitSummary=specified?[
    row(type==='Diverging'?'Inlet stagnation pressure':'Reservoir stagnation pressure',result.p0/1000,'kPa'),
-   row('Back pressure',result.backPressure/1000,'kPa'),
+   ...(backPressureKnown?[row('Back pressure',result.backPressure/1000,'kPa')]:[]),
    exitPressure,
-   ...(knownShock?[row('Exit-to-reservoir pressure ratio',result.exitPressure/result.p0,'pₑ/p₀')]:
+   ...(knownShock||!backPressureKnown?[row('Exit-to-reservoir pressure ratio',result.exitPressure/result.p0,'pₑ/p₀')]:
     [row(type==='Diverging'?'Back-to-inlet stagnation pressure ratio':'Back-to-reservoir pressure ratio',result.backRatio,'pᵦ/p₀')]),
    exitMach,
   ]:[exitMach,exitPressure];
@@ -801,7 +809,11 @@ export function calculate(id,x,publishedPressure){
   ]};
   if(nozzleUsesFlowRegime(x)&&x.nozzleFlowRegime===nozzleFlowRegimes.internalShock)
    result.referenceTable.note='The back-pressure ratio is set at the midpoint of the internal-shock range.';
-  if(type==='Converging')rows.push(row('Critical exit pressure',result.onset*result.p0/1000,'kPa'),row('Choking pressure ratio',result.onset,'pᵦ/p₀'));
+  if(type==='Converging'){
+   rows.push(row(backPressureKnown?'Critical exit pressure':'Maximum back pressure for choked flow',result.onset*result.p0/1000,'kPa'),
+    row('Choking pressure ratio',result.onset,'pᵦ/p₀'));
+   if(byMach)rows.push(row('Maximum inlet Mach number',result.inletMachLimit));
+  }
   else if(type==='Diverging'){
    if(!specified)rows.push(row('Matched outlet pressure',result.backRatio,'pₑ/p₀'));
    rows.push(row('Exit area',result.exitArea*1e4,'cm²'));
@@ -823,9 +835,9 @@ export function calculate(id,x,publishedPressure){
   scene={kind:'nozzle',...result};
   const prop=x.plotProperty??'Pressure',field=prop==='Mach number'?'M':prop==='Temperature'?'T':'p';
   chart={title:prop==='Pressure'?'Section-averaged pressure':prop==='Mach number'?'Section-averaged Mach number':'Section-averaged temperature',xlabel:'Axial position x/L',ylabel:prop==='Pressure'?'p/p₀':prop==='Mach number'?'Mach number':'Temperature (K)',series:[{name:prop,points:result.points.map(s=>[s.x,s[field]])}]};
-  if(prop==='Pressure')chart.series.push({name:type==='Diverging'&&result.outletCondition!=='Specified back pressure'?'Matched outlet pressure':'Back pressure',points:[[0,result.backRatio],[1,result.backRatio]]});
+  if(prop==='Pressure'&&backPressureKnown)chart.series.push({name:type==='Diverging'&&result.outletCondition!=='Specified back pressure'?'Matched outlet pressure':'Back pressure',points:[[0,result.backRatio],[1,result.backRatio]]});
   checks={massConservation:result.massResidual,...(result.pressureMatched?{pressureClosure:result.pressureResidual}:{}),...(result.shockChecks?{shockMass:result.shockChecks.mass,shockMomentum:result.shockChecks.momentum,shockEnergy:result.shockChecks.energy}:{})};
-  if(['External waves','Nozzle + external waves'].includes(x.nozzleView)){
+  if(externalView&&backPressureKnown){
    const ambient=type==='Diverging'&&result.outletCondition!=='Specified back pressure'?(x.ambientRatio??.1)*result.p0:result.backRatio*result.p0;
    const jet=externalJet({M:result.Me,p:result.exitPressure,T:result.exitTemperature,pb:ambient,gamma:g,R:result.R});result.external=jet;
    rows=specified?[...exitSummary]:[...exitSummary,...exitProperties];
@@ -1010,7 +1022,7 @@ export function calculate(id,x,publishedPressure){
  if(id==='cone'&&!result.bodyLab&&result.status==='ok'){result.relations=conicalRelations(result,x.M,g);result.referenceTable=coneReferenceTable(result.relations);result.referenceTable.rows.splice(1,0,{label:'Surface static pressure (kPa)',values:[result.surfaceDimensional.p/1000]},{label:'Surface static temperature (K)',values:[result.surfaceDimensional.T]});}
  if(result.referenceTable)for(const r of result.referenceTable.rows)r.values.forEach((v,i)=>rows.push({...row(`${result.referenceTable.title} · ${r.label} · ${result.referenceTable.columns[i]}`,v),panel:'reference'}));
 
- return {id,inputs:x,gas:workingGas,model:result.inletAdjustment?'Steady Rayleigh flow · adjusted subsonic inlet and sonic outlet':result.ramjet?'Two successive weak oblique shocks · regular reflection from a horizontal wall':result.bodyLab?(result.bodyComparison?'2D wedge at selected incidence · axisymmetric cone at zero incidence':'2D symmetric wedge · weak attached shocks and centered expansions'):result.comparison?'Shock–Expansion and numerical MOC · common-domain comparison':id==='nozzle'?nozzleInfo(x).model:id==='wall'&&result.tracking?'Shock–Expansion · direct jump/polar relations · downstream propagation with finite expansion fronts':id==='wall'&&result.interaction?'Regular shock interaction · exact shock/expansion relations · matched pressure and slip direction':id==='wall'&&result.moc?.fitted?'Rotational numerical MOC · fitted regular shocks · streamline stagnation-pressure transport':id==='wall'&&result.moc?'Numerical isentropic 2D method of characteristics · shock-free expanding channels':id==='wall'&&result.channel?'Steady 2D custom channel · local wall streams · first-interaction limit':labs[id].model,result,rows,shockDetails,chart,scene,checks,notice,version:'0.1.0'};
+ return {id,inputs:x,gas:workingGas,model:result.inletAdjustment?'Steady Rayleigh flow · adjusted subsonic inlet and sonic outlet':result.ramjet?'Two successive weak oblique shocks · regular reflection from a horizontal wall':result.bodyLab?(result.bodyComparison?'2D wedge at selected incidence · axisymmetric cone at zero incidence':'2D symmetric wedge · weak attached shocks and centered expansions'):result.comparison?'Shock–Expansion and numerical MOC · common-domain comparison':id==='nozzle'?nozzleInfo(result.backRatio===null?{...x,nozzleView:'Internal flow'}:x).model:id==='wall'&&result.tracking?'Shock–Expansion · direct jump/polar relations · downstream propagation with finite expansion fronts':id==='wall'&&result.interaction?'Regular shock interaction · exact shock/expansion relations · matched pressure and slip direction':id==='wall'&&result.moc?.fitted?'Rotational numerical MOC · fitted regular shocks · streamline stagnation-pressure transport':id==='wall'&&result.moc?'Numerical isentropic 2D method of characteristics · shock-free expanding channels':id==='wall'&&result.channel?'Steady 2D custom channel · local wall streams · first-interaction limit':labs[id].model,result,rows,shockDetails,chart,scene,checks,notice,version:'0.1.0'};
 }
 
 export function trackingShockDetails(r,{all=false}={}){

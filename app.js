@@ -14,7 +14,7 @@ import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=2026
 import {probeAirfoilField} from './airfoil-field.js?v=20261121-airfoil-local-field';
 import {shockFanMode} from './shock-fan-example.js?v=20261118-wave-density';
 import {hasWallMethodChoice} from './wall-methods.js?v=20261120-wall-methods';
-import {changeNormalVelocityInput} from './state-inputs.js?v=20261206-known-nozzle-shock';
+import {changeNormalVelocityInput} from './state-inputs.js?v=20261206-converging-inlet-mach';
 import {compactTypedInputs} from './typed-inputs.js?v=20261114-compact-inputs';
 import {probeWedgeWall} from './wedge-wall.js?v=20261114-region-markers';
 import {ramjetMode,ramjetLimit} from './ramjet-inlet.js?v=20261114-restored-inlet-text';
@@ -57,10 +57,10 @@ import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
-import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261206-known-nozzle-shock';
+import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-oblique-downstream-mach';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=report-images';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-converging-inlet-mach';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261206-converging-inlet-mach';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -284,7 +284,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261206-oblique-downstream-mach',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261206-converging-inlet-mach',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -957,11 +957,12 @@ if(id==='nozzle-design'&&['nozzleMocStart','nozzleMocTarget'].includes(x.key)){
 }
 if(id==='nozzle'&&x.key==='nozzleBackPressureInput'){
  stopSweep();request++;
- if(current?.id==='nozzle'){
+ if(current?.id==='nozzle'&&!solvePending){
   const result=current.result;
-  inputs.backRatio=result.backRatio;
-  inputs.nozzleAbsoluteBackPressure=result.backPressure/1000;
+  inputs.backRatio=result.backRatio??result.onset;
+  inputs.nozzleAbsoluteBackPressure=result.p0*inputs.backRatio/1000;
   inputs.nozzleBackPressureBranch=result.choked?nozzleBackPressureBranches.choked:nozzleBackPressureBranches.unchoked;
+  if(n.value===nozzleBackPressureInputs.inletMach)inputs.MIn=result.points[0].M;
  }
  inputs.nozzleBackPressureInput=n.value;
  renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
@@ -2005,7 +2006,7 @@ function getSweepPlan(){
  return sweepPlanCache;
 }
 function syncSweep(){
- const active=id==='nozzle'&&inputs.nozzleSolve===nozzleSolveModes[0]&&!nozzleUsesFlowRegime(inputs)||
+ const active=id==='nozzle'&&inputs.nozzleSolve===nozzleSolveModes[0]&&!nozzleUsesFlowRegime(inputs)&&!nozzleUsesInletMach(inputs)||
   id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0];
  const box=$('nozzleSweep');box.hidden=!active;$('animate').hidden=id!=='tube'&&(id!=='nozzle'||!active);if(!active)return;
  const plan=getSweepPlan(),ratio=id==='fanno'&&current?.result.fullSystem&&(inputs.fannoCondition!==fannoConditions[0]||inputs.fannoSystemSolve!==fannoSolves[0])?current.result.backRatio:inputs.backRatio,position=Number.isFinite(ratio)?ratio:plan.min;

@@ -1,6 +1,6 @@
 import {valveExperiment} from './valve-closure.js';
-import {isentropic,nozzle} from './physics.js?v=20261206-known-nozzle-shock';
-import {absoluteNozzleBackPressure,nozzleUsesAbsoluteBackPressure,nozzleUsesKnownShock} from './nozzle-back-pressure.js?v=20261206-known-nozzle-shock';
+import {isentropic,nozzle} from './physics.js?v=20261206-converging-inlet-mach';
+import {absoluteNozzleBackPressure,nozzleUsesAbsoluteBackPressure,nozzleUsesKnownShock,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {isShockTube,tubeDriverGas} from './tube-input.js?v=20261201-shock-tube-gases';
 import {gas,positive,requireValue} from './numerics.js';
 import {expandedInput} from './input-ranges.js';
@@ -71,7 +71,7 @@ export function normalizeStateInputs(id,raw){
  if(id==='nozzle'){
   if(nozzleUsesAbsoluteBackPressure(x))Object.assign(x,absoluteNozzleBackPressure(x));
   const knownShock=nozzleUsesKnownShock(x);
-  const reference=x.nozzleType==='Diverging'?null:nozzle({...x,p0:100000,T0:400,minArea:.0006,
+  const reference=x.nozzleType==='Diverging'||nozzleUsesInletMach(x)?null:nozzle({...x,p0:100000,T0:400,minArea:.0006,
    shockAreaRatio:knownShock?(x.nozzleShockAreaRatio??NaN):undefined});
   if(knownShock)x.backRatio=reference.backRatio;
   const M=reference?reference.points[0].M:x.MIn;

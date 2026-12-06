@@ -255,6 +255,51 @@ test('Required reservoir pressure matches the selected regime at the specified b
   assert.ok(!inputDefinitions('nozzle',defaults('nozzle')).some(f=>f.key==='nozzlePressureTarget'));
 });
 
+test('A converging nozzle can solve from inlet Mach while retaining its back-pressure inputs',()=>{
+  const id='nozzle',base={...defaults(id),nozzleType:'Converging',contractionRatio:2,p0:500,T0:400};
+  const known={...base,nozzleBackPressureInput:nozzleBackPressureInputs.inletMach};
+  const fields=inputDefinitions(id,known);
+  assert.ok(fields.find(f=>f.key==='nozzleBackPressureInput').options.includes(nozzleBackPressureInputs.inletMach));
+  assert.ok(fields.some(f=>f.key==='MIn'));
+  assert.ok(!fields.some(f=>['backRatio','nozzleAbsoluteBackPressure'].includes(f.key)));
+  for(const nozzleType of ['Converging–diverging','Diverging']){
+    const other=inputDefinitions(id,{...base,nozzleType,outletCondition:'Specified back pressure'});
+    assert.ok(!other.find(f=>f.key==='nozzleBackPressureInput').options.includes(nozzleBackPressureInputs.inletMach));
+  }
+
+  const d=calculate(id,{...known,MIn:.25});
+  near(d.result.points[0].M,.25,1e-12);
+  near(d.result.Me,.589157504664,1e-10);
+  near(d.result.backPressure/1000,395.32026823,1e-8);
+  near(d.result.backPressure,d.result.exitPressure,1e-8);
+  assert.ok(d.result.massResidual<1e-10);
+  const fromPressure=calculate(id,{...base,backRatio:d.result.backRatio});
+  near(fromPressure.result.points[0].M,.25,1e-12);
+  near(fromPressure.result.massFlow,d.result.massFlow,1e-10);
+  const inlet=d.result.points[0];
+  const fromStatic=calculate(id,{...known,MIn:.25,nozzlePressureType:'Static pressure',p0:inlet.P/1000,
+    nozzleTemperatureType:'Static temperature',T0:inlet.T});
+  near(fromStatic.result.p0,500000,1e-7);
+  near(fromStatic.result.T0,400,1e-10);
+
+  const low=calculate(id,{...known,MIn:1e-10}).result;
+  near(low.Me,2e-10,1e-22);
+  assert.ok(low.massResidual<1e-10);
+  assert.equal(calculate(id,{...known,MIn:0}).result.massFlow,0);
+
+  const MIn=d.result.inletMachLimit;
+  near(MIn,.305903834189,1e-12);
+  const choked=calculate(id,{...known,MIn,nozzleView:'External waves'});
+  assert.equal(choked.result.Me,1);
+  assert.equal(choked.result.backPressure,null);
+  assert.equal(choked.result.backRatio,null);
+  assert.equal(choked.scene.kind,'nozzle');
+  assert.match(choked.notice,/Back pressure may be at or below the choking limit/);
+  near(choked.rows.find(r=>r.label==='Maximum back pressure for choked flow').value,264.140893859,1e-8);
+  assert.ok(!choked.rows.some(r=>r.label==='Back pressure'));
+  for(const invalid of [-.1,.4,NaN])assert.throws(()=>calculate(id,{...known,MIn:invalid}),/Mach.*finite|Inlet Mach number must be between/);
+});
+
 test('Absolute back pressure reproduces ratio input and reports the actual solved pressures',()=>{
   const id='nozzle',base={...defaults(id),p0:100,areaRatio:3,nozzleSolve:nozzleSolveModes[0]};
   for(const variant of [

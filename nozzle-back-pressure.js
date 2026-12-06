@@ -1,7 +1,7 @@
 import {areaMach,isentropic,machFromArea,nozzle} from './physics.js?v=20261129-absolute-back-pressure';
 import {bisect,positive,requireValue} from './numerics.js';
 
-export const nozzleBackPressureInputs={ratio:'Pressure ratio',absolute:'Absolute pressure',regime:'Flow regime'};
+export const nozzleBackPressureInputs={ratio:'Pressure ratio',absolute:'Absolute pressure',regime:'Flow regime',inletMach:'Inlet Mach number'};
 export const nozzleFlowRegimes={
  design:'Supersonic exit · perfectly expanded',
  exitShock:'Normal shock at exit',
@@ -18,6 +18,10 @@ export function nozzleHasSpecifiedBackPressure({nozzleType,nozzleSolve,outletCon
 
 export function nozzleUsesAbsoluteBackPressure(x){
  return nozzleHasSpecifiedBackPressure(x)&&x.nozzleBackPressureInput===nozzleBackPressureInputs.absolute;
+}
+
+export function nozzleUsesInletMach(x){
+ return x.nozzleType==='Converging'&&x.nozzleBackPressureInput===nozzleBackPressureInputs.inletMach;
 }
 
 export function nozzleUsesFlowRegime(x){

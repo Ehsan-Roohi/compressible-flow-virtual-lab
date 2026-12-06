@@ -82,8 +82,14 @@ function cdNozzle({areaRatio:Ae=2,backRatio:pb=.8,gamma:g=1.4,shockAreaRatio}={}
   points.push({x,A,M:m,p,h:half(A)});}
  let shockX=As===null?null:xt+(L-xt)*Math.sqrt((As-At)/(Ae-At));return {status:'ok',regime,Me,AsAt:As,shockX,backRatio:pb,p02p01:loss,onset,exitShock,design,points,residual:root?.residual??0,iterations:root?.iterations??0};
 }
+// Invert A*/A on the subsonic branch using M/(A*/A) to retain accuracy at small Mach numbers.
+function subsonicMachFromAreaFraction(fraction,g){
+ if(fraction===0||fraction===1)return fraction;
+ const power=(g+1)/(2*(g-1)),a=(g-1)/2;
+ return fraction*bisect(scale=>scale-(2*(1+a*(scale*fraction)**2)/(g+1))**power,0,1,{ftol:0}).value;
+}
 // Areas are normalized by the minimum geometric area. Dimensional inputs use SI.
-export function nozzle({nozzleType='cd',areaRatio=2,contractionRatio=2,backRatio=.8,shockAreaRatio,MIn=.3,sonicBranch='supersonic',outletCondition='Matched isentropic',p0=500000,T0=400,minArea=.0006,gamma:g=1.4,R=287}={}){
+export function nozzle({nozzleType='cd',areaRatio=2,contractionRatio=2,backRatio=.8,shockAreaRatio,MIn=.3,convergingInletMach,sonicBranch='supersonic',outletCondition='Matched isentropic',p0=500000,T0=400,minArea=.0006,gamma:g=1.4,R=287}={}){
  const types={'Converging–diverging':'cd','Converging':'converging','Diverging':'diverging',cd:'cd',converging:'converging',diverging:'diverging'};
  const type=types[nozzleType];requireValue(!!type,'Choose a nozzle geometry.');gas(g,R);positive(p0,'Stagnation pressure');positive(T0,'Stagnation temperature');positive(minArea,'Minimum area');
  let s,astar=1,Ae=areaRatio;const critical=1/isentropic(1,g).p0p;
@@ -101,10 +107,33 @@ export function nozzle({nozzleType='cd',areaRatio=2,contractionRatio=2,backRatio
   s.choked=backRatio<=s.onset;s.exitAreaRatio=areaRatio;
   s.points=s.points.filter(z=>Math.abs(z.x-.28)>1e-12);s.points.push({x:.28,A:1,M:s.minimumMach,p:1/isentropic(s.minimumMach,g).p0p,h:.12});s.points.sort((a,b)=>a.x-b.x);
  }else if(type==='converging'){
-  requireValue(finite(contractionRatio)&&contractionRatio>1,'Require inlet-to-exit area ratio > 1.');requireValue(finite(backRatio)&&backRatio>0&&backRatio<=1,'Require 0 < back pressure / reservoir pressure ≤ 1.');
-  const choked=backRatio<=critical,Me=choked?1:Math.sqrt(2/(g-1)*(backRatio**(-(g-1)/g)-1));astar=Me===0?0:1/areaMach(Me,g);Ae=1;
-  s={status:'ok',nozzleType:type,regime:choked?(backRatio<critical?'Choked · underexpanded exit':'Choked · sonic exit'):'Unchoked · subsonic',Me,minimumMach:Me,choked,AsAt:null,shockX:null,p02p01:1,onset:critical,exitShock:null,design:null,critical,backRatio,exitAreaRatio:1,residual:0,iterations:0,points:[]};
-  for(const x of linspace(0,1,181)){const A=1+(contractionRatio-1)*(1-x)**2,m=Me===0?0:machFromArea(Math.max(1,A/astar),'subsonic',g);s.points.push({x,A,M:m,p:1/isentropic(m,g).p0p,h:.12*Math.sqrt(A)});}
+  requireValue(finite(contractionRatio)&&contractionRatio>1,'Require inlet-to-exit area ratio > 1.');
+  const byMach=convergingInletMach!==undefined;
+  let inletMachLimit,Me,choked;
+  if(byMach){
+   inletMachLimit=subsonicMachFromAreaFraction(1/contractionRatio,g);
+   const tolerance=32*Number.EPSILON*inletMachLimit;
+   requireValue(finite(convergingInletMach)&&convergingInletMach>=0&&convergingInletMach<=inletMachLimit+tolerance,
+    `Inlet Mach number must be between 0 and ${inletMachLimit} for this converging nozzle. The upper limit gives a sonic exit.`);
+   choked=convergingInletMach>=inletMachLimit-tolerance;
+   const power=(g+1)/(2*(g-1));
+   astar=choked?1:Math.min(1,contractionRatio*convergingInletMach*(2*isentropic(convergingInletMach,g).T0T/(g+1))**(-power));
+   Me=subsonicMachFromAreaFraction(astar,g);
+   backRatio=choked?null:1/isentropic(Me,g).p0p;
+  }else{
+   requireValue(finite(backRatio)&&backRatio>0&&backRatio<=1,'Require 0 < back pressure / reservoir pressure ≤ 1.');
+   choked=backRatio<=critical;
+   Me=choked?1:Math.sqrt(2/(g-1)*Math.expm1(-(g-1)/g*Math.log(backRatio)));
+   astar=Me===0?0:1/areaMach(Me,g);
+  }
+  const regime=choked?(backRatio!==null&&backRatio<critical?'Choked · underexpanded exit':'Choked · sonic exit'):
+   Me===0&&byMach?'No flow':'Unchoked · subsonic';
+  s={status:'ok',nozzleType:type,regime,Me,minimumMach:Me,choked,AsAt:null,shockX:null,p02p01:1,onset:critical,exitShock:null,design:null,critical,backRatio,exitAreaRatio:1,residual:0,iterations:0,points:[],
+   ...(byMach?{inletMachLimit}:{})};
+  for(const x of linspace(0,1,181)){
+   const A=1+(contractionRatio-1)*(1-x)**2,m=x===1?Me:subsonicMachFromAreaFraction(astar/A,g);
+   s.points.push({x,A,M:m,p:1/isentropic(m,g).p0p,h:.12*Math.sqrt(A)});
+  }
  }else{
   requireValue(finite(areaRatio)&&areaRatio>1,'Require exit-to-inlet area ratio > 1.');requireValue(finite(MIn)&&MIn>0&&MIn<=20,'Require 0 < inlet Mach ≤ 20.');requireValue(['subsonic','supersonic'].includes(sonicBranch),'Choose the downstream branch for a sonic inlet.');
   requireValue(['Matched isentropic','Specified back pressure'].includes(outletCondition),'Choose an outlet condition.');
