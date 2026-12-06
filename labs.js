@@ -2,7 +2,7 @@ import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculat
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-nozzle-design-pressure-ratio';
+import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-rocket-nozzle-example';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure,nozzleFlowRegimes,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261201-shock-tube-gases';
 import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261201-full-two-gas-tube';
@@ -187,7 +187,7 @@ export const labs={
   {key:'nozzleBackPressureBranch',label:'Flow regime at specified pressures',value:nozzleBackPressureBranches.choked,options:Object.values(nozzleBackPressureBranches)},
   input('backRatio','Back-to-reservoir pressure',.8,.001,1,.001,'pᵦ/p₀'),
   input('ambientRatio','External ambient pressure',.1,.00001,1,.00001,'pₐ/p₀'),
-  input('p0','Stagnation pressure',500,1,10000,1,'kPa'),input('T0','Stagnation temperature',400,100,3000,1,'K'),
+  input('p0','Stagnation pressure',500,1,10000,1,'kPa'),input('T0','Stagnation temperature',400,100,4000,1,'K'),
   input('minAreaCm2','Minimum flow area',6,.01,10000,.01,'cm²'),g,input('R','Gas constant',287,100,2200,1,'J/(kg·K)'),
   {key:'plotProperty',label:'Chart property',value:'Pressure',options:['Pressure','Mach number','Temperature']}
  ],model:'Steady, adiabatic quasi-1D ideal-gas flow · isentropic sections',equation:'A/A* = M⁻¹ [2(1 + (γ − 1)M²/2)/(γ + 1)]^[(γ + 1)/(2(γ − 1))]',limitations:'Cross-section-averaged analytical model. Full external jets and flow separation are not resolved.'},
@@ -782,10 +782,12 @@ export function calculate(id,x,publishedPressure){
   ];
   const inlet=result.points[0],throat=result.points.find(z=>z.A===1),exit=result.points.at(-1);
   const stations=[inlet,throat,exit];
+  const pressureDesign=x.nozzleSolve===nozzleSolveModes[2]&&x.nozzleDesignTarget===nozzleDesignTargets[2];
   result.referenceTable={title:'Nozzle station properties',columns:['Inlet','Throat','Exit'],rows:[
    {label:'Mach number',values:stations.map(z=>z.M)},
    {label:'Static pressure (kPa)',values:stations.map(z=>z.P/1000)},
    {label:'Static temperature (K)',values:stations.map(z=>z.T)},
+   ...(pressureDesign?[{label:'Flow speed (m/s)',values:stations.map(z=>z.u)}]:[]),
    {label:'Stagnation pressure (kPa)',values:stations.map(z=>z.P*p.isentropic(z.M,g).p0p/1000)},
    {label:'Stagnation temperature (K)',values:stations.map(()=>result.T0)},
   ]};

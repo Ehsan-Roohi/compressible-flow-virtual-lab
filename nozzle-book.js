@@ -38,6 +38,13 @@ const converging = {nozzleType:'Converging',p0:500,T0:400,minAreaCm2:6};
 const cd = {areaRatio:3,p0:1216,T0:500,minAreaCm2:6};
 const pressureRatio = (M,gamma=1.4) => 1/isentropic(M,gamma).p0p;
 const subsonicRatio = (areaRatio,gamma=1.4) => cdNozzlePressureRatios(areaRatio,gamma).onset;
+const rocketNozzleExample = {
+  value:'5-3', label:'Hydrogen–oxygen rocket nozzle',
+  inputs:{nozzleSolve:nozzleSolveModes[2],nozzleDesignTarget:nozzleDesignTargets[2],
+    nozzleSizingInput:nozzleSizingInputs[0],fluid:'Custom gas',gamma:1.22,R:8314.46261815324/16,
+    p0:25*101.325,T0:3517,minAreaCm2:4000,nozzleDesignPressureRatio:0.01174/25},
+  note:'For γ = 1.22, a molar mass of 16 kg/kmol, p₀ = 25 atm, T₀ = 3517 K, pₑ = 0.01174 atm and Aₜ = 0.4 m², find the exit Mach number and speed, mass flow rate and exit area. The gas is calorically perfect and the nozzle flow is isentropic.',
+};
 
 export const nozzleExamples = [
   {value:'10-1', label:'Design from exit-to-throat area ratio',
@@ -57,26 +64,29 @@ export const nozzleExamples = [
     note:'Find the reservoir pressure for a sonic throat and a 47.42 kPa subsonic exit.'},
   {value:'8-3', label:'Design for Mach 3.5', inputs:{nozzleSolve:nozzleSolveModes[2],nozzleDesignMach:3.5,p0:1000,T0:333.15,minAreaCm2:500},
     note:'Find exit area, design mass flow and the back-pressure ranges for internal shock, overexpanded flow and underexpanded flow.'},
+  rocketNozzleExample,
 ];
 
 export function nozzleModeDefaults(base,selection={}){
   selection=normalizeNozzleSolveMode(selection);
   const {nozzleType='Converging–diverging',nozzleSolve=nozzleSolveModes[0],outletCondition='Matched isentropic',sonicBranch='supersonic'}=selection;
   const massFlow=nozzleSolve===nozzleSolveModes[1]&&selection.nozzlePressureTarget===nozzlePressureTargets.massFlow;
+  const pressureDesign=nozzleSolve===nozzleSolveModes[2]&&selection.nozzleDesignTarget===nozzleDesignTargets[2];
   const chokedPreset=selection.bookExample==='8-1b';
   const bookExample=chokedPreset?'8-1a':selection.bookExample;
   const example=nozzleExamples.find(e=>e.value===bookExample);
   const specifiedDiverging=nozzleType==='Diverging'&&outletCondition==='Specified back pressure';
   const fallback=nozzleType==='Converging'?'8-1a':nozzleType==='Diverging'?
     (specifiedDiverging?null:sonicBranch==='subsonic'?'8-2b':'8-2a'):
-    nozzleSolve===nozzleSolveModes[1]?(massFlow?null:'8-2c'):nozzleSolve===nozzleSolveModes[2]?'8-3':'8-2a';
+    nozzleSolve===nozzleSolveModes[1]?(massFlow?null:'8-2c'):
+    nozzleSolve===nozzleSolveModes[2]?(pressureDesign?rocketNozzleExample.value:'8-3'):'8-2a';
   const choice=example??nozzleExamples.find(e=>e.value===fallback);
   const inputs={...base,...nozzlePresetDefaults,nozzleSolve:nozzleSolveModes[0],...choice?.inputs,bookExample:choice?.value??''};
   if(!example&&nozzleType==='Converging–diverging'&&massFlow){
     return {...inputs,nozzleSolve,nozzlePressureTarget:nozzlePressureTargets.massFlow,bookExample:''};
   }
-  if(!example&&nozzleType==='Converging–diverging'&&nozzleSolve===nozzleSolveModes[2]&&
-     (nozzleDesignTargets.slice(1).includes(selection.nozzleDesignTarget)||selection.nozzleSizingInput===nozzleSizingInputs[1])){
+  if(!example&&nozzleType==='Converging–diverging'&&nozzleSolve===nozzleSolveModes[2]&&!pressureDesign&&
+     (selection.nozzleDesignTarget===nozzleDesignTargets[1]||selection.nozzleSizingInput===nozzleSizingInputs[1])){
     return {...inputs,nozzleDesignTarget:selection.nozzleDesignTarget??base.nozzleDesignTarget,
       nozzleSizingInput:selection.nozzleSizingInput??base.nozzleSizingInput,bookExample:''};
   }

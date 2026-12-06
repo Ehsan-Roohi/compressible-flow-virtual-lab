@@ -51,7 +51,7 @@ import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
 import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261206-nozzle-external-ratios';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-nozzle-design-pressure-ratio';
+import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-rocket-nozzle-example';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261203-geometry-controls';
 import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261205-calculator-area-input';
 import {rayleighBookInputs} from './rayleigh-book.js';
@@ -59,7 +59,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-nozzle-design-pressure-ratio';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-rocket-nozzle-example';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=report-images';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -284,7 +284,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261206-nozzle-design-pressure-ratio',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261206-rocket-nozzle-example',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -981,11 +981,16 @@ if(id==='nozzle'&&x.key==='nozzlePressureTarget'){
 if(id==='nozzle'&&['nozzleDesignTarget','nozzleSizingInput'].includes(x.key)){
  stopSweep();request++;
  if(x.key==='nozzleDesignTarget'){
+  if(n.value===nozzleDesignTargets[2]){
+   const previousView=inputs.nozzleView;
+   selectNozzleInputs({nozzleType:inputs.nozzleType,nozzleSolve:inputs.nozzleSolve,nozzleDesignTarget:n.value});
+   inputs.nozzleView=previousView;
+   renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
+  }
   try{
    const design=resolveNozzleCase(inputs);
    inputs.nozzleDesignMach=design.nozzleDesignMach;
    inputs.nozzleDesignAreaRatio=design.areaRatio;
-   inputs.nozzleDesignPressureRatio=design.backRatio;
   }catch{ /* Keep the last entry for each design target. */ }
  }else if(current?.id==='nozzle'&&!solvePending){
   const result=current.result;

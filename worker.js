@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261206-nozzle-design-pressure-ratio';
+import {calculate} from './labs.js?v=20261206-rocket-nozzle-example';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261205-calculator-sonic-reference';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 
