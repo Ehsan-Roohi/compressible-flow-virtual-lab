@@ -1,11 +1,12 @@
 import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,calculatorObliqueRatioField,obliqueRatioInput,resolveCalculatorMach} from './appendix-calculator.js?v=20261205-calculator-sonic-reference';
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
+import {idealGasEntropyChange} from './ideal-gas-entropy.js';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-known-nozzle-shock';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure,nozzleFlowRegimes,nozzleUsesFlowRegime,nozzleUsesKnownShock} from './nozzle-back-pressure.js?v=20261206-known-nozzle-shock';
-import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261201-shock-tube-gases';
-import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261206-tube-length-labels';
+import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261206-unsteady-entropy';
+import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261206-unsteady-entropy';
 import {tubeEndFields,tubeEndKeys,hasOpenEnd,beforeOpenEnd} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
 import {valveExperiment,valveInfo,solveValveClosure} from './valve-closure.js';
 import {pistonExperiment,singlePistonExperiment,pistonFields,solvePistonShocks} from './piston-shocks.js?v=20261121-piston-menu';
@@ -72,13 +73,14 @@ function addTubeDiagnostics(x,result,incident,rows){
  }
  if(x.tubeInitialVelocity===0)rows.unshift(row('Critical shock Mach Mₛ · downstream sonic in laboratory',movingShockSonicMach(x.gamma??1.4)));
 }
-function movingShockEnthalpyRows(name,before,after,gamma,R){
+function movingShockPropertyRows(name,before,after,gamma,R){
  const cp=gamma*R/(gamma-1);
  const h0=({T,u})=>(cp*T+u*u/2)/1000;
  return [
   row(`${name} · h₀ ahead (laboratory)`,h0(before),'kJ/kg'),
   row(`${name} · h₀ behind (laboratory)`,h0(after),'kJ/kg'),
-  row(`${name} · Δh₀ (behind − ahead)`,h0(after)-h0(before),'kJ/kg')
+  row(`${name} · Δh₀ (behind − ahead)`,h0(after)-h0(before),'kJ/kg'),
+  row(`${name} · Entropy rise Δs`,idealGasEntropyChange(before,after,gamma,R),'J/(kg·K)')
  ];
 }
 function shockStateSection({kind,title,location,before,after,gamma,R,extra=[]}){
@@ -95,7 +97,7 @@ function shockStateSection({kind,title,location,before,after,gamma,R,extra=[]}){
   {label:'Stagnation temperature T₀',before:upstream.T0,after:downstream.T0,ratio:ratio(upstream.T0,downstream.T0),unit:'K'}
  ];
  if(Number.isFinite(before.massFlow)&&Number.isFinite(after.massFlow))rows.push({label:'Mass flow rate ṁ',before:before.massFlow,after:after.massFlow,ratio:ratio(before.massFlow,after.massFlow),unit:'kg/s'});
- const ds=R*(gamma/(gamma-1)*Math.log(downstream.T/upstream.T)-Math.log(downstream.p/upstream.p));
+ const ds=idealGasEntropyChange(upstream,downstream,gamma,R);
  return {kind,title,location,rows,extra:[...extra,{label:'Entropy rise Δs',value:ds,unit:'J/(kg·K)'}]};
 }
 export const chapters=[
@@ -643,13 +645,13 @@ export function calculate(id,x,publishedPressure){
    row('Upstream Mach · shock frame',result.mach),
    row('Downstream Mach · shock frame',result.ratios.M2),
    row('Shock pressure ratio',result.ratios.p,'p₂/p₁'),
-   ...movingShockEnthalpyRows('Valve shock',result.upstream,result.downstream,x.gamma,x.R)
+   ...movingShockPropertyRows('Valve shock',result.upstream,result.downstream,x.gamma,x.R)
   ];
   for(const r of result.referenceTable.rows)r.values.forEach((v,i)=>rows.push({...row(`${result.referenceTable.columns[i]} · ${r.label}`,v),panel:'reference'}));
   return {id,inputs:x,gas:gasInfo(x),model:valveInfo.model,result,rows,chart:result.chart,scene:{kind:'valveClosure',...result},checks:result.checks,shockDetails:[],notice:valveInfo.limitations,version:'0.1.0'};
  }
  if(id==='tube'&&x.unsteadyExperiment===pistonExperiment){
-  const result=solvePistonShocks(x),rows=[row('Shock 1 speed · laboratory',result.first.speed,'m/s'),row('Shock 2 speed · laboratory',result.second.speed,'m/s'),row('Shock 1 Mach · relative to region 1',result.first.relativeMach),row('Shock 2 Mach · relative to region 2',result.second.relativeMach),row('Catch-up time · from initial motion',result.catchTime,'s'),row('Catch-up position · from initial piston',result.catchX,'m'),row('Time after second speed increase',result.catchTime-result.delay,'s'),row('Second-shock launch position',result.launchX,'m'),row('Shock 1 pressure ratio',result.first.ratios.p,'p₂/p₁'),row('Shock 2 pressure ratio',result.second.ratios.p,'p₃/p₂'),...movingShockEnthalpyRows('Shock 1',result.first.before,result.first.after,result.gamma,result.R),...movingShockEnthalpyRows('Shock 2',result.second.before,result.second.after,result.gamma,result.R)];
+  const result=solvePistonShocks(x),rows=[row('Shock 1 speed · laboratory',result.first.speed,'m/s'),row('Shock 2 speed · laboratory',result.second.speed,'m/s'),row('Shock 1 Mach · relative to region 1',result.first.relativeMach),row('Shock 2 Mach · relative to region 2',result.second.relativeMach),row('Catch-up time · from initial motion',result.catchTime,'s'),row('Catch-up position · from initial piston',result.catchX,'m'),row('Time after second speed increase',result.catchTime-result.delay,'s'),row('Second-shock launch position',result.launchX,'m'),row('Shock 1 pressure ratio',result.first.ratios.p,'p₂/p₁'),row('Shock 2 pressure ratio',result.second.ratios.p,'p₃/p₂'),...movingShockPropertyRows('Shock 1',result.first.before,result.first.after,result.gamma,result.R),...movingShockPropertyRows('Shock 2',result.second.before,result.second.after,result.gamma,result.R)];
   for(const r of result.referenceTable.rows)r.values.forEach((v,i)=>rows.push({...row(`${result.referenceTable.columns[i]} · ${r.label}`,v),panel:'reference'}));
   return {id,inputs:x,gas:gasInfo(x),model:'Two successive piston-generated shocks · constant heat capacities · before catch-up',result,rows,chart:result.chart,scene:{kind:'pistonShocks',...result},checks:result.checks,shockDetails:[],notice:'Both shock speeds are in the laboratory frame. Shock 2 propagates through the moving, heated gas behind shock 1. The model ends at catch-up; post-interaction waves and end-wall reflections are not solved.',version:'0.1.0'};
  }
@@ -761,7 +763,7 @@ export function calculate(id,x,publishedPressure){
   const span=p.rad(3),left=Math.max(result.interval[0]+1e-9,result.delta-span),right=Math.min(result.interval[1]-1e-9,result.delta+span);
   for(const d of p.linspace(left,right,101)){const {a,b}=interactionPair(result,d);chart.series[0].points.push([p.deg(d),a.after.p/1000]);chart.series[1].points.push([p.deg(d),b.after.p/1000]);}
  }
- else if(id==='tube'){const solved=solveTube(x);x=solved.inputs;result={...solved.result,driverGas:solved.driverGas};checks={contactVelocity:Math.abs(result.residual)/result.a1};rows=[row('Shock pressure ratio',result.p2p1,'p₂/p₁'),row('Initial pressure ratio',x.p4/x.p1,'p₄/p₁'),row('Required driver pressure',x.p4,'kPa'),row('Shock temperature ratio',result.T2/x.T1,'T₂/T₁'),row('Incident shock Mach · relative to upstream gas',result.Ms),row('Incident shock speed',result.shockSpeed,'m/s'),row('Shock speed relative to upstream gas',result.relativeShockSpeed,'m/s'),row('Initial gas velocity · laboratory',result.initialVelocity,'m/s'),row('Contact velocity / gas velocity behind shock',result.u,'m/s'),row('Gas Mach behind shock · laboratory',Math.abs(result.u)/Math.sqrt(g*R*result.T2)),row('Contact pressure',result.p/1000,'kPa'),row('Driven post-shock T₂',result.T2,'K'),row('Expanded driver T₃',result.T3,'K'),...movingShockEnthalpyRows('Incident shock',{T:x.T1,u:result.initialVelocity},{T:result.T2,u:result.u},g,R)];scene={kind:'tube',...result,...x};chart={title:'Wave trajectories · before reflection',xlabel:'Position x (m)',ylabel:'Time t (ms)',series:[['Expansion head',result.head],...expansionRaySpeeds(result).map((speed,i)=>[`Expansion characteristic ${i+1}`,speed]),['Expansion tail',result.tail],['Contact',result.contact],['Shock',result.shockSpeed]].map(([name,v])=>({name,points:[[0,0],[v*.002,2]],...(name.startsWith('Expansion')?{color:'#4e8f94',...(name.startsWith('Expansion characteristic')?{width:.75,hideLegend:true}:{width:2.2})}:name==='Shock'?{color:'#000000'}:{color:'#b36536',dash:'6 3'})}))};
+ else if(id==='tube'){const solved=solveTube(x);x=solved.inputs;result={...solved.result,driverGas:solved.driverGas};checks={contactVelocity:Math.abs(result.residual)/result.a1};rows=[row('Shock pressure ratio',result.p2p1,'p₂/p₁'),row('Initial pressure ratio',x.p4/x.p1,'p₄/p₁'),row('Required driver pressure',x.p4,'kPa'),row('Shock temperature ratio',result.T2/x.T1,'T₂/T₁'),row('Incident shock Mach · relative to upstream gas',result.Ms),row('Incident shock speed',result.shockSpeed,'m/s'),row('Shock speed relative to upstream gas',result.relativeShockSpeed,'m/s'),row('Initial gas velocity · laboratory',result.initialVelocity,'m/s'),row('Contact velocity / gas velocity behind shock',result.u,'m/s'),row('Gas Mach behind shock · laboratory',Math.abs(result.u)/Math.sqrt(g*R*result.T2)),row('Contact pressure',result.p/1000,'kPa'),row('Driven post-shock T₂',result.T2,'K'),row('Expanded driver T₃',result.T3,'K'),...movingShockPropertyRows('Incident shock',{T:x.T1,p:1000*x.p1,u:result.initialVelocity},{T:result.T2,p:result.p,u:result.u},g,R),row('Expansion fan · Entropy change Δs',0,'J/(kg·K)')];scene={kind:'tube',...result,...x};chart={title:'Wave trajectories · before reflection',xlabel:'Position x (m)',ylabel:'Time t (ms)',series:[['Expansion head',result.head],...expansionRaySpeeds(result).map((speed,i)=>[`Expansion characteristic ${i+1}`,speed]),['Expansion tail',result.tail],['Contact',result.contact],['Shock',result.shockSpeed]].map(([name,v])=>({name,points:[[0,0],[v*.002,2]],...(name.startsWith('Expansion')?{color:'#4e8f94',...(name.startsWith('Expansion characteristic')?{width:.75,hideLegend:true}:{width:2.2})}:name==='Shock'?{color:'#000000'}:{color:'#b36536',dash:'6 3'})}))};
   addTubeDiagnostics(x,result,result,rows);
  }
  else if(id==='nozzle'){

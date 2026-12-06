@@ -1,6 +1,7 @@
 import {contourColor} from './contour-raster.js?v=20261117-closed-piston';
 import {gas, positive, requireValue} from './numerics.js';
 import {normalShock,state} from './physics.js';
+import {idealGasEntropyChange} from './ideal-gas-entropy.js';
 import {pistonShockJump,solvePistonShocks} from './piston-shocks.js?v=20261121-piston-menu';
 import {solveValveClosure} from './valve-closure.js';
 import {solveTube,tubeExpansionSound,tubeSimilarityProfile} from './tube-input.js?v=20261201-shock-tube-gases';
@@ -248,6 +249,7 @@ export function solveFiniteTube(raw){
   ]};
  const rows=[
   ['Incident shock speed',incident.shockSpeed,'m/s'],['Incident pressure ratio',incident.p2p1,'p₂/p₁'],
+  ['Incident shock · Entropy rise Δs',idealGasEntropyChange({T:x.T1,p:x.p1*1000},{T:incident.T2,p:incident.p},gamma,R),'J/(kg·K)'],
   ['Incident temperature ratio',incident.T2/x.T1,'T₂/T₁'],
   ['Incident density ratio',incident.rho2/(x.p1*1000/(R*x.T1)),'ρ₂/ρ₁'],
   ['Contact surface speed',incident.u,'m/s'],['Mach behind incident shock · laboratory',incident.u/Math.sqrt(gamma*R*incident.T2)],
@@ -257,11 +259,13 @@ export function solveFiniteTube(raw){
   ...(reflected?[
    ['Reflected shock speed · upstream',reflected.speed,'m/s'],['Reflected shock Mach · relative to zone 2',reflected.mach],
    ['Reflected pressure ratio',reflected.pressureRatio,'p₅/p₂'],['Pressure behind reflected shock',reflected.p/1000,'kPa'],
-   ['Temperature behind reflected shock',reflected.T,'K']
+   ['Temperature behind reflected shock',reflected.T,'K'],
+   ['First reflected shock · Entropy rise Δs',idealGasEntropyChange({T:incident.T2,p:incident.p},reflected,gamma,R),'J/(kg·K)']
   ]:[]),
   ['Expansion pressure ratio',incident.p/(x.p4*1000),'p₃/p₄'],
   ['Expansion temperature ratio',incident.T3/x.T4,'T₃/T₄'],
   ['Expansion density ratio',incident.rho3/(x.p4*1000/(driverGas.R*x.T4)),'ρ₃/ρ₄'],
+  ['Expansion fan · Entropy change Δs',0,'J/(kg·K)'],
   ...(mixedGas?[
    ['Initial pressure ratio',x.p4/x.p1,'p₄/p₁'],['Required driver pressure',x.p4,'kPa'],
    ['Contact pressure',incident.p/1000,'kPa'],['Expanded driver T₃',incident.T3,'K']
@@ -274,12 +278,19 @@ export function solveFiniteTube(raw){
    ['Contact interaction · position',contactInteraction.x,'m'],
    ['Contact interaction · pressure',contactInteraction.p/1000,'kPa'],
    ['Contact interaction · velocity',contactInteraction.u,'m/s'],
-   ...contactWaves.flatMap(([label,wave])=>wave.type==='Shock'
-    ?[[`Contact interaction · ${label.toLowerCase()}-side shock speed`,wave.head,'m/s']]
-    :wave.type==='Expansion fan'?[
-     [`Contact interaction · ${label.toLowerCase()}-side expansion head speed`,wave.head,'m/s'],
-     [`Contact interaction · ${label.toLowerCase()}-side expansion tail speed`,wave.tail,'m/s']
-    ]:[])
+   ...contactWaves.flatMap(([label,wave])=>{
+    const side=`Contact interaction · ${label.toLowerCase()}-side`;
+    if(wave.type==='Shock'){
+     const gasConstant=label==='Driver'?driverGas.R:R;
+     const state=({p,rho})=>({p,T:p/(rho*gasConstant)});
+     const ds=idealGasEntropyChange(state(wave.before),state(wave.after),wave.before.gamma,gasConstant);
+     return [[`${side} shock speed`,wave.head,'m/s'],[`${side} shock · Entropy rise Δs`,ds,'J/(kg·K)']];
+    }
+    return wave.type==='Expansion fan'?[
+     [`${side} expansion head speed`,wave.head,'m/s'],[`${side} expansion tail speed`,wave.tail,'m/s'],
+     [`${side} expansion · Entropy change Δs`,0,'J/(kg·K)']
+    ]:[];
+   })
   ]:[]),
   ...(sample===null?[]:[['Sample position from diaphragm',sample,'m']]),
   ...(sampleValid?[
@@ -326,6 +337,7 @@ export function solveSingleStagePiston(x){
   ['Shock speed · laboratory',shock.speed,'m/s'],['Incident shock Mach · relative to upstream gas',shock.relativeMach],
   ['Pressure behind shock',shock.after.p/1000,'kPa'],['Temperature behind shock',shock.after.T,'K'],
   ['Gas speed behind shock',shock.after.u,'m/s'],['Shock pressure ratio',shock.ratios.p,'p₂/p₁'],
+  ['Incident shock · Entropy rise Δs',idealGasEntropyChange(shock.before,shock.after,gamma,R),'J/(kg·K)'],
   ['First shock reaches fixed wall · analytical',arrival*1000,'ms'],
   ['Simulated time',end*1000,'ms']
  ];
@@ -375,7 +387,8 @@ export function solveClosedPiston(x){
  const h0=s=>(cp*s.T+.5*s.u*s.u)/1000;
  for(const [name,shock] of [['First launch shock',free.first],...(isolatedEnd>motion.delay?[['Second launch shock',free.second]]:[])]){
   rows.push([`${name} · h₀ ahead`,h0(shock.before),'kJ/kg'],[`${name} · h₀ behind`,h0(shock.after),'kJ/kg'],
-   [`${name} · Δh₀`,h0(shock.after)-h0(shock.before),'kJ/kg']);
+   [`${name} · Δh₀`,h0(shock.after)-h0(shock.before),'kJ/kg'],
+   [`${name} · Entropy rise Δs`,idealGasEntropyChange(shock.before,shock.after,gamma,R),'J/(kg·K)']);
  }
  return {inputs:x,result:{status:'ok',finiteTube:true,movingPiston:true,left:0,right:length,end,gamma,R,cp,chart,
   motion,initialShocks:{firstSpeed:free.first.speed,secondSpeed:free.second.speed,
@@ -407,6 +420,7 @@ export function solveClosedValve(x){
   ['Gas speed behind shock',valve.downstream.u,'m/s'],['Upstream Mach · shock frame',valve.mach],
   ['Downstream Mach · shock frame',valve.ratios.M2],['Shock pressure ratio',valve.ratios.p,'p₂/p₁'],
   ['Valve shock · h₀ ahead',before,'kJ/kg'],['Valve shock · h₀ behind',after,'kJ/kg'],['Valve shock · Δh₀',after-before,'kJ/kg'],
+  ['Valve shock · Entropy rise Δs',idealGasEntropyChange(valve.upstream,valve.downstream,gamma,R),'J/(kg·K)'],
   ['First shock reaches piston · estimate',encounter*1000,'ms'],
   ['Simulated time',end*1000,'ms'],['Final gas gap',length-speed*end,'m']
  ];
@@ -448,6 +462,7 @@ export function solveSinusoidalPiston(x){
   ['First acoustic arrival at fixed wall',length/a1*1000,'ms'],['Comparison time',frame.time*1000,'ms'],
   ['Velocity RMS error / peak piston velocity',Math.sqrt(velocityError/count)/motion.amplitude],
   ['Pressure RMS error / linear pressure amplitude',Math.sqrt(pressureError/count)/(initialDensity*a1*motion.amplitude)],
+  ['Small-amplitude solution · Entropy change Δs',0,'J/(kg·K)'],
   ['Piston work per tube area',domain.pistonWork/1000,'kJ/m²'],['Simulated time',end*1000,'ms'],['Numerical time steps',domain.steps]
  ];
  r.chart={title:'Sinusoidal piston · wave reflections in the x–t plane',xlabel:'Position from initial piston face x (m)',ylabel:'Time t (ms)',

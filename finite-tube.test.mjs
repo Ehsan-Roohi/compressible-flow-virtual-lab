@@ -13,6 +13,41 @@ import {simulateMixedTube} from './tube-multigas.js';
 const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tolerance,`${actual} vs ${expected}`);
 const base={...defaults('tube'),tubeDomain:finiteTubeMode};
 
+test('Unsteady examples report entropy jumps and an entropy profile where gas states are resolved',()=>{
+ const labels=d=>d.rows.filter(r=>/Δs/.test(r.label));
+ const setup={...base,finiteCells:160,T4:300,T1:300};
+ const moving=calculate('tube',{...setup,tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10});
+ const {incident,reflected,R,gamma}=moving.result;
+ const expected=(pRatio,densityRatio)=>R/(gamma-1)*Math.log(pRatio/densityRatio**gamma);
+ const rho1=moving.inputs.p1*1000/(R*moving.inputs.T1);
+ near(labels(moving).find(r=>r.label.startsWith('Incident')).value,expected(incident.p2p1,incident.rho2/rho1),1e-8);
+ near(labels(moving).find(r=>r.label.startsWith('First reflected')).value,expected(reflected.pressureRatio,reflected.rho/incident.rho2),1e-8);
+ assert.equal(labels(moving).find(r=>r.label.startsWith('Expansion')).value,0);
+ for(const [settings,waves] of [
+  [{unsteadyExperiment:'Single-stage piston',pistonSpeed1:150},1],
+  [{unsteadyExperiment:'Two-stage piston',pistonDomain:'Before shock catch-up'},2],
+  [{unsteadyExperiment:'Two-stage piston',pistonDomain:'Finite tube · closed far end',pistonDelay:.001},2],
+  [{unsteadyExperiment:'Sudden valve closure',tubeDomain:'Before wall reflections'},1],
+  [{unsteadyExperiment:'Sudden valve closure'},1],
+ ]){
+  const d=calculate('tube',{...setup,finiteEndTime:8,...settings});
+  assert.equal(labels(d).length,waves,settings.unsteadyExperiment);
+  assert.ok(labels(d).every(r=>r.value>0&&r.unit==='J/(kg·K)'));
+ }
+ const sonic=calculate('tube',{...setup,unsteadyExperiment:'Sinusoidal piston',finiteEndTime:10});
+ assert.equal(labels(sonic)[0].value,0);
+ const profile=(d,t)=>plotOptions(d,t).find(o=>o.key==='tube-profile-entropy');
+ assert.ok(profile(sonic,.006).chart.series[0].points.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)));
+ const mixed=calculate('tube',{...setup,driverGas:'Helium (He)',finiteDriverLength:8,finiteDrivenLength:4});
+ assert.match(profile(mixed,0).note,/initial state of each gas/);
+ assert.ok(profile(mixed,0).chart.series[0].points.every(([,ds])=>ds===0));
+ const analytical=calculate('tube',{...setup,tubeDomain:'Before wall reflections',tubeSolutionMethod:'Compare both'});
+ const comparison=analytical.result.tubeComparison.rows.find(r=>/Δs/.test(r.label));
+ assert.equal(comparison.linear,0);
+ assert.ok(comparison.nonlinear>0);
+ assert.equal(labels(calculate('tube',{...setup,tubeSolutionMethod:'Linearized'}))[0].value,0);
+});
+
 test('The first mixed-gas wall reflection traces region 5 to the material contact',()=>{
  const inputs={...base,tubeLeftBoundary:'Open end',driverGas:'Helium (He)',T1:300,T4:300,finiteDriverLength:8,finiteDrivenLength:4};
  const d=calculate('tube',{...inputs,finiteEndTime:4.8}),r=d.result;
@@ -347,6 +382,7 @@ test('every browser example opens the closed model and the separate demo is gone
   assert.equal(context.inputs.tubeDomain,finiteTubeMode);
   const solved=calculate('tube',context.inputs);
   assert.equal(solved.result.finiteTube,true);
+  assert.ok(solved.rows.some(r=>/Δs/.test(r.label)&&Number.isFinite(r.value)),code);
   if(code==='7–13')assert.equal(solved.inputs.p4,200);
   if(code==='tube-helium-air'){
    const {result}=solved;
@@ -355,6 +391,8 @@ test('every browser example opens the closed model and the separate demo is gone
    assert.ok(result.mixedNumerical);
    assert.ok(result.analyticalReflection);
    assert.ok(result.contactInteraction);
+   assert.ok(solved.rows.some(r=>/driver-side shock · Entropy rise Δs/.test(r.label)&&r.value>0));
+   assert.ok(solved.rows.some(r=>/driven-side expansion · Entropy change Δs/.test(r.label)&&r.value===0));
    near(result.end,.03,1e-12);
    assert.ok(result.wallTime<result.contactTime&&result.contactTime<result.driverWallTime);
    near(result.reflected.p/1000,241.0661758393373,1e-6);

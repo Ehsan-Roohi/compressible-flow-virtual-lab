@@ -70,7 +70,8 @@ test('unsteady modes show laboratory enthalpy changes and spatial profiles',()=>
   changes.forEach((row,i)=>near(row.value,values[i]));
   const time=d.result.twoStagePiston?(d.result.delay+d.result.catchTime)/2:.001;
   const profiles=plotOptions(d,time).filter(plot=>plot.key.startsWith('tube-profile-'));
-  assert.equal(profiles.length,9);
+  assert.equal(profiles.length,10);
+  assert.ok(profiles.some(plot=>plot.key==='tube-profile-entropy'));
   const points=profiles.find(plot=>plot.key==='tube-profile-h0').chart.series[0].points;
   assert.ok(points.every(([x,y],i)=>Number.isFinite(y)&&(!i||x>=points[i-1][0])));
   if(d.result.twoStagePiston)assert.equal(points.filter(([x,y],i)=>i&&x===points[i-1][0]&&y!==points[i-1][1]).length,2);

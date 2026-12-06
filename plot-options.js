@@ -1,7 +1,8 @@
 import {nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {tubeComparisonNote} from './linearized-tube.js?v=20261201-shock-tube-gases';
+import {tubeComparisonNote} from './linearized-tube.js?v=20261206-unsteady-entropy';
 import {tubeSimilarityProfile} from './tube-input.js?v=20261201-shock-tube-gases';
-import {analyticalTubeContactPosition,finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity,tubeCellCenter} from './finite-tube.js?v=20261201-full-two-gas-tube';
+import {idealGasEntropyChange} from './ideal-gas-entropy.js';
+import {analyticalTubeContactPosition,finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity,tubeCellCenter} from './finite-tube.js?v=20261206-unsteady-entropy';
 import {mixedTubeCellAt} from './tube-multigas.js?v=20261201-full-two-gas-tube';
 import {multiRampPlot} from './multi-ramp-inlet.js?v=20261117-multi-inlet';
 import {defaultTrackingEvent,selectTrackingEvent} from './wave-tracker-tables.js?v=20261203-regular-reflection-default';
@@ -200,6 +201,19 @@ function basePlotOptions(d,time=.001){
   }
   family('tube-profile-','Position x (m)',samples,[['p','Pressure profile','p (kPa)',s=>s.p/1000],['T','Temperature profile','T (K)',s=>s.T],['rho','Density profile','ρ (kg/m³)',s=>s.rho],['u','Velocity profile','u (m/s)',s=>s.u],['M','Laboratory-frame Mach profile','M = |u|/a',s=>s.M],['a','Sound-speed profile','a (m/s)',s=>Math.sqrt((s.gamma??g)*(s.R??R)*s.T)],['T0','Stagnation-temperature profile','T₀ (K)',s=>s.T*isentropic(s.M,s.gamma??g).T0T],['p0','Stagnation-pressure profile','p₀ (kPa)',s=>s.p*isentropic(s.M,s.gamma??g).p0p/1000],['h0','Stagnation-enthalpy profile','h₀ (kJ/kg)',s=>((s.gamma??g)*(s.R??R)*s.T/((s.gamma??g)-1)+s.u*s.u/2)/1000]]);
   options.filter(o=>o.key.startsWith('tube-profile-')).forEach(o=>o.note=profileNote);
+  const drivenReference={T:x.T1,p:1000*x.p1},driverReference={T:x.T4,p:1000*x.p4};
+  const separateGases=r.driverGas&&(r.driverGas.gamma!==g||r.driverGas.R!==R);
+  const entropyPoints=samples.map(([position,s])=>{
+   const gamma=s.gamma??g,gasConstant=s.R??R;
+   const reference=separateGases&&(gamma!==g||gasConstant!==R)?driverReference:drivenReference;
+   return [position,idealGasEntropyChange(reference,s,gamma,gasConstant)];
+  });
+  add('tube-profile-entropy','Entropy change profile','Position x (m)','Δs (J/(kg·K))',entropyPoints);
+  options.at(-1).sampleFamily='tube-profile-';
+  options.at(-1).note=profileNote+' '+(separateGases
+   ?'Entropy is referenced to the initial state of each gas.'
+   :r.driverGas?'Entropy is referenced to the initial driven gas.'
+   :'Entropy is referenced to the initial gas state.');
   if(r.tubeComparison)options.unshift({key:'tube-method-waves',label:r.tubeComparison.chart.title,chart:r.tubeComparison.chart,note:r.tubeComparison.note??tubeComparisonNote});
  }
  if(['rayleigh','fanno'].includes(id))for(const o of options){if(o.key.includes('-axial-'))continue;if(o.label.includes('ratio')){o.label+=` (${o.chart.ylabel})`;o.chart.title=o.label;o.chart.series.forEach(s=>s.name=o.label);}o.chart.markers=[['Inlet',r.s1],['Outlet',r.s2]].filter(([,s])=>s).flatMap(([name,s])=>{const point=o.chart.series[0]?.points.find(p=>Math.abs(p[0]-s.M)<1e-10);return point?[{name,x:point[0],y:point[1],anchor:name==='Outlet'?'end':'start'}]:[]});}
