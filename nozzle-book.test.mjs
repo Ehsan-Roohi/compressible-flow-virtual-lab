@@ -343,13 +343,15 @@ test('Nozzle modes select the corresponding chapter defaults',()=>{
 });
 
 
-test('design sizing recovers throat and exit areas from mass flow and either exit target',()=>{
+test('design sizing recovers throat and exit areas from mass flow and each exit target',()=>{
  const gamma=1.4,R=287,p0=500,T0=300,target=.5,mach=2.4;
  const throatArea=target/(p0*1000*Math.sqrt(gamma/(R*T0))*
   (2/(gamma+1))**((gamma+1)/(2*(gamma-1))));
  const areaRatio=((2+(gamma-1)*mach**2)/(gamma+1))**((gamma+1)/(2*(gamma-1)))/mach;
+ const pressureRatio=(1+(gamma-1)*mach**2/2)**(-gamma/(gamma-1));
  const base={...defaults('nozzle'),nozzleSolve:nozzleSolveModes[2],nozzleSizingInput:nozzleSizingInputs[1],
-  gamma,R,p0,T0,nozzleTargetMassFlow:target,nozzleDesignMach:mach,nozzleDesignAreaRatio:areaRatio};
+  gamma,R,p0,T0,nozzleTargetMassFlow:target,nozzleDesignMach:mach,
+  nozzleDesignAreaRatio:areaRatio,nozzleDesignPressureRatio:pressureRatio};
  for(const nozzleDesignTarget of nozzleDesignTargets){
   const inputs={...base,nozzleDesignTarget};
   const {result,rows}=calculate('nozzle',inputs);
@@ -364,7 +366,29 @@ test('design sizing recovers throat and exit areas from mass flow and either exi
   assert.ok(!keys.includes('nozzlePressureType')&&!keys.includes('nozzleTemperatureType'));
   assert.equal(keys.includes('nozzleDesignAreaRatio'),nozzleDesignTarget===nozzleDesignTargets[1]);
   assert.equal(keys.includes('nozzleDesignMach'),nozzleDesignTarget===nozzleDesignTargets[0]);
+  assert.equal(keys.includes('nozzleDesignPressureRatio'),nozzleDesignTarget===nozzleDesignTargets[2]);
+  assert.ok(!keys.includes('areaRatio'));
  }
+});
+
+test('pressure-ratio design selects the matched supersonic exit without a known area ratio',()=>{
+ const mode={nozzleSolve:nozzleSolveModes[2],nozzleDesignTarget:nozzleDesignTargets[2]};
+ const base=nozzleModeDefaults(defaults('nozzle'),mode);
+ assert.equal(base.nozzleDesignTarget,mode.nozzleDesignTarget);
+ const inputs={...base,p0:500,T0:300,nozzleDesignPressureRatio:2.25**-3.5,
+  nozzleDesignAreaRatio:undefined,areaRatio:undefined,nozzleDesignMach:undefined};
+ const {result}=calculate('nozzle',inputs);
+ near(result.Me,2.5,1e-9);
+ near(result.exitAreaRatio,2.63671875,1e-9);
+ near(result.exitPressure/result.p0,inputs.nozzleDesignPressureRatio,1e-10);
+ assert.equal(result.regime,'Ideally expanded');
+ const nearSonic=calculate('nozzle',{...inputs,nozzleDesignPressureRatio:(1+.2*1.0001**2)**-3.5}).result;
+ assert.ok(nearSonic.Me>1);
+ assert.equal(nearSonic.regime,'Ideally expanded');
+ for(const ratio of [0,.62,1,NaN]){
+  assert.throws(()=>calculate('nozzle',{...inputs,nozzleDesignPressureRatio:ratio}),/supersonic exit/);
+ }
+ assert.throws(()=>calculate('nozzle',{...inputs,nozzleDesignPressureRatio:1e-9}),/at most 20/);
 });
 
 test('supply pressure inverts the forward flow on unchoked and choked branches',()=>{

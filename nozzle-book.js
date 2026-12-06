@@ -6,7 +6,7 @@ export const nozzleSolveModes = [
   'Specified back pressure', 'Required reservoir pressure', 'Design exit Mach'
 ];
 const formerMassFlowMode='Supply pressure for target mass flow';
-export const nozzleDesignTargets = ['Exit Mach number', 'Exit-to-throat area ratio'];
+export const nozzleDesignTargets = ['Exit Mach number', 'Exit-to-throat area ratio', 'Exit pressure ratio'];
 export const nozzleSizingInputs = ['Throat area', 'Target mass flow'];
 export const nozzlePressureTargets = {
   onset: 'Onset of choking · subsonic exit',
@@ -76,7 +76,7 @@ export function nozzleModeDefaults(base,selection={}){
     return {...inputs,nozzleSolve,nozzlePressureTarget:nozzlePressureTargets.massFlow,bookExample:''};
   }
   if(!example&&nozzleType==='Converging–diverging'&&nozzleSolve===nozzleSolveModes[2]&&
-     (selection.nozzleDesignTarget===nozzleDesignTargets[1]||selection.nozzleSizingInput===nozzleSizingInputs[1])){
+     (nozzleDesignTargets.slice(1).includes(selection.nozzleDesignTarget)||selection.nozzleSizingInput===nozzleSizingInputs[1])){
     return {...inputs,nozzleDesignTarget:selection.nozzleDesignTarget??base.nozzleDesignTarget,
       nozzleSizingInput:selection.nozzleSizingInput??base.nozzleSizingInput,bookExample:''};
   }
@@ -118,12 +118,27 @@ export function resolveNozzleCase(raw){
   }
   if(x.nozzleSolve===nozzleSolveModes[2]){
     const byArea=x.nozzleDesignTarget===nozzleDesignTargets[1];
-    const exitMach=byArea?machFromArea(x.nozzleDesignAreaRatio,'supersonic',g):x.nozzleDesignMach;
-    requireValue(Number.isFinite(exitMach)&&exitMach>1&&exitMach<=20+(byArea?1e-10:0),
+    const byPressure=x.nozzleDesignTarget===nozzleDesignTargets[2];
+    let exitMach=x.nozzleDesignMach;
+    if(byArea)exitMach=machFromArea(x.nozzleDesignAreaRatio,'supersonic',g);
+    if(byPressure){
+      const ratio=x.nozzleDesignPressureRatio;
+      const sonicRatio=pressureRatio(1,g);
+      requireValue(Number.isFinite(ratio)&&ratio>0&&ratio<sonicRatio,
+        `For a supersonic exit, enter 0 < pₑ/p₀ < ${Number(sonicRatio.toPrecision(8))} (the sonic pressure ratio).`);
+      exitMach=Math.sqrt(2*Math.expm1(-Math.log(ratio)*(g-1)/g)/(g-1));
+    }
+    requireValue(Number.isFinite(exitMach)&&exitMach>1&&exitMach<=20+(byArea||byPressure?1e-10:0),
       'The design exit Mach number must be greater than 1 and at most 20.');
     const mach=Math.min(20,exitMach);
     const areaRatio=byArea?x.nozzleDesignAreaRatio:areaMach(mach,g);
     const design={...x,nozzleDesignMach:mach,areaRatio,backRatio:pressureRatio(mach,g)};
+    if(byPressure){
+      requireValue(areaRatio>1,'The exit pressure ratio is too close to the sonic limit. Enter a lower ratio.');
+      const matched=cdNozzlePressureRatios(areaRatio,g);
+      requireValue(matched.MeSup>1,'The exit pressure ratio is too close to the sonic limit. Enter a lower ratio.');
+      design.backRatio=matched.design;
+    }
     if(x.nozzleSizingInput!==nozzleSizingInputs[1])return design;
     positive(x.p0,'Stagnation pressure');
     positive(x.nozzleTargetMassFlow,'Target mass flow');

@@ -2,7 +2,7 @@ import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculat
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-nozzle-external-ratios';
+import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-nozzle-design-pressure-ratio';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure,nozzleFlowRegimes,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261201-shock-tube-gases';
 import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261201-full-two-gas-tube';
@@ -174,6 +174,7 @@ export const labs={
   input('nozzleExitPressure','Back pressure',47.42,.001,10000,.01,'kPa'),
   input('nozzleDesignMach','Design exit Mach',3.5,1.0001,20,.01,'Mₑ'),
   {...input('nozzleDesignAreaRatio','Design exit-to-throat area ratio',p.areaMach(3.5,1.4),1,Number.MAX_VALUE,'any','Aₑ/Aₜ'),slider:false},
+  input('nozzleDesignPressureRatio','Exit-to-stagnation pressure ratio',1/p.isentropic(3.5,1.4).p0p,0,1,'any','pₑ/p₀'),
   {...input('nozzleTargetMassFlow','Target mass flow',.5,.000001,1e6,'any','kg/s'),slider:false},
   input('areaRatio','Exit-to-throat area',2,1.01,12,.01,'Aₑ/Aₜ'),
   input('contractionRatio','Inlet-to-exit area',2,1.01,12,.01,'Aᵢ/Aₑ'),
@@ -369,14 +370,15 @@ function experimentInputs(id,x={}){
  const specified=nozzleHasSpecifiedBackPressure(x),absolute=nozzleUsesAbsoluteBackPressure(x);
  const byRegime=nozzleUsesFlowRegime(x);
  const sizeByFlow=design&&x.nozzleSizingInput===nozzleSizingInputs[1];
- const targetAreaRatio=x.nozzleDesignTarget===nozzleDesignTargets[1];
+ const target=x.nozzleDesignTarget??nozzleDesignTargets[0];
  return labs.nozzle.inputs.filter(f=>{
   if(f.key==='nozzleSolve')return cd;
   if(['nozzleDesignTarget','nozzleSizingInput'].includes(f.key))return design;
   if(f.key==='nozzlePressureTarget')return inverse;
   if(f.key==='nozzleExitPressure')return inverse&&!supply;
-  if(f.key==='nozzleDesignMach')return design&&!targetAreaRatio;
-  if(f.key==='nozzleDesignAreaRatio')return design&&targetAreaRatio;
+  if(f.key==='nozzleDesignMach')return design&&target===nozzleDesignTargets[0];
+  if(f.key==='nozzleDesignAreaRatio')return design&&target===nozzleDesignTargets[1];
+  if(f.key==='nozzleDesignPressureRatio')return design&&target===nozzleDesignTargets[2];
   if(f.key==='nozzleTargetMassFlow')return supply||sizeByFlow;
   if(f.key==='nozzleAbsoluteBackPressure')return supply||absolute;
   if(f.key==='nozzleBackPressureInput')return specified;
