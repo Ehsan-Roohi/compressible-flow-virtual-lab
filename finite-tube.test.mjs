@@ -9,6 +9,7 @@ import {plotOptions} from './plot-options.js';
 import {finiteTubeDrawing,finiteTubeFrame,finiteTubeMode,tubeCellCenter} from './finite-tube.js';
 import {solveTubeContact,tubeContactState} from './tube-contact.js';
 import {simulateMixedTube} from './tube-multigas.js';
+import {groupTubeResults} from './tube-result-groups.js';
 
 const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tolerance,`${actual} vs ${expected}`);
 const base={...defaults('tube'),tubeDomain:finiteTubeMode};
@@ -181,6 +182,12 @@ test('Example 7–12 gives the reflected-shock table and wall/contact trajectori
  near(reflected.mach,2.09165,1e-5);
  near(reflected.pressureRatio,4.9375,1e-8);
  near(reflected.T,1387.588,.001);
+ const {rows}=groupTubeResults(d.rows).sidebar.find(group=>group.title==='Reflected shock');
+ const pressureIndex=rows.findIndex(row=>row.unit==='p₅/p₂');
+ assert.ok(pressureIndex>=0);
+ assert.equal(rows[pressureIndex+1].unit,'T₅/T₂');
+ near(rows[pressureIndex+1].value,1.76339285714,1e-8);
+ near(rows[pressureIndex+1].value,reflected.T/d.result.incident.T2,1e-10);
  const line=d.chart.series.find(s=>s.name==='Reflected shock');
  assert.deepEqual(line.points[0],[6,wallTime*1000]);
  near(line.points[1][0],d.result.incident.u*contactTime,1e-10);

@@ -56,7 +56,7 @@ function wallReflection(incident,gamma,R){
  const a2=Math.sqrt(gamma*R*incident.T2);
  const q=(gamma+1)*incident.u/(4*a2);
  const mach=q+Math.hypot(1,q),jump=normalShock(mach,gamma);
- return {mach,speed:mach*a2-incident.u,p:incident.p*jump.p,T:incident.T2*jump.T,rho:incident.rho2*jump.rho,pressureRatio:jump.p};
+ return {mach,speed:mach*a2-incident.u,p:incident.p*jump.p,T:incident.T2*jump.T,rho:incident.rho2*jump.rho,pressureRatio:jump.p,temperatureRatio:jump.T};
 }
 
 // Conservative finite-volume update. The HLLC flux is evaluated in each
@@ -256,7 +256,9 @@ export function solveFiniteTube(raw){
   ['Incident shock Mach · relative to upstream gas',incident.Ms],
   ...(reflected?[
    ['Reflected shock speed · upstream',reflected.speed,'m/s'],['Reflected shock Mach · relative to zone 2',reflected.mach],
-   ['Reflected pressure ratio',reflected.pressureRatio,'p₅/p₂'],['Pressure behind reflected shock',reflected.p/1000,'kPa'],
+   ['Reflected pressure ratio',reflected.pressureRatio,'p₅/p₂'],
+   ['Reflected temperature ratio',reflected.temperatureRatio,'T₅/T₂'],
+   ['Pressure behind reflected shock',reflected.p/1000,'kPa'],
    ['Temperature behind reflected shock',reflected.T,'K']
   ]:[]),
   ['Expansion pressure ratio',incident.p/(x.p4*1000),'p₃/p₄'],
