@@ -27,14 +27,14 @@ import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-rati
 import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs} from './fanno-system.js?v=20261119-fanno-system-relations';
 import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
 import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} from './diagram-typography.js?v=20261128-coefficients';
-import {rayleighHeatBounds,rayleighInverseSupersonic} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
+import {rayleighHeatBounds} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
 import {chartWorkbook} from './chart-export.js';
 import {contourRasterURL} from './contour-raster.js?v=report-images';
 import {pinnedChartPanels,pinnedChartFigure} from './pinned-charts.js?v=20261128-cone-freestream';
 import {probeBody} from './body-probe.js?v=20261205-complete-wedge-view';
 import {comparisonHTML} from './channel-comparison.js?v=20261120-wall-methods';
-import {fittedInspectionHTML,fittedPointHTML,selectedFittedPoint,fittedExportRows} from './channel-moc-shocks-tables.js';
+import {fittedInspectionHTML,fittedPointHTML,selectedFittedPoint,fittedExportRows} from './channel-moc-shocks-tables.js?v=20261206-numeric-inputs';
 import {probeFittedMOC} from './channel-moc-shocks-graphics.js?v=20261120-wall-methods';
 import {channelSolverName} from './channel-solver.js?v=20261205-wall-corner-reflection';
 import {isWallCornerReflection,wallCornerReflectionExample,wallCornerReflectionMode,wallCornerReflectionPreset} from './wall-corner-reflection.js?v=20261205-wall-corner-reflection';
@@ -581,7 +581,7 @@ function arrangeGeometryInputs(fields,{editorsOpen,settingsOpen}){
   wedgeShockPressureRatio:'Static pressure immediately behind the selected leading-edge shock divided by freestream static pressure.',
   wedgePressureSolution:'The same pressure ratio and face turn may give two shock angles. Choose the angle that matches the observed shock.',
   targetShockReflections:'Counts incoming shocks that reach a wall before the channel exit in Shock–Expansion.',comparisonStation:'Shared cross-channel section for both methods; clipped to the common accepted domain.',trackingStep:'Maximum turning angle per expansion front; not the total fan angle. Smaller values give finer resolution and require more computation.',trackingRefine:'Repeat with half the fan step to check result sensitivity; this is not an absolute error estimate.',mocResolution:'Points across each smooth region. Increase to check sensitivity; fitted shocks retain separate states on each side.',mocLines:'Show or hide characteristic lines on the flow diagram.',trackingStation:'Position of the cross-channel plot: 0 = inlet, 1 = outlet.',mocStation:'Position of the cross-channel plot: 0 = inlet, 1 = outlet.'};
- for(const [key,note] of Object.entries(hints)){const control=$('value-'+key);if(!control)continue;const hint=document.createElement('p');hint.id='hint-'+key;hint.className='control-hint';hint.textContent=note;control.closest('.input-group').append(hint);control.setAttribute('aria-describedby',hint.id);$('range-'+key)?.setAttribute('aria-describedby',hint.id);}
+ for(const [key,note] of Object.entries(hints)){const control=$('value-'+key);if(!control)continue;const hint=document.createElement('p');hint.id='hint-'+key;hint.className='control-hint';hint.textContent=note;control.closest('.input-group').append(hint);control.setAttribute('aria-describedby',hint.id);}
 
 }
 function arrangeCollisionOutput(result){
@@ -690,11 +690,7 @@ function fannoFormFields(fields,x){
    return groupedInputFields(field,fannoSystemConditions,x.fannoCondition??fannoConditions[4],
     'Operating condition','fannoFixedCondition',shock?'Shock position':'Outlet condition');
   }
-  // The book's rectangular duct and supply pressure can exceed the usual slider ranges.
-  const extendRange=field.sliderMax!==undefined&&x[field.key]>field.sliderMax&&x[field.key]<=field.max;
   return [{...field,label:(labels[field.key]??field.label).replace(/ (?:type|specified as)$/i,''),
-   ...(extendRange?{sliderMax:Math.min(field.max,Math.ceil(x[field.key])),step:'any'}:
-    field.key==='frictionFactor'?{step:.00001}:{}),
    optionLabels:field.key==='frictionInput'?fannoFrictionLabels:field.optionLabels}];
  });
 }
@@ -800,7 +796,7 @@ function renderInputs(){
   settingsOpen:sameGeometryLab&&!!$('wallSolverSettings')?.open,
  };
  geometryPanel.replaceChildren();
- $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.key==='nozzleBackPressureBranch'||x.sonicOutletOnly&&inputs.targetMach!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${propertyLabelHTML(x.label,x.unit)}</label><span class="unit">${valueUnitHTML(x.unit)}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${labelWithRatio(x.label,x.unit)} ${valueUnit(x.unit)}" required></div>${x.slider===false?'':`<input id="range-${x.key}" type="range" ${x.readOnly?'disabled':''} min="${fieldLimit(x.sliderMin??x.min,x)}" max="${fieldLimit(x.sliderMax??x.max,x)}" step="${x.step==='any'?x.step:fieldLimit(x.step,x)}" value="${fieldNumber(inputs[x.key],x)}" aria-label="${labelWithRatio(x.label,x.unit)} slider"><div class="range-labels"><span>${fieldLimit(x.sliderMin??x.min,x)}</span><span>${fieldLimit(x.sliderMax??x.max,x)}</span></div>`}`}</div>`).join('');
+ $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.key==='nozzleBackPressureBranch'||x.sonicOutletOnly&&inputs.targetMach!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${propertyLabelHTML(x.label,x.unit)}</label><span class="unit">${valueUnitHTML(x.unit)}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${labelWithRatio(x.label,x.unit)} ${valueUnit(x.unit)}" required></div>`}</div>`).join('');
  if(id==='nozzle'&&inputs.nozzlePressureTarget===nozzlePressureTargets.exitShock){
   const backPressure=$('value-nozzleExitPressure');
   if(backPressure){
@@ -824,7 +820,6 @@ if(id==='tube'){
   hint.id='hint-finiteCells';hint.className='control-hint';hint.textContent=gridField.help;
   control.closest('.input-group').append(hint);
   control.setAttribute('aria-describedby',hint.id);
-  $('range-finiteCells').setAttribute('aria-describedby',hint.id);
  }
  const samplingGroups=['finiteEndTime','finiteCells'].map(key=>$('value-'+key)?.closest('.input-group')).filter(Boolean);
  if(samplingGroups.length){
@@ -837,7 +832,7 @@ if(id==='tube'){
 }
 arrangeGeometryInputs(fields,geometryDetails);
 arrangeCompactGeometry(id,geometryPanel);
-if(id==='rayleigh'){const heatInput=$('value-q');if(heatInput)heatInput.closest('.input-group').title='Positive q means heat is added to the flow. Negative q means heat is removed. The limits depend on the known inputs.';const notes={supplyReferenceMach:'Mach number at the moving upstream reference. Entry preserves stagnation pressure and temperature.',reservoirT0:'The selected pressure and temperature types apply at the same upstream station.'};for(const [key,note] of Object.entries(notes)){const control=$('value-'+key);if(control){const hint=document.createElement('p');hint.className='control-hint';hint.textContent=note;control.closest('.input-group').append(hint);}}}$('inputs').onsubmit=e=>e.preventDefault();renderExamples();bindWaveGeometrySelector();for(let x of fields){if(x.type==='wall-segments'){bindWallSegments(x);continue;}if(x.type==='segments'){bindSegmentEditor(x);continue;}let n=$('value-'+x.key),r=$('range-'+x.key);
+if(id==='rayleigh'){const heatInput=$('value-q');if(heatInput)heatInput.closest('.input-group').title='Positive q means heat is added to the flow. Negative q means heat is removed. The limits depend on the known inputs.';const notes={supplyReferenceMach:'Mach number at the moving upstream reference. Entry preserves stagnation pressure and temperature.',reservoirT0:'The selected pressure and temperature types apply at the same upstream station.'};for(const [key,note] of Object.entries(notes)){const control=$('value-'+key);if(control){const hint=document.createElement('p');hint.className='control-hint';hint.textContent=note;control.closest('.input-group').append(hint);}}}$('inputs').onsubmit=e=>e.preventDefault();renderExamples();bindWaveGeometrySelector();for(let x of fields){if(x.type==='wall-segments'){bindWallSegments(x);continue;}if(x.type==='segments'){bindSegmentEditor(x);continue;}const n=$('value-'+x.key);
  if(x.type==='text')n.value=inputs[x.key];
  if(inputs.ductProblem===fannoRayleighMode&&['M1','gamma','ductLength','hydraulicDiameter','frictionFactor','fannoStageValue'].includes(x.key)){
   n.addEventListener('change',()=>{
@@ -1037,7 +1032,7 @@ if(id==='rayleigh'&&x.key==='ductProblem'){
  stopSweep();request++;
  inputs=defaults('rayleigh',{ductProblem:n.value});
  renderInputs();$('value-ductProblem')?.focus({preventScroll:true});schedule();return;
-}if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(r)r.value=n.value;if(id==='foundations')syncCalculatorMachBranch();if(id==='tube'&&['tubeInput','unsteadyExperiment','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
+}if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(id==='foundations')syncCalculatorMachBranch();if(id==='tube'&&['tubeInput','unsteadyExperiment','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
  if(x.key==='tubeSolutionMethod')plotSelection.tube=n.value==='Nonlinear'?undefined:'tube-method-waves';
  if(x.key==='unsteadyExperiment'){
   inputs.tubeLeftBoundary=inputs.tubeRightBoundary='Closed end';
@@ -1051,7 +1046,7 @@ if(commitOutletMach){
  n.oninput=null;
  n.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();n.blur();}};
 }
-if(r)r.oninput=()=>{stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;const previousFirst=inputs.thetaUpper;inputs[x.key]=unitView.inputValue(Number(r.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper'){inputs.thetaLower+=previousFirst-inputs.thetaUpper;renderInputs();}n.value=r.value;if(id==='nozzle'&&x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch'))){renderInputs();}syncRayleighHeat();schedule(x.key==='backRatio'||(id==='rayleigh'&&x.key==='q'));};}syncCalculatorMachBranch();syncNozzleBackPressureBranch();syncSweep();syncRayleighHeat();refreshChapterLayout();}
+}syncCalculatorMachBranch();syncNozzleBackPressureBranch();syncSweep();syncRayleighHeat();refreshChapterLayout();}
 function schedule(stream=false){clearTimeout(timer);timer=setTimeout(()=>solve({stream}),id==='cone'?240:70);}
 function pendingAirfoilScene(){
  if(id!=='airfoil')return '<div class="error-display" style="color:#7f927d">Solving the physical model…</div>';
@@ -1143,7 +1138,8 @@ function solve({stream=false}={}){
  if(id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0]){
   const plan=getSweepPlan();if(plan.enabled&&Number.isFinite(inputs.backRatio)){
    inputs.backRatio=Math.max(plan.min,Math.min(plan.max,inputs.backRatio));
-   for(const key of ['value-backRatio','range-backRatio']){const control=$(key);if(control)control.value=inputs.backRatio;}
+   const control=$('value-backRatio');
+   if(control)control.value=inputs.backRatio;
   }
  }
  updateExampleSelection?.();
@@ -1280,7 +1276,13 @@ function renderTrackingPanel(d){
  if(d.result.moc?.fitted){
   const panel=$('trackingEventPanel');panel.innerHTML=fittedInspectionHTML(d.result,fmt);panel.hidden=!panel.innerHTML;if(panel.hidden)return;
   const update=()=>{$('fittedShockValues').innerHTML=fittedPointHTML(selectedFittedPoint(d.result,$('fittedShockSelect').value,$('fittedShockPosition').value),fmt,d.result.R);displayMeasuredTable($('fittedShockValues'));displayMeasurements($('fittedShockValues'));addDisplayedExports($('fittedShockValues'),'fitted-shock');};
-  $('fittedShockSelect').onchange=()=>{$('fittedShockPosition').value=0;update();};$('fittedShockPosition').oninput=update;update();return;
+  const position=$('fittedShockPosition');
+  $('fittedShockSelect').onchange=()=>{position.value=0;update();};
+  position.onchange=()=>{
+   position.value=Math.max(0,Math.min(1,position.valueAsNumber||0));
+   update();
+  };
+  update();return;
  }
  const panel=$('trackingEventPanel');panel.hidden=!d.result.tracking;
  if(panel.hidden){panel.innerHTML='';$('trackingViewControls')?.remove();return;}
@@ -1364,7 +1366,7 @@ function renderRegionTable(d){
   return;
  }
  const showShockGuide=d.id==='fanno'&&d.result.fullSystem&&d.inputs.fannoCondition===fannoConditions[0];
- const shockGuide=showShockGuide?'<p class="control-hint">Use the back-pressure slider above to set the shock location. The station properties in this table depend on the selected location.</p>':'';
+ const shockGuide=showShockGuide?'<p class="control-hint">Enter a back-pressure ratio above to set the shock location. The station properties in this table depend on the selected location.</p>':'';
  if(d.result.ductSystem||d.result.twoStagePiston||d.result.valveClosure){const t=d.result.referenceTable;$('regionTablePanel').hidden=false;$('regionTableTitle').textContent=d.result.valveClosure?'Flow properties across the shock':d.result.twoStagePiston?'Flow properties before catch-up':'Properties at every station';$('regionTable').innerHTML=`${shockGuide}<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th>${t.columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr><th>${unitView.axisLabel(r.label)}</th>${r.values.map(v=>`<td>${displayValue(v,unitView.axisUnit(r.label),6)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${t.note?`<p class="control-hint">${backPressureHTML(t.note)}</p>`:''}`;const highlights=hasFannoFrictionAnswer(d)?t.highlights?.filter(r=>r.label!=='Friction length'):t.highlights;if(highlights?.length){
   const summary=document.createElement('p');summary.className='control-hint';
   summary.textContent=highlights.map(r=>`${labelWithRatio(r.label,r.unit)} ${measure(r.value,r.unit,6)}`.trim()).join(' · ');
@@ -1574,11 +1576,19 @@ function bindFieldProbe(view){
 }
 $('fieldQuantity').onchange=()=>{fieldQuantity=$('fieldQuantity').value;renderScene();};
 $('nozzleMocCharacteristics').onchange=renderScene;
+let profileTimeFraction=.5;
+function profileDuration(result){return result.end??result.catchTime??1;}
 function currentPlotTime(){
  const r=current.result;
  if(!r.twoStagePiston&&!r.valveClosure&&!r.finiteTube)return sceneTime;
- const fraction=Number($('unsteadyProfileTime').value);
- return fraction*(r.end??r.catchTime??1);
+ return Math.max(r.finiteTube?0:.01,profileTimeFraction)*profileDuration(r);
+}
+function syncProfileTime(){
+ const r=current.result,timeInput=$('unsteadyProfileTime');
+ const end=profileDuration(r)*1000;
+ timeInput.min=r.finiteTube?0:.01*end;
+ timeInput.max=end;
+ timeInput.value=Number((currentPlotTime()*1000).toPrecision(8));
 }
 function calculatorChartView(original){
  const mode=calculatorMode(current),xSelect=$('plotXAxis'),setupSelect=$('plotSetup');
@@ -1706,9 +1716,13 @@ function renderSelectedPlot(){
  $('expandNozzleWallLabel').hidden=id!=='nozzle-design'||plotSelection[id]!==nozzleWallPlotKey;
  const profile=id==='tube'&&(plotSelection[id]??'').startsWith('tube-profile-');
  $('unsteadyProfileTimeLabel').hidden=!(current.result.finiteTube||profile&&(current.result.twoStagePiston||current.result.valveClosure));
- $('unsteadyProfileTime').min=current.result.finiteTube?'0':'0.01';
- $('unsteadyProfileTime').step=current.result.finiteTube?'0.001':'0.01';
- if(!current.result.finiteTube)$('unsteadyTimeReadout').textContent='';
+ if(!$('unsteadyProfileTimeLabel').hidden){
+  syncProfileTime();
+  if(!current.result.finiteTube){
+   const control=$('unsteadyProfileTime');
+   $('unsteadyTimeReadout').textContent=`Range ${fmt(Number(control.min),6)}–${fmt(Number(control.max),6)} ms`;
+  }
+ }
  if(profile){
   const refreshed=experimentPlotsOnAxis(flowPlots(current,currentPlotTime()),activeExperimentXAxis);
   if(!refreshed.some(o=>o.key===plotSelection[id])){updatePlotChoices();return;}
@@ -1754,10 +1768,15 @@ function updateFiniteTimeCursor(){
 function showFiniteTime(){
  renderScene();
  if((plotSelection[id]??'').startsWith('tube-profile-'))renderSelectedPlot();
- else updateFiniteTimeCursor();
+ else {syncProfileTime();updateFiniteTimeCursor();}
 }
-$('unsteadyProfileTime').oninput=()=>{
- if(current?.result.finiteTube){stopAnimation();showFiniteTime();}
+$('unsteadyProfileTime').onfocus=()=>{if(animation&&current?.result.finiteTube)stopAnimation();};
+$('unsteadyProfileTime').onchange=event=>{
+ if(!current)return;
+ const control=event.target,value=control.valueAsNumber;
+ if(!Number.isFinite(value)){syncProfileTime();return;}
+ profileTimeFraction=Math.max(Number(control.min),Math.min(Number(control.max),value))/Number(control.max);
+ if(current.result.finiteTube){stopAnimation();showFiniteTime();}
  else renderSelectedPlot();
 };
 $('plotSetup').onchange=event=>{
@@ -1940,16 +1959,15 @@ function syncChartPlay(){
 }
 function stopAnimation(){animation=false;syncChartPlay();cancelAnimationFrame(frame);$('scene').classList.remove('animating');$('animate').textContent=current?.result.finiteTube?'▶ Play':'▶ Animate';$('animate').setAttribute('aria-pressed','false');}
 function playFiniteTube(){
- const slider=$('unsteadyProfileTime');
- const from=Number(slider.value)>=1?0:Number(slider.value);
- slider.value=String(from);showFiniteTime();
+ const from=profileTimeFraction>=1?0:profileTimeFraction;
+ profileTimeFraction=from;showFiniteTime();
  let start, previous=from;
  const tick=timestamp=>{
   if(!animation)return;
   start??=timestamp;
   const fraction=Math.min(1,from+(timestamp-start)/6000);
   if(fraction===1||fraction-previous>=1/120){
-   slider.value=String(fraction);previous=fraction;showFiniteTime();
+   profileTimeFraction=fraction;previous=fraction;showFiniteTime();
   }
   if(fraction<1)frame=requestAnimationFrame(tick);
   else stopAnimation();
@@ -1970,15 +1988,18 @@ function syncSweep(){
  const box=$('nozzleSweep');box.hidden=!active;$('animate').hidden=id!=='tube'&&(id!=='nozzle'||!active);if(!active)return;
  const plan=getSweepPlan(),ratio=id==='fanno'&&current?.result.fullSystem&&(inputs.fannoCondition!==fannoConditions[0]||inputs.fannoSystemSolve!==fannoSolves[0])?current.result.backRatio:inputs.backRatio,position=Number.isFinite(ratio)?ratio:plan.min;
  if(id==='fanno'&&plan.enabled){
-  for(const key of ['value-backRatio','range-backRatio']){const control=$(key);if(control){control.min=plan.min;control.max=plan.max;}}
-  const labels=$('range-backRatio')?.parentElement.querySelector('.range-labels');if(labels){labels.firstElementChild.textContent=fmt(plan.min,6);labels.lastElementChild.textContent=fmt(plan.max,6);}
+  const control=$('value-backRatio');
+  if(control){control.min=plan.min;control.max=plan.max;}
  }
- $('pressureScrub').min=plan.min;$('pressureScrub').max=plan.max;$('pressureScrub').value=position;$('pressureScrub').disabled=!plan.enabled;
+ const pressureInput=$('pressureScrub');
+ pressureInput.min=plan.min;
+ pressureInput.max=plan.max;
+ pressureInput.value=position;
+ pressureInput.disabled=!plan.enabled;
  $('sweepMin').textContent=fmt(plan.min,5);$('sweepMax').textContent=fmt(plan.max,6);
- $('sweepValue').innerHTML=backPressureHTML(`pᵦ/p₀ = ${fmt(ratio,7)}`);
  $('sweepPlay').disabled=!plan.enabled;$('sweepPlay').textContent=sweepPlaying?'Ⅱ Pause':'▶ Play sweep';$('sweepPlay').setAttribute('aria-pressed',String(sweepPlaying));$('sweepRestart').disabled=!plan.enabled;
  $('sweepEnable').hidden=!plan.canEnable;
- const pressureInputNote=id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)?' Moving the sweep selects pressure-ratio input.':'';
+ const pressureInputNote=id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)?' Entering a ratio or running the sweep selects pressure-ratio input.':'';
  $('sweepAvailability').textContent=(sweepFinished?'Sweep complete. ':'')+plan.message+pressureInputNote;
  const signature=JSON.stringify(plan.milestones);if($('sweepJump').dataset.plan!==signature){$('sweepJump').innerHTML='<option value="">Choose a state…</option>'+plan.milestones.map(m=>`<option value="${m.pressure}">${m.label} · ${fmt(m.pressure,6)}</option>`).join('');$('sweepJump').dataset.plan=signature;}
  $('sweepJump').disabled=!plan.enabled;const mark=plan.milestones.find(m=>Math.abs(m.pressure-position)<1e-12);$('sweepJump').value=mark?String(mark.pressure):'';
@@ -2004,8 +2025,8 @@ function setSweepPressure(value){
   inputs.fannoCondition=fannoConditions[0];
   renderInputs();
  }
- for(const key of ['value-backRatio','range-backRatio']){const control=$(key);if(control)control.value=value;}
- $('pressureScrub').value=value;
+ const control=$('value-backRatio');
+ if(control)control.value=value;
  syncSweep();
 }
 function requestSweepFrame(){
@@ -2028,14 +2049,22 @@ function continueSweep(){
 function toggleSweep(){
  if(sweepPlaying){stopSweep();syncSweep();return;}
  const plan=getSweepPlan();if(!plan.enabled)return;
- if(matchMedia('(prefers-reduced-motion: reduce)').matches){$('sweepAvailability').textContent='Reduced motion is enabled. Use the pressure slider or jump controls to inspect each steady state.';return;}
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){$('sweepAvailability').textContent='Reduced motion is enabled. Use the pressure-ratio field or jump controls to inspect each steady state.';return;}
  clearTimeout(timer);stopAnimation();const direction=Number($('sweepDirection').value),end=direction===1?plan.max:plan.min;
  if(!sweepPositioned||!Number.isFinite(inputs.backRatio)||Math.abs(inputs.backRatio-end)<1e-12)inputs.backRatio=direction===1?plan.min:plan.max;
  inputs.backRatio=Math.max(plan.min,Math.min(plan.max,inputs.backRatio));if(id==='nozzle')inputs.nozzleView='Nozzle + external waves';if(id==='fanno')inputs.fannoCondition=fannoConditions[0];sweepPlaying=true;sweepPositioned=true;sweepFinished=false;sweepDelay=700;sweepAtEnd=false;renderInputs();setSweepPressure(inputs.backRatio);solve({stream:true});
 }
 $('sweepPlay').onclick=toggleSweep;
 $('sweepRestart').onclick=()=>{stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;const p=getSweepPlan();if(p.enabled){setSweepPressure(Number($('sweepDirection').value)===1?p.min:p.max);solve({stream:true});}};
-$('pressureScrub').oninput=()=>{stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;request++;setSweepPressure(Number($('pressureScrub').value));schedule(true);};
+$('pressureScrub').onfocus=()=>{if(sweepPlaying)stopSweep();};
+$('pressureScrub').onchange=event=>{
+ const value=event.target.valueAsNumber;
+ if(!Number.isFinite(value)){syncSweep();return;}
+ stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;request++;
+ const {min,max}=getSweepPlan();
+ setSweepPressure(Math.max(min,Math.min(max,value)));
+ schedule(true);
+};
 $('sweepJump').onchange=()=>{if($('sweepJump').value==='')return;const target=Number($('sweepJump').value);stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;setSweepPressure(target);solve({stream:true});};
 $('sweepDirection').onchange=()=>{if(sweepPlaying){sweepAtEnd=false;clearTimeout(sweepTimer);if(!solvePending)sweepTimer=setTimeout(requestSweepFrame,100);}};
 $('sweepSpeed').onchange=()=>{if(sweepPlaying&&!solvePending){clearTimeout(sweepTimer);sweepTimer=setTimeout(requestSweepFrame,100);}};
@@ -2219,22 +2248,11 @@ function syncRayleighHeat(){
  if(inletBranch)inletBranch.closest('.input-group').hidden=inputs.targetMach!==1;
  let bounds;
  try{bounds=rayleighHeatBounds(inputs);}catch{return;}
- const number=$('value-q'),slider=$('range-q');
- if(!bounds||!number||!slider)return;
- const {min,max,inputMax}=bounds;
- const openEnded=inputMax>max||inputs.rayleighInput==='Heat transfer + Outlet Mach'&&!rayleighInverseSupersonic(inputs);
- const sliderMax=openEnded?Math.min(inputMax,Math.max(1000,max<inputMax?max*1.2:0,(inputs.q??0)*1.2,Math.abs(min)*2)):max;
+ const number=$('value-q');
+ if(!bounds||!number)return;
+ const {min,inputMax}=bounds;
  number.min=unitView.value(min,'kJ/kg');
  number.max=unitView.value(inputMax,'kJ/kg');
- slider.min=number.min;
- slider.max=unitView.value(sliderMax,'kJ/kg');
- slider.step='any';
- slider.value=unitView.value(inputs.q,'kJ/kg');
- const labels=slider.parentElement.querySelector('.range-labels');
- if(labels){
-  labels.firstElementChild.textContent=fmt(Number(slider.min),6);
-  labels.lastElementChild.textContent=fmt(Number(slider.max),6);
- }
 }
 
 
@@ -2357,8 +2375,7 @@ function renderExamples(){
   else inputs=structuredClone(entry.preset);
   if(id==='tube'){
    stopAnimation();
-   const slider=$('unsteadyProfileTime');
-   slider.min='0';slider.step='0.001';slider.value=entry.value==='tube-helium-air'?'0.50':entry.value==='7–10'?'0.1875':entry.value==='7–3'?'0.067':'0.133';
+   profileTimeFraction=entry.value==='tube-helium-air' ? .5 : entry.value==='7–10' ? .1875 : entry.value==='7–3' ? .067 : .133;
    if(entry.value==='7–10')plotSelection.tube='tube-profile-sine-u';
   }
   if(id==='rayleigh'&&entry.value==='4–1')plotSelection.rayleigh='rayleigh-axial-pressure';

@@ -55,23 +55,6 @@
     font-size: 14px;
     line-height: 1.3;
   }
-  #wallSetupPanel[data-compact-geometry] #wallSetupControls > .input-group:has(input[type="range"]) {
-    display: grid;
-    grid-template-columns: minmax(4.5rem, 42%) minmax(0, 1fr);
-    gap: 0 7px;
-    align-items: center;
-  }
-  #wallSetupPanel[data-compact-geometry] #wallSetupControls .input-group:has(input[type="range"]) > .input-top {
-    grid-column: 1 / -1;
-  }
-  #wallSetupPanel[data-compact-geometry] #wallSetupControls .number-wrap {
-    grid-row: 2 / span 2;
-  }
-  #wallSetupPanel[data-compact-geometry] #wallSetupControls input[type="range"],
-  #wallSetupPanel[data-compact-geometry] #wallSetupControls .range-labels {
-    grid-column: 2;
-    margin: 0;
-  }
   #wallSetupPanel[data-compact-geometry] > .wall-setup-details {
     grid-column: 2;
     padding: 0;
@@ -105,23 +88,10 @@
     align-items: center;
     gap: 0 8px;
   }
-  #wallSetupPanel[data-compact-geometry].cone-setup #wallSetupControls > .input-group:has(input[type="range"]) {
-    grid-template-columns: max-content 4.5rem minmax(4rem, 1fr);
-  }
-  #wallSetupPanel[data-compact-geometry].cone-setup #wallSetupControls .input-top,
-  #wallSetupPanel[data-compact-geometry].cone-setup #wallSetupControls > .input-group:has(input[type="range"]) > .input-top {
+  #wallSetupPanel[data-compact-geometry].cone-setup #wallSetupControls .input-top {
     grid-column: 1;
-    grid-row: 1 / span 2;
     margin: 0;
     gap: 0.3em;
-  }
-  #wallSetupPanel[data-compact-geometry].cone-setup #wallSetupControls .number-wrap {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-  }
-  #wallSetupPanel[data-compact-geometry].cone-setup #wallSetupControls input[type="range"],
-  #wallSetupPanel[data-compact-geometry].cone-setup #wallSetupControls .range-labels {
-    grid-column: 3;
   }
 }
 
