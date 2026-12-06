@@ -48,10 +48,10 @@ import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261205-wedge-base-expansion';
+import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261206-nozzle-external-ratios';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleBookPlotKey,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261204-nozzle-regime-example';
+import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-nozzle-external-ratios';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261203-geometry-controls';
 import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261205-calculator-area-input';
 import {rayleighBookInputs} from './rayleigh-book.js';
@@ -59,7 +59,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261205-wedge-base-expansion';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-nozzle-external-ratios';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=report-images';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -284,7 +284,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261205-wedge-base-expansion',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261206-nozzle-external-ratios',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1921,7 +1921,7 @@ $('exportJson').onclick=()=>{
 $('exportCsv').onclick=()=>{if(!current)return;download(exportFilename($('exportCsv'),`compressible-flow-${id}`,'csv'),'property,value,unit\n'+csvDataRows(current).map(unitView.row).map(r=>[r.label,r.value??'',r.unit].map(csvCell).join(',')).join('\n'),'text/csv');};
 
 function selectNozzleExamplePlot(){
- plotSelection.nozzle=inputs.bookExample==='8-4'?nozzleBookPlotKey:inputs.bookExample==='10-2'?'nozzle-M':'nozzle-p';
+ plotSelection.nozzle=inputs.bookExample==='10-2'?'nozzle-M':'nozzle-p';
 }
 function selectNozzleInputs(selection){
  inputs=defaults('nozzle',selection);

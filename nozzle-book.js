@@ -1,4 +1,4 @@
-import {areaMach,cdNozzlePressureRatios,isentropic,machFromArea,nozzle} from './physics.js?v=20261129-nozzle-pressure-target';
+import {areaMach,cdNozzlePressureRatios,isentropic,machFromArea} from './physics.js?v=20261129-nozzle-pressure-target';
 import {gas,positive,requireValue} from './numerics.js';
 import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 
@@ -20,8 +20,7 @@ export function normalizeNozzleSolveMode(inputs){
   return {...inputs,nozzleSolve:nozzleSolveModes[1],nozzlePressureTarget:nozzlePressureTargets.massFlow};
 }
 
-export const nozzleBookPlotKey = 'nozzle-book-pressure';
-export const nozzleBookInputs = Object.freeze({
+const nozzlePresetDefaults = {
   fluid: 'Air',
   gamma: 1.4,
   R: 287,
@@ -33,7 +32,7 @@ export const nozzleBookInputs = Object.freeze({
   nozzlePressureType: 'Stagnation pressure',
   nozzleTemperatureType: 'Stagnation temperature',
   plotProperty: 'Pressure'
-});
+};
 
 const converging = {nozzleType:'Converging',p0:500,T0:400,minAreaCm2:6};
 const cd = {areaRatio:3,p0:1216,T0:500,minAreaCm2:6};
@@ -58,8 +57,6 @@ export const nozzleExamples = [
     note:'Find the reservoir pressure for a sonic throat and a 47.42 kPa subsonic exit.'},
   {value:'8-3', label:'Design for Mach 3.5', inputs:{nozzleSolve:nozzleSolveModes[2],nozzleDesignMach:3.5,p0:1000,T0:333.15,minAreaCm2:500},
     note:'Find exit area, design mass flow and the back-pressure ranges for internal shock, overexpanded flow and underexpanded flow.'},
-  {value:'8-4', label:'Internal normal shock', inputs:{},
-    note:'Find the normal-shock location for an exit-to-throat area ratio of 3 and a back pressure of 50.66 kPa. The axial location uses the displayed nozzle contour.'},
 ];
 
 export function nozzleModeDefaults(base,selection={}){
@@ -69,12 +66,12 @@ export function nozzleModeDefaults(base,selection={}){
   const chokedPreset=selection.bookExample==='8-1b';
   const bookExample=chokedPreset?'8-1a':selection.bookExample;
   const example=nozzleExamples.find(e=>e.value===bookExample);
-  const choice=example??nozzleExamples.find(e=>e.value===(
-    nozzleType==='Converging'?'8-1a':nozzleType==='Diverging'?
-      (outletCondition==='Specified back pressure'?'8-4':sonicBranch==='subsonic'?'8-2b':'8-2a'):
-      nozzleSolve===nozzleSolveModes[1]&&!massFlow?'8-2c':nozzleSolve===nozzleSolveModes[2]?'8-3':'8-4'
-  ));
-  const inputs={...base,...nozzleBookInputs,nozzleSolve:nozzleSolveModes[0],...choice.inputs,bookExample:choice.value};
+  const specifiedDiverging=nozzleType==='Diverging'&&outletCondition==='Specified back pressure';
+  const fallback=nozzleType==='Converging'?'8-1a':nozzleType==='Diverging'?
+    (specifiedDiverging?null:sonicBranch==='subsonic'?'8-2b':'8-2a'):
+    nozzleSolve===nozzleSolveModes[1]?(massFlow?null:'8-2c'):nozzleSolve===nozzleSolveModes[2]?'8-3':'8-2a';
+  const choice=example??nozzleExamples.find(e=>e.value===fallback);
+  const inputs={...base,...nozzlePresetDefaults,nozzleSolve:nozzleSolveModes[0],...choice?.inputs,bookExample:choice?.value??''};
   if(!example&&nozzleType==='Converging–diverging'&&massFlow){
     return {...inputs,nozzleSolve,nozzlePressureTarget:nozzlePressureTargets.massFlow,bookExample:''};
   }
@@ -85,7 +82,7 @@ export function nozzleModeDefaults(base,selection={}){
   }
   if(chokedPreset)inputs.backRatio=200/500;
   if(!example&&nozzleType==='Diverging'){
-    return {...inputs,nozzleType,MIn:1,sonicBranch:outletCondition==='Specified back pressure'?'supersonic':sonicBranch,outletCondition,bookExample:''};
+    return {...inputs,nozzleType,MIn:1,sonicBranch:specifiedDiverging?'supersonic':sonicBranch,outletCondition,bookExample:''};
   }
   return inputs;
 }
@@ -161,31 +158,4 @@ export function resolveNozzleCase(raw){
       nozzleTemperatureType:'Stagnation temperature'};
   }
   return x;
-}
-
-const pressurePoints = result => result.points.map(({x, p}) => [x, p]);
-let bookProfile;
-
-export function nozzleBookPressurePlot(current) {
-  if (!bookProfile) {
-    const reference = nozzle({...nozzleBookInputs, p0: nozzleBookInputs.p0 * 1000});
-    bookProfile = pressurePoints(reference);
-  }
-  const title = 'Nozzle pressure · internal shock comparison';
-  const ratio = Number(current.backRatio.toPrecision(6));
-  return {
-    key: nozzleBookPlotKey,
-    label: title,
-    chart: {
-      title,
-      xlabel: 'Axial position x/L',
-      ylabel: 'Static pressure p/p₀₁',
-      yRange: [0, 1],
-      series: [
-        {name: `Current · pᵦ/p₀₁ = ${ratio}`, color: '#075c67', width: 3, points: pressurePoints(current)},
-        {name: 'Internal normal-shock example · pᵦ/p₀₁ = 0.5', color: '#99451c', width: 2.3, dash: '8 5', points: bookProfile}
-      ]
-    },
-    note: 'The dashed curve uses the internal normal-shock example (air, Aₑ/Aₜ = 3). Both profiles use the lab’s schematic nozzle contour and each case’s inlet stagnation pressure. A vertical jump marks a normal shock.'
-  };
 }

@@ -4,13 +4,13 @@ import {readFileSync} from 'node:fs';
 import {createContext,runInContext} from 'node:vm';
 import {calculate, defaults, inputDefinitions} from './labs.js';
 import {plotOptions} from './plot-options.js';
-import {chartSVG} from './graphics.js';
 import {createUnitView} from './unit-system.js';
-import {nozzleBookInputs, nozzleBookPlotKey, nozzleExamples, nozzleModeDefaults, nozzleSolveModes, nozzleDesignTargets, nozzlePressureTargets, nozzleSizingInputs, normalizeNozzleSolveMode} from './nozzle-book.js';
+import {nozzleExamples, nozzleModeDefaults, nozzleSolveModes, nozzleDesignTargets, nozzlePressureTargets, nozzleSizingInputs, normalizeNozzleSolveMode} from './nozzle-book.js';
 import {nozzleBackPressureInputs, nozzleBackPressureBranches, nozzleFlowRegimes} from './nozzle-back-pressure.js';
 
-function plots(overrides = {}) {
-  return plotOptions(calculate('nozzle', {...defaults('nozzle'), ...nozzleBookInputs, ...overrides}));
+function flowCase(overrides = {}) {
+  const x = nozzleModeDefaults(defaults('nozzle'), {bookExample:'8-2a'});
+  return calculate('nozzle', {...x, p0:101.32, T0:400, backRatio:0.5, ...overrides});
 }
 
 function shockPosition(points) {
@@ -21,36 +21,21 @@ function shockPosition(points) {
   return points[index][0];
 }
 
-test('example 8–4 matches its fixed pressure profile and draws coincident curves once', () => {
-  const [comparison] = plots();
-  assert.equal(comparison.key, nozzleBookPlotKey);
-  assert.equal(comparison.chart.series.length, 1);
-  const [book] = comparison.chart.series;
-  assert.ok(Math.abs(book.points.at(-1)[1] - 0.5) < 1e-9);
-  assert.ok(shockPosition(book.points) < 1);
-  const view = chartSVG(comparison.chart);
-  assert.equal(view.axis.ymin, 0);
-  assert.equal(view.axis.ymax, 1);
-  assert.match(comparison.note, /coincide/);
-});
-
-test('raising back pressure moves the current shock upstream while the example stays fixed', () => {
-  const reference = plots()[0].chart.series[0].points;
-  const [live, book] = plots({backRatio: 0.6})[0].chart.series;
-  assert.deepEqual(book.points, reference);
-  assert.ok(shockPosition(live.points) < shockPosition(book.points));
-  assert.ok(Math.abs(live.points.at(-1)[1] - 0.6) < 1e-9);
-  const changedGas = plots({fluid: 'Helium (He)', gamma: 1.667, R: 2077, areaRatio: 2, p0: 220})[0];
-  assert.deepEqual(changedGas.chart.series[1].points, reference);
-});
-
-test('the axial comparison stays available during combined-view playback, apart from external-only and other geometries', () => {
-  const combined = plots({nozzleView: 'Nozzle + external waves', backRatio: 0.02});
-  assert.equal(combined[0].key, nozzleBookPlotKey);
-  assert.equal(combined[0].chart.series[0].points.at(-1)[0], 1);
-  assert.ok(combined.some(o => o.key === 'external-M'));
-  for (const overrides of [{nozzleView: 'External waves'}, {nozzleType: 'Converging'}, {nozzleType: 'Diverging'}]) {
-    assert.ok(!plots(overrides).some(o => o.key === nozzleBookPlotKey));
+test('Nozzle plots show the current axial pressure profile without a reference shock case', () => {
+  const profile = data => plotOptions(data).find(plot => plot.key === 'nozzle-p');
+  const current = flowCase(), higherPressure = flowCase({backRatio:0.6});
+  assert.equal(profile(current).chart.series.length, 1);
+  assert.equal(profile(higherPressure).chart.series.length, 1);
+  const a = profile(current).chart.series[0].points;
+  const b = profile(higherPressure).chart.series[0].points;
+  assert.ok(shockPosition(b) < shockPosition(a));
+  near(a.at(-1)[1], current.result.backPressure / 1000, 1e-8);
+  near(b.at(-1)[1], higherPressure.result.backPressure / 1000, 1e-8);
+  for (const nozzleView of ['Internal flow', 'Nozzle + external waves', 'External waves']) {
+    const options = plotOptions(flowCase({nozzleView, backRatio:.02}));
+    assert.ok(!options.some(o => o.key === 'nozzle-book-pressure'));
+    assert.equal(options.some(o => o.key === 'nozzle-p'), nozzleView !== 'External waves');
+    assert.equal(options.some(o => o.key === 'external-M'), nozzleView !== 'Internal flow');
   }
 });
 
@@ -77,7 +62,7 @@ test('Nozzle station properties sit below the visualization and replace repeated
   assert.equal(relations.nextElementSibling,results);
 
   const labels=data=>view.resultSidebarRows(data).map(row=>row.label);
-  const design=bookCase('8-3'),flow=bookCase('8-4'),converging=bookCase('8-1a');
+  const design=bookCase('8-3'),flow=flowCase(),converging=bookCase('8-1a');
   for(const data of [design,flow,converging]){
     const sidebar=labels(data);
     for(const label of ['Exit Mach','Exit static pressure','Exit temperature','Throat Mach','Inlet Mach'])
@@ -90,6 +75,20 @@ test('Nozzle station properties sit below the visualization and replace repeated
   assert.ok(labels(design).includes('Exit area'));
   for(const label of ['Design pressure ratio','Back pressure for perfect expansion','Back pressure at onset of choking'])
     assert.ok(!labels(design).includes(label),label);
+});
+
+test('Nozzle station table reports the local stagnation pressure and common stagnation temperature',()=>{
+  const unshocked=bookCase('8-3').result,shocked=flowCase().result;
+  assert.ok(shocked.p02p01<1);
+  for (const result of [unshocked,shocked]) {
+    const {rows}=result.referenceTable;
+    const pressure=rows.find(row=>row.label==='Stagnation pressure (kPa)').values;
+    const temperature=rows.find(row=>row.label==='Stagnation temperature (K)').values;
+    near(pressure[0],result.p0/1000,1e-8);
+    near(pressure[1],result.p0/1000,1e-8);
+    near(pressure[2],result.p02p01*result.p0/1000,1e-8);
+    assert.deepEqual(temperature,[result.T0,result.T0,result.T0]);
+  }
 });
 
 test('The area-ratio example computes the supersonic exit state from the textbook inputs',()=>{
@@ -144,8 +143,8 @@ test('Example 10–2 switches nozzle regimes without a pressure input',()=>{
   assert.ok(!converging.find(f=>f.key==='nozzleBackPressureInput').options.includes(nozzleBackPressureInputs.regime));
 });
 
-test('Chapter 8 presets reproduce the converging, choked throat and internal-shock examples',()=>{
-  assert.deepEqual(nozzleExamples.map(e=>e.value),['10-1','10-2','8-1a','8-2a','8-2b','8-2c','8-3','8-4']);
+test('Chapter 8 presets list the remaining examples and reproduce the converging and choked throat cases',()=>{
+  assert.deepEqual(nozzleExamples.map(e=>e.value),['10-1','10-2','8-1a','8-2a','8-2b','8-2c','8-3']);
   const a=bookCase('8-1a').result,choked=bookCase('8-1b'),b=choked.result;
   assert.equal(choked.inputs.bookExample,'8-1a');
   assert.equal(b.backRatio,0.4);
@@ -165,9 +164,6 @@ test('Chapter 8 presets reproduce the converging, choked throat and internal-sho
     near(result.referenceTable.rows[1].values[1],642.391,.002);
     near(result.referenceTable.rows[2].values[1],416.667,.001);
   }
-  const shock=bookCase('8-4');
-  near(shock.result.AsAt,2.33973,.00001);near(shock.result.Me,.38034,.00001);
-  assert.ok(shock.shockDetails.length);
 });
 
 test('The chapter inverse cases recalculate from changed known data and expose their solved outputs',()=>{
@@ -248,13 +244,13 @@ test('Absolute back pressure reproduces ratio input and reports the actual solve
 });
 
 test('External nozzle summaries keep exit static pressure next to the specified back pressure',()=>{
-  const id='nozzle',base=nozzleModeDefaults(defaults(id),{bookExample:'8-4'});
+  const id='nozzle';
   for(const nozzleView of ['Internal flow','Nozzle + external waves','External waves']){
     for(const pressureInput of [
       {nozzleBackPressureInput:nozzleBackPressureInputs.ratio,backRatio:.2},
       {nozzleBackPressureInput:nozzleBackPressureInputs.absolute,nozzleAbsoluteBackPressure:20.264},
     ]){
-      const {rows,result}=calculate(id,{...base,...pressureInput,nozzleView});
+      const {rows,result}=flowCase({...pressureInput,nozzleView});
       const back=rows.findIndex(r=>r.label==='Back pressure');
       assert.ok(back>=0);
       const [pb,pe]=rows.slice(back,back+2);
@@ -269,6 +265,36 @@ test('External nozzle summaries keep exit static pressure next to the specified 
       }
     }
   }
+});
+
+test('External nozzle summaries reference the inlet stagnation state for pressure, temperature and density',()=>{
+  const base={...defaults('nozzle'),nozzleSolve:nozzleSolveModes[2],nozzleDesignMach:2.5,
+    nozzlePressureType:'Static pressure',nozzleTemperatureType:'Static temperature',p0:101,T0:300};
+  const get=(data,label)=>data.rows.find(row=>row.label===label);
+  for (const nozzleView of ['Nozzle + external waves','External waves']) {
+    const design=calculate('nozzle',{...base,nozzleView});
+    const shock=flowCase({nozzleView,backRatio:0.2});
+    assert.equal(design.result.external.status,'matched');
+    assert.equal(shock.result.external.status,'shock');
+    for (const data of [design,shock]) {
+      const {p0,T0,R,external:{outlet}}=data.result;
+      const pressure=get(data,'External static pressure ratio');
+      const temperature=get(data,'External static temperature ratio');
+      const density=get(data,'External density ratio');
+      assert.equal(pressure.unit,'p/p₀, inlet');
+      assert.equal(temperature.unit,'T/T₀, inlet');
+      assert.equal(density.unit,'ρ/ρ₀, inlet');
+      near(pressure.value,outlet.p/p0,1e-12);
+      near(temperature.value,outlet.T/T0,1e-12);
+      near(density.value,pressure.value/temperature.value,1e-12);
+      near(get(data,'External density').value,outlet.rho,1e-12);
+      assert.equal(createUnitView('US').row(pressure).value,pressure.value);
+      assert.equal(createUnitView('US').row(temperature).value,temperature.value);
+      assert.equal(createUnitView('US').row(density).value,density.value);
+    }
+    assert.ok(shock.result.external.outlet.p0<shock.result.p0);
+  }
+  assert.equal(get(calculate('nozzle',{...base,nozzleView:'Internal flow'}),'External density ratio'),undefined);
 });
 
 test('Static inlet with absolute back pressure retains both branches when both exist',()=>{
@@ -302,7 +328,7 @@ test('Static inlet with absolute back pressure retains both branches when both e
 
 test('Nozzle modes select the corresponding chapter defaults',()=>{
   const base=defaults('nozzle');
-  for(const [selection,example]of [[{},'8-4'],[{nozzleType:'Converging'},'8-1a'],
+  for(const [selection,example]of [[{},'8-2a'],[{nozzleType:'Converging'},'8-1a'],
     [{nozzleSolve:nozzleSolveModes[1]},'8-2c'],[{nozzleSolve:nozzleSolveModes[2]},'8-3']]){
     assert.equal(nozzleModeDefaults(base,selection).bookExample,example);
   }

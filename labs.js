@@ -2,7 +2,7 @@ import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculat
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261204-nozzle-regime-example';
+import {nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,nozzleSolveModes,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-nozzle-external-ratios';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleHasSpecifiedBackPressure,nozzleUsesAbsoluteBackPressure,nozzleFlowRegimes,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261204-nozzle-regime-example';
 import {linearizedTube,movingShockSonicMach,tubeSolutionMethods} from './linearized-tube.js?v=20261201-shock-tube-gases';
 import {finiteTubeMode,finiteTubeFields,solveFiniteTube,closedPistonMode,closedPistonFields,solveClosedPiston,solveSingleStagePiston,solveClosedValve,expansionRaySpeeds,sinusoidalExperiment,sinusoidalFields,solveSinusoidalPiston} from './finite-tube.js?v=20261201-full-two-gas-tube';
@@ -784,6 +784,8 @@ export function calculate(id,x,publishedPressure){
    {label:'Mach number',values:stations.map(z=>z.M)},
    {label:'Static pressure (kPa)',values:stations.map(z=>z.P/1000)},
    {label:'Static temperature (K)',values:stations.map(z=>z.T)},
+   {label:'Stagnation pressure (kPa)',values:stations.map(z=>z.P*p.isentropic(z.M,g).p0p/1000)},
+   {label:'Stagnation temperature (K)',values:stations.map(()=>result.T0)},
   ]};
   if(nozzleUsesFlowRegime(x)&&x.nozzleFlowRegime===nozzleFlowRegimes.internalShock)
    result.referenceTable.note='The back-pressure ratio is set at the midpoint of the internal-shock range.';
@@ -816,7 +818,21 @@ export function calculate(id,x,publishedPressure){
    const jet=externalJet({M:result.Me,p:result.exitPressure,T:result.exitTemperature,pb:ambient,gamma:g,R:result.R});result.external=jet;
    rows=specified?[...exitSummary]:[...exitSummary,...exitProperties];
    rows.push(row('Ambient pressure',ambient/1000,'kPa'),row('Ambient-to-exit pressure',jet.ratio,'pₐ/pₑ'));
-   if(jet.outlet){rows.push(row('External flow turn · upper lip',p.deg(jet.theta),'°'),row('External Mach',jet.outlet.M),row('External static pressure',jet.outlet.p/1000,'kPa'),row('External temperature',jet.outlet.T,'K'),row('External density',jet.outlet.rho,'kg/m³'),row('External speed',jet.outlet.u,'m/s'),row('External total-pressure recovery',jet.p02p01,'p₀₂/p₀ₑ'),row('Overall total-pressure recovery',result.p02p01*jet.p02p01,'p₀₂/p₀, inlet'));}
+   if(jet.outlet){
+    const outlet=jet.outlet,inletStagnationDensity=result.p0/(result.R*result.T0);
+    rows.push(
+     row('External flow turn · upper lip',p.deg(jet.theta),'°'),
+     row('External Mach',outlet.M),
+     row('External static pressure',outlet.p/1000,'kPa'),
+     row('External static pressure ratio',outlet.p/result.p0,'p/p₀, inlet'),
+     row('External temperature',outlet.T,'K'),
+     row('External static temperature ratio',outlet.T/result.T0,'T/T₀, inlet'),
+     row('External density',outlet.rho,'kg/m³'),
+     row('External density ratio',outlet.rho/inletStagnationDensity,'ρ/ρ₀, inlet'),
+     row('External speed',outlet.u,'m/s'),
+     row('External total-pressure recovery',jet.p02p01,'p₀₂/p₀ₑ'),
+     row('Overall total-pressure recovery',result.p02p01*jet.p02p01,'p₀₂/p₀, inlet'));
+   }
    if(jet.beta!==null)rows.push(row('External shock angle β',p.deg(jet.beta),'°'));
    if(jet.status==='expansion')rows.push(row('Fan head angle · upper lip',p.deg(jet.head),'°'),row('Fan tail angle · upper lip',p.deg(jet.tail),'°'));
    if(jet.weakPressureLimit)rows.push(row('Weak attached pressure limit',jet.weakPressureLimit,'pₐ/pₑ'));

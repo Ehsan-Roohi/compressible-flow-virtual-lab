@@ -1,7 +1,6 @@
 import {nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {tubeComparisonNote} from './linearized-tube.js?v=20261201-shock-tube-gases';
 import {tubeSimilarityProfile} from './tube-input.js?v=20261201-shock-tube-gases';
-import {nozzleBookPressurePlot} from './nozzle-book.js?v=20261120-example-sequence';
 import {analyticalTubeContactPosition,finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity,tubeCellCenter} from './finite-tube.js?v=20261201-full-two-gas-tube';
 import {mixedTubeCellAt} from './tube-multigas.js?v=20261201-full-two-gas-tube';
 import {multiRampPlot} from './multi-ramp-inlet.js?v=20261117-multi-inlet';
@@ -48,16 +47,6 @@ function finiteMapOptions(r){
  return options;
 }
 // Each selectable property has its own units and axis. Unavailable states are omitted.
-// Coincident comparison curves use one line while retaining the book comparison.
-function comparisonPlot(option){
- const [current,reference]=option.chart.series;
- if(!reference||current.points.length!==reference.points.length||
-  !current.points.every(([x,y],i)=>Math.abs(x-reference.points[i][0])<1e-10&&
-   Math.abs(y-reference.points[i][1])<1e-9*Math.max(1,Math.abs(y))))return option;
- return {...option,note:'The current profile and the textbook reference coincide.',
-  chart:{...option.chart,series:[{...current,name:'Current and textbook reference'}]}};
-}
-
 function basePlotOptions(d,time=.001){
  if(d.result.multiRamp)return [{key:'multi-inlet-p-theta',label:'Pressure–deflection diagram',chart:multiRampPlot(d.result),note:'θ is absolute to horizontal. A normal shock increases pressure without changing flow direction.'}];
  if(d.result.ramjet)return ramjetPlots(d.result).filter(p=>p.key==='inlet-p-theta');
@@ -120,10 +109,10 @@ function basePlotOptions(d,time=.001){
    options.at(-1).note='Cone surface → downstream side of shock · reference state 2: immediately behind shock';
   }
  }else if(id==='nozzle'){
-  if(r.nozzleType==='cd' && x.nozzleView!=='External waves') options.unshift(comparisonPlot(nozzleBookPressurePlot(r)));
   if(r.external){const j=r.external,exp=j.status==='expansion',samples=exp?j.samples.map(z=>[deg(z.theta),z]):j.outlet?[[0,j.inlet],[.5,j.inlet],[.5,j.outlet],[1,j.outlet]]:[[0,j.inlet],[1,j.inlet]];
    family('external-',exp?'Flow turn θ (°)':'Across local wave · schematic coordinate',samples,[['M','External Mach','M',s=>s.M],['p','External pressure','p (kPa)',s=>s.p/1000],['T','External temperature','T (K)',s=>s.T],['rho','External density','ρ (kg/m³)',s=>s.rho],['u','External speed','u (m/s)',s=>s.u],['p0','External stagnation pressure','p₀ (kPa)',s=>s.p0/1000],['T0','External stagnation temperature','T₀ (K)',s=>s.T0]]);
-  }else{
+  }
+  if(!r.external||x.nozzleView==='Nozzle + external waves'){
    family('nozzle-','Axial position x/L',r.points.map(s=>[s.x,s]),[['M','Mach number','M',s=>s.M],['p','Static pressure','p (kPa)',s=>s.P/1000],['T','Static temperature','T (K)',s=>s.T],['rho','Density','ρ (kg/m³)',s=>s.rho],['u','Flow speed','u (m/s)',s=>s.u],['a','Speed of sound','a (m/s)',s=>Math.sqrt(g*R*s.T)],['p0','Stagnation pressure','p₀ (kPa)',s=>s.P*isentropic(s.M,g).p0p/1000],['T0','Stagnation temperature','T₀ (K)',s=>s.T*isentropic(s.M,g).T0T],['area','Cross-sectional area','A (cm²)',s=>s.area*1e4],['mass','Mass flow rate','ṁ (kg/s)',s=>s.massFlow]]);
   }
  }else if(id==='balances'){

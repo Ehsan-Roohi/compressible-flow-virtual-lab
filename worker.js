@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261205-wedge-base-expansion';
+import {calculate} from './labs.js?v=20261206-nozzle-external-ratios';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261205-calculator-sonic-reference';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 
