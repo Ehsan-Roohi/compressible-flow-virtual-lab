@@ -1,5 +1,5 @@
-import {calculate} from './labs.js?v=20261206-reflected-temperature';
-import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261205-calculator-sonic-reference';
+import {calculate} from './labs.js?v=20261206-oblique-downstream-mach';
+import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 
 // Coalesce queued slider changes and discard superseded online lookups.

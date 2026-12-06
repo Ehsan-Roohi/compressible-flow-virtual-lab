@@ -1,4 +1,4 @@
-import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,calculatorObliqueRatioField,obliqueRatioInput,resolveCalculatorMach} from './appendix-calculator.js?v=20261205-calculator-sonic-reference';
+import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,calculatorObliqueRatioField,obliqueRatioInput,resolveCalculatorMach} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
 import {designMinimumLengthNozzle,nozzleMocExamples,nozzleMocMethods,nozzleMocStarts,nozzleMocTargets,nozzleMocTargetValues,nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
@@ -119,6 +119,7 @@ export const labs={
   input('calculatorTurn','Flow deflection angle',10,0,90,.1,'θ (°)'),
   input('calculatorObliqueBeta','Wave angle',40,0,90,.1,'β (°)'),
   input('calculatorObliqueNormalMach','Upstream normal Mach number',1.3,1,50,.01,'M₁ₙ'),
+  input('calculatorObliqueDownstreamMach','Downstream Mach number',1.5,0,50,.01,'M₂'),
   {key:'calculatorConeGiven',label:'Known input',value:conicalInputs.cone,options:Object.values(conicalInputs)},
   input('calculatorConeAngle','Cone half-angle',20,.1,69.9,.1,'θ꜀ (°)'),
   input('calculatorConeBeta','Wave angle',45,.1,89.9,.1,'β (°)'),
@@ -470,6 +471,7 @@ export function inputDefinitions(id,x={}){
   const ratioField=mode===calculatorModes.oblique?calculatorObliqueRatioField(x):null;
   const obliqueField={
    [obliqueInputs.wave]:'calculatorObliqueBeta',[obliqueInputs.normalMach]:'calculatorObliqueNormalMach',
+   [obliqueInputs.downstreamMach]:'calculatorObliqueDownstreamMach',
   }[x.calculatorObliqueGiven]??'calculatorTurn';
   const coneField={
    [conicalInputs.wave]:'calculatorConeBeta',[conicalInputs.surfaceMach]:'calculatorConeSurfaceMach',
@@ -482,7 +484,7 @@ export function inputDefinitions(id,x={}){
   const fields=labs.foundations.inputs
    .filter(f=>f.key==='calculatorMode'||f.key==='T1'||f.key==='p1'||visibleFields.includes(f.key)||f.key==='M'&&!inverse)
    .map(f=>f.key===ratioField?.key?ratioField:f.key==='M'?{...expandedInput(id,f),...range,sliderMin:range.min,sliderMax:range.max,
-      ...(mode===calculatorModes.normal?{label:'Upstream Mach number',unit:'M₁'}:{})}:f);
+      ...([calculatorModes.normal,calculatorModes.oblique].includes(mode)?{label:'Upstream Mach number',unit:'M₁'}:{})}:f);
   const [calculation,...remaining]=fields;
   const obliqueFields=mode===calculatorModes.oblique?remaining.filter(f=>visibleFields.includes(f.key)):[];
   return groupStationInputs(stateInputFields(id,x,[calculation,

@@ -267,6 +267,37 @@ test('oblique calculator selects a branch and recovers it from wave angle or nor
   }
 });
 
+test('oblique calculator recovers the shock from the specified upstream and downstream Mach numbers',()=>{
+  const mode=calculatorModes.oblique;
+  for(const [known,title] of [[obliqueInputs.weak,'Weak shock'],[obliqueInputs.strong,'Strong shock']]){
+    const original=run(mode,{M:2.5,gamma:1.3,calculatorTurn:12,calculatorObliqueGiven:known});
+    const inverse=changeCalculatorObliqueGiven(original.inputs,obliqueInputs.downstreamMach);
+    near(inverse.calculatorObliqueDownstreamMach,original.result.s2.M);
+    const solved=calculate('foundations',inverse);
+    assert.equal(solved.result.calculatorComparisons[0].title,title);
+    near(solved.result.s1.M,original.result.s1.M);
+    near(solved.result.s2.M,original.result.s2.M,1e-10);
+    near(solved.result.calculatorSections[0].rows[0].value,12);
+    near(solved.result.calculatorSections[1].rows[0].value,original.result.calculatorSections[1].rows[0].value);
+    const angular=changeCalculatorObliqueGiven(inverse,obliqueInputs.wave);
+    near(calculate('foundations',angular).result.s2.M,original.result.s2.M,1e-10);
+  }
+
+  const machInputs=M2=>({M:2,calculatorObliqueGiven:obliqueInputs.downstreamMach,calculatorObliqueDownstreamMach:M2});
+  const fixedM=M2=>run(mode,machInputs(M2));
+  const normalLimit=Math.sqrt(1.8/5.4);
+  near(fixedM(normalLimit).result.calculatorSections[1].rows[0].value,90);
+  near(fixedM(2).result.calculatorSections[1].rows[0].value,30);
+  near(fixedM(1).result.s2.M,1,1e-10);
+  for(const value of [0,.5,2.1,NaN])assert.throws(()=>fixedM(value),/Downstream Mach number M₂ must be between/);
+
+  const base=defaults('foundations');
+  const link=makeCaseLink('https://example.com/','foundations',{...base,calculatorMode:mode,...machInputs(1.5)},'SI');
+  const token=new URLSearchParams(new URL(link).hash.split('?')[1]).get('case');
+  const restored=restoreCaseInputs(base,readCaseLink(token).inputs);
+  near(calculate('foundations',restored).result.s2.M,1.5,1e-10);
+});
+
 test('oblique calculator recovers the upstream Mach from each shock ratio and the wave angle',()=>{
   const base={...defaults('foundations'),calculatorMode:calculatorModes.oblique};
   for(const [known,ratio] of [[obliqueInputs.pressure,13/6],[obliqueInputs.density,12/7],[obliqueInputs.temperature,91/72]]){
@@ -447,6 +478,7 @@ test('shock input menus show only the numeric field relevant to the selected rel
     [calculatorModes.oblique,'calculatorObliqueGiven',[
       [obliqueInputs.weak,'calculatorTurn'],[obliqueInputs.strong,'calculatorTurn'],
       [obliqueInputs.wave,'calculatorObliqueBeta'],[obliqueInputs.normalMach,'calculatorObliqueNormalMach'],
+      [obliqueInputs.downstreamMach,'calculatorObliqueDownstreamMach'],
     ]],
     [calculatorModes.conical,'calculatorConeGiven',[
       [conicalInputs.cone,'calculatorConeAngle'],[conicalInputs.wave,'calculatorConeBeta'],

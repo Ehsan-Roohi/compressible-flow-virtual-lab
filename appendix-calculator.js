@@ -195,7 +195,7 @@ export function changeCalculatorKnownInput(x,selection){
 
 export const obliqueInputs={
   weak:'Turn angle (weak shock)',strong:'Turn angle (strong shock)',
-  wave:'Wave angle',normalMach:'Upstream normal Mach number M₁ₙ',
+  wave:'Wave angle',normalMach:'Upstream normal Mach number M₁ₙ',downstreamMach:inverseInputs.downstreamMach.label,
   pressure:inverseInputs.shockPressure.label,density:inverseInputs.shockDensity.label,temperature:inverseInputs.shockTemperature.label,
 };
 const obliqueRatioKeys=new Map([
@@ -210,8 +210,8 @@ export {obliqueRatioInput};
 
 export function changeCalculatorObliqueGiven(x,selection){
   const next={...x,calculatorObliqueGiven:selection};
-  const ratioKey=obliqueRatioKeys.get(selection);
-  if(!ratioKey&&!obliqueRatioKeys.has(x.calculatorObliqueGiven))return next;
+  const usesResolvedState=given=>given===obliqueInputs.downstreamMach||obliqueRatioKeys.has(given);
+  if(!usesResolvedState(selection)&&!usesResolvedState(x.calculatorObliqueGiven))return next;
 
   const g=x.gamma??1.4;
   let M,jump;
@@ -219,7 +219,12 @@ export function changeCalculatorObliqueGiven(x,selection){
     M=resolveCalculatorMach(x);
     jump=obliqueJumpFromInput(M,g,x,shockLimit(M,g)).jump;
   }catch{/* An invalid or detached state cannot seed the equivalent input. */}
-  if(ratioKey){
+  const ratioKey=obliqueRatioKeys.get(selection);
+  if(selection===obliqueInputs.downstreamMach){
+    const range=calculatorMachRange(calculatorModes.oblique);
+    next.M=containsRatio(range,M)?M:2;
+    next.calculatorObliqueDownstreamMach=jump?.M2??next.M;
+  }else if(ratioKey){
     const beta=jump?.beta??rad(40);
     next.calculatorObliqueBeta=deg(beta);
     const normalMach=Math.max(1,(jump?M:2)*Math.sin(beta));
@@ -381,6 +386,14 @@ function obliqueMachPlots(M,g,theta){
   }));
 }
 
+function obliqueJumpAtBeta(M,g,beta,limit){
+  const machWave=beta===limit.mu;
+  const theta=machWave||beta===Math.PI/2?0:Math.max(0,turnAngle(M,beta,g));
+  const jump=normalShock(machWave?1:Math.max(1,M*Math.sin(beta)),g);
+  return {...jump,beta,theta,M2:machWave?M:jump.M2/Math.sin(beta-theta),
+    branch:beta<=limit.beta?'weak':'strong'};
+}
+
 function obliqueJumpFromInput(M,g,x,limit){
   const known=x.calculatorObliqueGiven??obliqueInputs.weak;
   if(known===obliqueInputs.weak||known===obliqueInputs.strong){
@@ -391,7 +404,15 @@ function obliqueJumpFromInput(M,g,x,limit){
     return {theta:rad(theta),jump:obliqueShock(M,rad(theta),g,branch)};
   }
   let beta;
-  if(known===obliqueInputs.normalMach){
+  if(known===obliqueInputs.downstreamMach){
+    const min=normalShock(M,g).M2,max=M;
+    const target=x.calculatorObliqueDownstreamMach;
+    requireValue(containsRatio({min,max},target),
+      `Downstream Mach number M₂ must be between ${Number(min.toPrecision(9))} and ${max} for the specified upstream Mach number.`);
+    // At fixed M₁, stronger compression at increasing β decreases M₂.
+    beta=sameEndpoint(target,min)?Math.PI/2:sameEndpoint(target,max)?limit.mu:
+      bisect(angle=>obliqueJumpAtBeta(M,g,angle,limit).M2-target,limit.mu,Math.PI/2,{ftol:0}).value;
+  }else if(known===obliqueInputs.normalMach){
     const n=x.calculatorObliqueNormalMach;
     requireValue(Number.isFinite(n)&&n>=1&&n<=M,'Upstream normal Mach number must be between 1 and the inlet Mach number.');
     beta=Math.asin(n/M);
@@ -401,9 +422,8 @@ function obliqueJumpFromInput(M,g,x,limit){
       'The wave angle must lie between the inlet Mach angle and 90°.');
     beta=Math.max(limit.mu,rad(wave));
   }
-  const theta=Math.max(0,turnAngle(M,beta,g));
-  const jump=normalShock(Math.max(1,M*Math.sin(beta)),g);
-  return {theta,jump:{...jump,beta,theta,M2:jump.M2/Math.sin(beta-theta),branch:beta<=limit.beta?'weak':'strong'}};
+  const jump=obliqueJumpAtBeta(M,g,beta,limit);
+  return {theta:jump.theta,jump};
 }
 
 function shockCalculator(inlet,g,R,oblique){
