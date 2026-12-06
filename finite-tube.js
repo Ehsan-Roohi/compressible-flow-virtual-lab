@@ -12,8 +12,8 @@ import {writeHllcFlux} from './tube-flux.js';
 export const finiteTubeMode = 'Finite tube · closed ends';
 export const finiteTubeFields = [
  {key:'tubeDomain',label:'Tube model',value:'Before wall reflections',options:['Before wall reflections',finiteTubeMode]},
- {key:'finiteDriverLength',label:'Driver length · left of diaphragm',value:4,min:.1,max:20,step:.1,unit:'m'},
- {key:'finiteDrivenLength',label:'Driven length · right of diaphragm',value:6,min:.1,max:20,step:.1,unit:'m'},
+ {key:'finiteDriverLength',label:'Driver length',value:4,min:.1,max:20,step:.1,unit:'m'},
+ {key:'finiteDrivenLength',label:'Driven length',value:6,min:.1,max:20,step:.1,unit:'m'},
  {key:'finiteValveLength',label:'Initial valve tube length',value:6,min:.1,max:100000,sliderMax:30,step:.1,unit:'m'},
  {key:'finiteEndTime',label:'Simulation end time',value:30,min:1,max:100,step:1,unit:'ms'},
  {key:'finiteCells',label:'Computational cells',value:600,min:160,max:1200,step:20,unit:'cells',help:'Number of cells used to divide the gas along the tube. More cells resolve wave fronts more sharply and take longer to compute.'}

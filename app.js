@@ -6,7 +6,7 @@ import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js?v=202
 import {changeWedgeInput,wedgeKnownInputs,wedgeBaseModels} from './wedge-cone.js?v=20261205-wedge-base-expansion';
 import {groupTubeResults} from './tube-result-groups.js?v=20261201-contact-interaction';
 import {tubeComparisonNote} from './linearized-tube.js?v=20261201-shock-tube-gases';
-import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261201-full-two-gas-tube';
+import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261206-tube-length-labels';
 import {endSelection,hasOpenEnd,tubeEndField,tubeEndKeys} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
 import {tubeDriverGas} from './tube-input.js?v=20261201-shock-tube-gases';
 import {valveExperiment} from './valve-closure.js';
@@ -59,7 +59,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime} from './nozzle-back-pressure.js?v=20261206-known-nozzle-shock';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-known-nozzle-shock';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-tube-length-labels';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=report-images';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -284,7 +284,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261206-known-nozzle-shock',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261206-tube-length-labels',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
