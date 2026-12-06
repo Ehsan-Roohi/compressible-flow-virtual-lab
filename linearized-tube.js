@@ -35,18 +35,20 @@ export function linearizedTube(x,nonlinear){
   trajectory('Linearized · left acoustic wave',linear.leftSpeed,'#bc621b','7 4'),
   trajectory('Linearized · right acoustic wave',linear.rightSpeed,'#bc621b','7 4')
  ];
+ // To first order, dh₀ = dp/ρ + u₀ du in the laboratory frame.
+ const linearKineticChange=u0*(linear.velocity-u0);
+ const nonlinearKineticChange=nonlinear?(nonlinear.u**2-u0**2)/2:0;
  const rows=[
   {label:'Intermediate pressure',unit:'kPa',linear:linear.pressure/1000,nonlinear:nonlinear?nonlinear.p/1000:null},
   {label:'Intermediate velocity',unit:'m/s',linear:linear.velocity,nonlinear:nonlinear?.u??null},
   {label:'Left wave speed · acoustic / fan head',unit:'m/s',linear:linear.leftSpeed,nonlinear:nonlinear?.head??null},
   {label:'Right wave speed · acoustic / shock',unit:'m/s',linear:linear.rightSpeed,nonlinear:nonlinear?.shockSpeed??null},
-  // The isentropic acoustic perturbation satisfies dh = dp/ρ in each chamber.
-  {label:'Static enthalpy change across the left-going wave Δh',unit:'kJ/kg',
-   linear:(linear.pressure/pLeft-1)*driver.R*x.T4/1000,
-   nonlinear:nonlinear?driver.cp*(nonlinear.T3-x.T4)/1000:null},
-  {label:'Static enthalpy change across the right-going wave Δh',unit:'kJ/kg',
-   linear:(linear.pressure/pRight-1)*R1*x.T1/1000,
-   nonlinear:nonlinear?g1*R1/(g1-1)*(nonlinear.T2-x.T1)/1000:null}
+  {label:'Stagnation enthalpy change across the left-going wave Δh₀',unit:'kJ/kg',
+   linear:((linear.pressure/pLeft-1)*driver.R*x.T4+linearKineticChange)/1000,
+   nonlinear:nonlinear?(driver.cp*(nonlinear.T3-x.T4)+nonlinearKineticChange)/1000:null},
+  {label:'Stagnation enthalpy change across the right-going wave Δh₀',unit:'kJ/kg',
+   linear:((linear.pressure/pRight-1)*R1*x.T1+linearKineticChange)/1000,
+   nonlinear:nonlinear?(g1*R1/(g1-1)*(nonlinear.T2-x.T1)+nonlinearKineticChange)/1000:null}
  ];
  return {...linear,end,note,driverGas:driver,rows,chart:{title:nonlinear?'Wave trajectories · method comparison':'Linearized wave trajectories',xlabel:'Position x (m)',ylabel:'Time t (ms)',series}};
 }

@@ -64,14 +64,14 @@ test('unsteady modes show laboratory enthalpy changes and spatial profiles',()=>
  ];
  for(const [inputs,expected] of modes){
   const d=calculate('tube',inputs);
-  const changes=d.rows.filter(row=>row.label.includes('Δh₀'));
+  const changes=d.rows.filter(row=>row.label.includes('Δh₀ (behind − ahead)'));
   const values=expected(d);
   assert.equal(changes.length,values.length);
   changes.forEach((row,i)=>near(row.value,values[i]));
   const time=d.result.twoStagePiston?(d.result.delay+d.result.catchTime)/2:.001;
   const profiles=plotOptions(d,time).filter(plot=>plot.key.startsWith('tube-profile-'));
   assert.equal(profiles.length,10);
-  assert.ok(profiles.some(plot=>plot.key==='tube-profile-enthalpy'));
+  assert.ok(profiles.some(plot=>plot.key==='tube-profile-enthalpy'&&plot.chart.ylabel==='Δh₀ (kJ/kg)'));
   const points=profiles.find(plot=>plot.key==='tube-profile-h0').chart.series[0].points;
   assert.ok(points.every(([x,y],i)=>Number.isFinite(y)&&(!i||x>=points[i-1][0])));
   if(d.result.twoStagePiston)assert.equal(points.filter(([x,y],i)=>i&&x===points[i-1][0]&&y!==points[i-1][1]).length,2);

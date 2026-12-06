@@ -13,15 +13,18 @@ import {simulateMixedTube} from './tube-multigas.js';
 const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tolerance,`${actual} vs ${expected}`);
 const base={...defaults('tube'),tubeDomain:finiteTubeMode};
 
-test('Unsteady examples report static enthalpy changes and a spatial enthalpy profile',()=>{
- const labels=d=>d.rows.filter(r=>/Δh(?!₀)/.test(r.label));
+test('Unsteady examples report laboratory stagnation enthalpy changes and a spatial change profile',()=>{
+ const changes=d=>d.rows.filter(r=>r.label.includes('Δh₀'));
  const setup={...base,finiteCells:160,T4:300,T1:300};
- const moving=calculate('tube',{...setup,tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10});
- const {incident,reflected,cp}=moving.result;
- near(labels(moving).find(r=>r.label.startsWith('Incident')).value,cp*(incident.T2-moving.inputs.T1)/1000,1e-8);
- near(labels(moving).find(r=>r.label.startsWith('First reflected')).value,cp*(reflected.T-incident.T2)/1000,1e-8);
- assert.ok(labels(moving).find(r=>r.label.startsWith('Expansion')).value<0);
- assert.ok(!moving.rows.some(r=>/Δs/.test(r.label)));
+ const d=calculate('tube',{...setup,tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10});
+ const {incident,reflected,cp}=d.result;
+ const incidentChange=changes(d).find(r=>r.label.startsWith('Incident'));
+ const reflectedChange=changes(d).find(r=>r.label.startsWith('First reflected'));
+ near(incidentChange.value,incident.shockSpeed*incident.u/1000,1e-8);
+ near(reflectedChange.value,reflected.speed*incident.u/1000,1e-8);
+ const expansion=changes(d).find(r=>r.label.startsWith('Expansion'));
+ near(expansion.value,(cp*(incident.T3-d.inputs.T4)+incident.u**2/2)/1000,1e-8);
+ assert.ok(!d.rows.some(r=>/Δs|Δh(?!₀)/.test(r.label)));
  for(const [settings,waves] of [
   [{unsteadyExperiment:'Single-stage piston',pistonSpeed1:150},1],
   [{unsteadyExperiment:'Two-stage piston',pistonDomain:'Before shock catch-up'},2],
@@ -29,26 +32,35 @@ test('Unsteady examples report static enthalpy changes and a spatial enthalpy pr
   [{unsteadyExperiment:'Sudden valve closure',tubeDomain:'Before wall reflections'},1],
   [{unsteadyExperiment:'Sudden valve closure'},1],
  ]){
-  const d=calculate('tube',{...setup,finiteEndTime:8,...settings});
-  assert.equal(labels(d).length,waves,settings.unsteadyExperiment);
-  assert.ok(labels(d).every(r=>r.value>0&&r.unit==='kJ/kg'));
+  const solved=calculate('tube',{...setup,finiteEndTime:8,...settings});
+  assert.equal(changes(solved).length,waves,settings.unsteadyExperiment);
+  assert.ok(changes(solved).every(r=>r.value>0&&r.unit==='kJ/kg'));
  }
- const sonic=calculate('tube',{...setup,unsteadyExperiment:'Sinusoidal piston',finiteEndTime:10});
- assert.equal(labels(sonic).length,2);
- assert.ok(labels(sonic).every(r=>r.value>0));
- const profile=(d,t)=>plotOptions(d,t).find(o=>o.key==='tube-profile-enthalpy');
- assert.ok(profile(sonic,.006).chart.series[0].points.every(([x,y])=>Number.isFinite(x)&&Number.isFinite(y)));
- const mixed=calculate('tube',{...setup,driverGas:'Helium (He)',finiteDriverLength:8,finiteDrivenLength:4});
- assert.match(profile(mixed,0).note,/initial temperature of each gas/);
- assert.ok(profile(mixed,0).chart.series[0].points.every(([,dh])=>Math.abs(dh)<1e-10));
- const analytical=calculate('tube',{...setup,tubeDomain:'Before wall reflections',tubeSolutionMethod:'Compare both'});
- const comparison=analytical.result.tubeComparison.rows.filter(r=>/Δh/.test(r.label));
+ const sine=calculate('tube',{...setup,unsteadyExperiment:'Sinusoidal piston',finiteEndTime:10});
+ assert.equal(changes(sine).length,2);
+ assert.ok(changes(sine).every(r=>r.value>0));
+ const profile=(solved,t,key='tube-profile-enthalpy')=>plotOptions(solved,t).find(o=>o.key===key);
+ const points=(solved,t,key)=>profile(solved,t,key).chart.series[0].points;
+ const time=.006;
+ const absolute=points(sine,time,'tube-profile-h0');
+ assert.equal(profile(sine,time).chart.ylabel,'Δh₀ (kJ/kg)');
+ points(sine,time).forEach(([x,change],i)=>{
+  assert.equal(x,absolute[i][0]);
+  near(change,absolute[i][1]-sine.result.cp*sine.inputs.T1/1000,1e-8);
+ });
+ const mixed=calculate('tube',{...setup,driverGas:'Helium (He)',T4:350,finiteDriverLength:8,finiteDrivenLength:4,tubeInitialVelocity:20});
+ assert.match(profile(mixed,0).note,/initial laboratory-frame stagnation enthalpy of each gas/);
+ assert.ok(points(mixed,0).every(([,change])=>Math.abs(change)<1e-10));
+ const analytical=calculate('tube',{...setup,tubeInitialVelocity:-25,tubeDomain:'Before wall reflections',tubeSolutionMethod:'Compare both'});
+ const comparison=analytical.result.tubeComparison.rows.filter(r=>r.label.includes('Δh₀'));
  assert.equal(comparison.length,2);
- assert.ok(comparison[0].linear<0&&comparison[0].nonlinear<0);
- assert.ok(comparison[1].linear>0&&comparison[1].nonlinear>0);
- const acoustic=calculate('tube',{...setup,tubeSolutionMethod:'Linearized'});
+ const u0=analytical.inputs.tubeInitialVelocity,{u,T2,T3}=analytical.result;
+ near(comparison[0].nonlinear,(cp*(T3-analytical.inputs.T4)+(u**2-u0**2)/2)/1000,1e-8);
+ near(comparison[1].nonlinear,(cp*(T2-analytical.inputs.T1)+(u**2-u0**2)/2)/1000,1e-8);
+ const acoustic=calculate('tube',{...setup,tubeInitialVelocity:u0,tubeSolutionMethod:'Linearized'});
  const initialDensity=acoustic.inputs.p1*1000/(acoustic.gas.R*acoustic.inputs.T1);
- near(labels(acoustic)[1].value,(acoustic.result.acoustic.pressure-acoustic.inputs.p1*1000)/(1000*initialDensity),1e-8);
+ const {pressure,velocity}=acoustic.result.acoustic;
+ near(changes(acoustic)[1].value,((pressure-acoustic.inputs.p1*1000)/initialDensity+u0*(velocity-u0))/1000,1e-8);
 });
 
 test('The first mixed-gas wall reflection traces region 5 to the material contact',()=>{
@@ -172,7 +184,7 @@ test('Example 7–12 gives the reflected-shock table and wall/contact trajectori
  const line=d.chart.series.find(s=>s.name==='Reflected shock');
  assert.deepEqual(line.points[0],[6,wallTime*1000]);
  near(line.points[1][0],d.result.incident.u*contactTime,1e-10);
- assert.ok(d.rows.filter(r=>r.label.includes('Δh₀')).length===2);
+ assert.ok(d.rows.filter(r=>r.label.includes('shock · Δh₀')).length===2);
 });
 
 test('Example 7–13 reproduces the first-wave solution and evolves the flow after reflections from both ends',()=>{
@@ -385,7 +397,7 @@ test('every browser example opens the closed model and the separate demo is gone
   assert.equal(context.inputs.tubeDomain,finiteTubeMode);
   const solved=calculate('tube',context.inputs);
   assert.equal(solved.result.finiteTube,true);
-  assert.ok(solved.rows.some(r=>/Δh(?!₀)/.test(r.label)&&Number.isFinite(r.value)),code);
+  assert.ok(solved.rows.some(r=>r.label.includes('Δh₀')&&Number.isFinite(r.value)),code);
   if(code==='7–13')assert.equal(solved.inputs.p4,200);
   if(code==='tube-helium-air'){
    const {result}=solved;
@@ -394,8 +406,11 @@ test('every browser example opens the closed model and the separate demo is gone
    assert.ok(result.mixedNumerical);
    assert.ok(result.analyticalReflection);
    assert.ok(result.contactInteraction);
-   assert.ok(solved.rows.some(r=>/driver-side shock · Static enthalpy change Δh/.test(r.label)&&r.value>0));
-   assert.ok(solved.rows.some(r=>/driven-side expansion · Static enthalpy change Δh/.test(r.label)&&r.value<0));
+   const shock=result.contactInteraction.left;
+   const driverChange=solved.rows.find(r=>r.label.endsWith('driver-side shock · Δh₀'));
+   near(driverChange.value,shock.head*(shock.after.u-shock.before.u)/1000,1e-8);
+   const drivenChange=solved.rows.find(r=>r.label.endsWith('driven-side expansion · Δh₀'));
+   assert.ok(drivenChange.value<0);
    near(result.end,.03,1e-12);
    assert.ok(result.wallTime<result.contactTime&&result.contactTime<result.driverWallTime);
    near(result.reflected.p/1000,241.0661758393373,1e-6);

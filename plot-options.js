@@ -1,7 +1,7 @@
 import {nozzleMocPlots} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
-import {tubeComparisonNote} from './linearized-tube.js?v=20261206-unsteady-enthalpy';
+import {tubeComparisonNote} from './linearized-tube.js?v=20261206-stagnation-enthalpy';
 import {tubeSimilarityProfile} from './tube-input.js?v=20261201-shock-tube-gases';
-import {analyticalTubeContactPosition,finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity,tubeCellCenter} from './finite-tube.js?v=20261206-unsteady-enthalpy';
+import {analyticalTubeContactPosition,finiteTubeFrame,finiteTubeScale,sinusoidalReference,sinusoidalVelocity,tubeCellCenter} from './finite-tube.js?v=20261206-stagnation-enthalpy';
 import {mixedTubeCellAt} from './tube-multigas.js?v=20261201-full-two-gas-tube';
 import {multiRampPlot} from './multi-ramp-inlet.js?v=20261117-multi-inlet';
 import {defaultTrackingEvent,selectTrackingEvent} from './wave-tracker-tables.js?v=20261203-regular-reflection-default';
@@ -201,17 +201,19 @@ function basePlotOptions(d,time=.001){
   family('tube-profile-','Position x (m)',samples,[['p','Pressure profile','p (kPa)',s=>s.p/1000],['T','Temperature profile','T (K)',s=>s.T],['rho','Density profile','ρ (kg/m³)',s=>s.rho],['u','Velocity profile','u (m/s)',s=>s.u],['M','Laboratory-frame Mach profile','M = |u|/a',s=>s.M],['a','Sound-speed profile','a (m/s)',s=>Math.sqrt((s.gamma??g)*(s.R??R)*s.T)],['T0','Stagnation-temperature profile','T₀ (K)',s=>s.T*isentropic(s.M,s.gamma??g).T0T],['p0','Stagnation-pressure profile','p₀ (kPa)',s=>s.p*isentropic(s.M,s.gamma??g).p0p/1000],['h0','Stagnation-enthalpy profile','h₀ (kJ/kg)',s=>((s.gamma??g)*(s.R??R)*s.T/((s.gamma??g)-1)+s.u*s.u/2)/1000]]);
   options.filter(o=>o.key.startsWith('tube-profile-')).forEach(o=>o.note=profileNote);
   const separateGases=r.driverGas&&(r.driverGas.gamma!==g||r.driverGas.R!==R);
+  const initialVelocity=r.incident?.initialVelocity??r.initialVelocity??((r.closedValve||r.valveClosure)?x.valveInletSpeed:0);
   const enthalpyPoints=samples.map(([position,s])=>{
    const gamma=s.gamma??g,gasConstant=s.R??R;
    const initialTemperature=separateGases&&(gamma!==g||gasConstant!==R)?x.T4:x.T1;
-   return [position,gamma*gasConstant/(gamma-1)*(s.T-initialTemperature)/1000];
+   const cp=gamma*gasConstant/(gamma-1);
+   return [position,(cp*(s.T-initialTemperature)+(s.u**2-initialVelocity**2)/2)/1000];
   });
-  add('tube-profile-enthalpy','Static enthalpy change profile','Position x (m)','Δh (kJ/kg)',enthalpyPoints);
+  add('tube-profile-enthalpy','Stagnation enthalpy change profile','Position x (m)','Δh₀ (kJ/kg)',enthalpyPoints);
   options.at(-1).sampleFamily='tube-profile-';
   options.at(-1).note=profileNote+' '+(separateGases
-   ?'Static enthalpy is referenced to the initial temperature of each gas.'
-   :r.driverGas?'Static enthalpy is referenced to the initial driven gas temperature.'
-   :'Static enthalpy is referenced to the initial gas temperature.');
+   ?'The reference is the initial laboratory-frame stagnation enthalpy of each gas.'
+   :r.driverGas?'The reference is the initial laboratory-frame stagnation enthalpy of the driven gas.'
+   :'The reference is the initial laboratory-frame stagnation enthalpy of the gas.');
   if(r.tubeComparison)options.unshift({key:'tube-method-waves',label:r.tubeComparison.chart.title,chart:r.tubeComparison.chart,note:r.tubeComparison.note??tubeComparisonNote});
  }
  if(['rayleigh','fanno'].includes(id))for(const o of options){if(o.key.includes('-axial-'))continue;if(o.label.includes('ratio')){o.label+=` (${o.chart.ylabel})`;o.chart.title=o.label;o.chart.series.forEach(s=>s.name=o.label);}o.chart.markers=[['Inlet',r.s1],['Outlet',r.s2]].filter(([,s])=>s).flatMap(([name,s])=>{const point=o.chart.series[0]?.points.find(p=>Math.abs(p[0]-s.M)<1e-10);return point?[{name,x:point[0],y:point[1],anchor:name==='Outlet'?'end':'start'}]:[]});}
