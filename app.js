@@ -114,6 +114,53 @@ function rayleighModeDefaults(base,selection){
  }
  return {...base,...rayleighBookExamples['4–1']};
 }
+const tubeExamples=[
+ {value:'7–1',label:'Moving normal shock',
+  note:'Air is initially at rest at 300 K and the shock pressure ratio is 10. Find the shock and induced gas speeds, then follow the reflection at the closed end.',
+  inputs:{unsteadyExperiment:'Shock tube',tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,p1:100,T1:300,T4:300}},
+ {value:'7–2',label:'Single-stage piston',
+  note:'A piston moving at 150 m/s compresses stationary air at 298 K. Find the resulting shock speed.',
+  inputs:{unsteadyExperiment:'Single-stage piston',pistonSpeed1:150,p1:100,T1:298,pistonTubeLength:6,finiteEndTime:10}},
+ {value:'7–3',label:'Two successive shocks',timeFraction:.067,
+  note:'The piston speed in helium rises from 25 to 50 m/s after 1 s. Find where and when the shocks merge, then follow the reflected wave.',
+  inputs:{unsteadyExperiment:'Two-stage piston',fluid:'Custom gas',gamma:1.667,R:2077,pistonSpeed1:25,pistonSpeed2:50,pistonDelay:1,T1:300,p1:100,pistonTubeLength:40000,finiteEndTime:90000,finiteCells:1200}},
+ {value:'7–4',label:'Sudden valve closure',
+  note:'Close the valve on air flowing at 60 m/s, 101 kPa and 300 K. Follow the upstream-moving shock and the reflected waves.',
+  inputs:{unsteadyExperiment:valveExperiment,valveInletSpeed:60,p1:101,T1:300}},
+ {value:'7–7',label:'Shock into moving gas',
+  note:'Air at 300 K approaches the shock at 200 m/s. Use p₂/p₁ = 10 to find the wave speeds and post-shock laboratory-frame state.',
+  inputs:{tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,tubeInitialVelocity:-200,p1:100,T1:300,T4:300}},
+ {value:'7–10',label:'Sinusoidal piston',timeFraction:.1875,plot:'tube-profile-sine-u',
+  note:'A piston drives one 100 Hz cycle in a 6 m closed tube with ε = 0.01. Compare the numerical and small-disturbance solutions before reflections.',
+  inputs:{unsteadyExperiment:sinusoidalExperiment,pistonEpsilon:.01,pistonFrequency:100,pistonCycles:1,pistonTubeLength:6,finiteEndTime:40,finiteCells:1200,p1:100,T1:300}},
+ {value:'7–13',label:'Finite shock tube',
+  note:'The driver is 4 m long at 200 kPa and 20 °C. The driven chamber is 6 m long at 5 kPa and 25 °C. Find the wave arrival times 3 m downstream of the diaphragm.',
+  inputs:{tubeInput:'Chamber pressures',p4:200,p1:5,T4:293.15,T1:298.15,finiteDriverLength:4,finiteDrivenLength:6}},
+ {value:'tube-helium-air',label:'Helium driver, air driven',timeFraction:.5,
+  note:'Helium at 200 kPa drives air at 5 kPa. Both gases start at 300 K. The driver and driven chambers are 8 m and 4 m long. Follow the wall reflections and the changing motion of the material contact.',
+  inputs:{tubeInput:'Chamber pressures',driverGas:'Helium (He)',fluid:'Air',p4:200,p1:5,T4:300,T1:300,finiteDriverLength:8,finiteDrivenLength:4}},
+ {value:'moving-normal-shock-speed',label:'Moving normal shock from specified speed',
+  note:'A normal shock travels at 600 m/s into still air at 101.3 kPa and 293.15 K. Find the downstream laboratory-frame velocity, static pressure and static temperature before wall reflections.',
+  inputs:{tubeInput:tubeShockSpeedMode,tubeShockSpeed:600,p1:101.3,T1:293.15,T4:293.15,finiteEndTime:8}},
+];
+const defaultTubeExamples=new Map(tubeExamples
+ .filter(example=>example.inputs.unsteadyExperiment)
+ .map(example=>[example.inputs.unsteadyExperiment,example]));
+const pistonTypes=[...defaultTubeExamples.keys()].filter(type=>type!=='Shock tube'&&type!==valveExperiment);
+function setTubeExampleView(value){
+ const example=tubeExamples.find(entry=>entry.value===value);
+ stopAnimation();
+ experimentXSelections.delete('tube');
+ profileTimeFraction=example?.timeFraction??.133;
+ plotSelection.tube=example?.plot;
+}
+function openTubeExperiment(experiment){
+ inputs=defaults('tube',{unsteadyExperiment:experiment});
+ setTubeExampleView(inputs.bookExample);
+ clearTimeout(timer);
+ renderInputs();
+ solve();
+}
 function defaults(id,selection={}){
  const inputs=experimentDefaults(id);
  if(['rayleigh','fanno'].includes(id)&&selection.ductProblem===heatedFrictionMode)
@@ -145,11 +192,12 @@ function defaults(id,selection={}){
  if(id==='cone')return selection.bodyGeometry==='Wedge'
   ?{...inputs,...(selection.wedgeBaseModel===wedgeBaseModels.expansion&&selection.nearbyWall==='None'?wedgeBasePreset:wedgeDragPreset)}
   :{...inputs,...coneBookPreset,bookExample:'10-1'};
- return id==='tube'?{...inputs,tubeDomain:finiteTubeMode,pistonDomain:closedPistonMode,pistonDelay:.001,...(pistonExamplePresets[selection.unsteadyExperiment]??movingNormalShockPreset)}:inputs;
+ if(id==='tube'){
+  const example=defaultTubeExamples.get(selection.unsteadyExperiment)??tubeExamples[0];
+  return {...inputs,tubeDomain:finiteTubeMode,pistonDomain:closedPistonMode,pistonDelay:.001,...example.inputs,bookExample:example.value};
+ }
+ return inputs;
 }
-const movingNormalShockPreset={
- bookExample:'7–1',tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,p1:100,T1:300,T4:300
-};
 const tubeChamberLabels={
  p1:'Driven pressure p₁',T1:'Driven temperature T₁',
  p4:'Driver pressure p₄',T4:'Driver temperature T₄'
@@ -159,11 +207,6 @@ const tubeInputOrder=[
  'driverRatio','shockRatio','inducedSpeed','tubeShockSpeed','p4','T4','p1','T1','tubeInitialVelocity',
  'finiteDriverLength','finiteDrivenLength','finiteCells','finiteEndTime'
 ];
-const pistonExamplePresets={
- 'Single-stage piston':{unsteadyExperiment:'Single-stage piston',bookExample:'7–2',pistonSpeed1:150,p1:100,T1:298,pistonTubeLength:6,finiteEndTime:10},
- 'Two-stage piston':{unsteadyExperiment:'Two-stage piston',bookExample:'7–3',fluid:'Custom gas',gamma:1.667,R:2077,pistonSpeed1:25,pistonSpeed2:50,pistonDelay:1,T1:300,p1:100,pistonTubeLength:40000,finiteEndTime:90000,finiteCells:1200},
- 'Sinusoidal piston':{unsteadyExperiment:'Sinusoidal piston',bookExample:'7–10',pistonEpsilon:.01,pistonFrequency:100,pistonCycles:1,pistonTubeLength:6,finiteEndTime:40,finiteCells:1200,p1:100,T1:300}
-};
 const $=id=>document.getElementById(id);
 const unitView=createUnitView();
 try{unitView.setSystem(localStorage.getItem('gdvl-units'));}catch{}
@@ -358,7 +401,8 @@ function openLab(){
   const stored=JSON.parse(localStorage.getItem('gdvl-inputs-'+id+(id==='balances'?'-cv2':'')));
   if(stored&&typeof stored==='object'){
    const saved=id==='foundations'?restoreCalculatorPitotInputs(stored):stored;
-   for(const key in inputs)if(key in saved)inputs[key]=saved[key];
+   if(id==='tube')inputs=defaults(id,saved);
+   else for(const key in inputs)if(key in saved)inputs[key]=saved[key];
    if(id==='critical-mach'&&!Object.hasOwn(saved,'criticalPressureSource')&&
       typeof saved.minimumIncompressibleCp==='number'){
     inputs.criticalPressureSource=saved.minimumIncompressibleCp===-.9?automaticPressure:manualPressure;
@@ -432,6 +476,7 @@ function openLab(){
   if(code==='8-1b'||nozzleExamples.some(entry=>entry.value===code)){loadNozzleExample({bookExample:code});return;}
   selectNozzleExamplePlot();
  }
+ if(id==='tube'&&!openedSharedCase)setTubeExampleView(inputs.bookExample);
  if(openedSharedCase){
   if(id==='nozzle-design'){
    expandNozzleWall.checked=shared.plot===sharedWallDetailKey;
@@ -748,8 +793,8 @@ function renderInputs(){
   (calculatorMode===calculatorModes.isentropic?'Isentropic Flow Calculator':calculatorMode):'Computed state';
  restoreChapterControls();const samplingOpen=$('samplingSettings')?.open??false;if(id==='wall'&&inputs.customInteraction===multiRampMode&&inputs.inletTerminal==='None')inputs.inletTerminal='Compression only';if(id==='tube'){inputs.tubeDomain=finiteTubeMode;inputs.pistonDomain=closedPistonMode;const ends=endSelection(inputs);inputs.tubeLeftBoundary=ends.left;inputs.tubeRightBoundary=ends.right;
  if(['closed-piston-demo','sinusoidal-ten-cycles'].includes(inputs.bookExample))inputs.bookExample='';
- if(canonicalExample(inputs.bookExample)==='7-12')inputs.bookExample=movingNormalShockPreset.bookExample;
- const sinusoidal=inputs.unsteadyExperiment===sinusoidalExperiment;const single=inputs.unsteadyExperiment==='Single-stage piston';const piston=Object.hasOwn(pistonExamplePresets,inputs.unsteadyExperiment);const valve=inputs.unsteadyExperiment===valveExperiment;const finite=!piston&&!valve&&inputs.tubeDomain===finiteTubeMode,closed=piston&&inputs.pistonDomain===closedPistonMode;$('labTitle').textContent=sinusoidal?'Sinusoidal piston':single?'Single-stage piston':closed?'Two-stage piston · closed tube':finite?'Finite shock tube':valve?valveExperiment:piston?'Two-stage piston':'Shock tube';$('model').textContent=closed?'One-dimensional Euler equations · moving gas boundary and fixed end wall':finite?'One-dimensional Euler equations · uniform initial chamber velocities · reflecting walls':valve?'One-dimensional Euler equations · moving piston and closed valve':piston?'Initially stationary gas · two sudden piston speed increases · constant heat capacities':labs.tube.model;$('limitations').textContent=closed?'Initially stationary ideal gas. The numerical solve stops at a gas gap of 10% of the initial tube length, or at the selected end time, whichever comes first.':finite?'Inviscid constant-area tube with constant heat capacities. Numerical fronts spread across several cells.':valve?'The upstream piston continues at the gas inlet speed. The solve stops at the selected end time or when 10% of the initial gas gap remains.':piston?'Requires 0 < first speed < second speed and a positive delay. Ends at shock catch-up; post-interaction waves and end-wall reflections are not solved.':labs.tube.limitations;}if(id==='airfoil')inputs=migrateAirfoilGeometry(inputs);if(id==='airfoil'&&inputs.airfoilShape==='Diamond'&&!diamondModes.includes(inputs.geometryInput)){try{Object.assign(inputs,diamondInputValues(airfoilGeometry(inputs)));inputs.geometryInput='Angle & length ratio';}catch{}}arrangePropertyPanels();if(id==='fanno'&&![fannoRayleighMode,heatedFrictionMode].includes(inputs.ductProblem))inputs=migrateFannoInputs(inputs);if(id==='rayleigh'&&inputs.rayleighInput==='Inlet Mach + outlet stagnation temperature'){const cp=inputs.gamma*inputs.R/(inputs.gamma-1),T0=inputs.temperatureInput==='Stagnation temperature'?inputs.inletT0:inputs.T1*(1+(inputs.gamma-1)*inputs.M1*inputs.M1/2);inputs.q=cp*(inputs.outletT0-T0)/1000;inputs.rayleighInput='Heat transfer + Inlet Mach';}if(id==='rayleigh'&&inputs.ductProblem==='Reservoir-fed duct'&&!['Sonic outlet','Specified back pressure','Heat + outlet Mach','Outlet Mach + outlet pressure','Upstream reference + sonic outlet'].includes(inputs.ductSolve))inputs.ductSolve='Sonic outlet';if(id==='rayleigh'&&inputs.ductProblem==='Upstream adjustment to sonic outlet'){inputs.ductProblem='Reservoir-fed duct';inputs.ductSolve='Upstream reference + sonic outlet';}if(id==='rayleigh'&&inputs.ductProblem==='Two-stage heating to sonic outlet'){Object.assign(inputs,{ductProblem:'Single duct',rayleighInput:'Heat transfer + Inlet Mach',velocityInput:'Flow speed',temperatureInput:'Static temperature'});}if(id==='rayleigh'&&inputs.rayleighInput==='Heat transfer')inputs.rayleighInput='Heat transfer + Inlet Mach';if(id==='rayleigh'&&(inputs.ductProblem??'Single duct')==='Single duct'&&inputs.rayleighInput==='Sonic outlet'){inputs.rayleighInput='Outlet Mach';inputs.targetMach=1;}if(id==='rayleigh'&&inputs.rayleighInput==='Outlet Mach + stagnation temperatures'){inputs.q=inputs.gamma*inputs.R/(inputs.gamma-1)*(inputs.outletT0-inputs.inletT0)/1000;inputs.rayleighInput='Heat transfer + Outlet Mach';}if(id==='collision')inputs.geometryMode='Custom geometry';if(id==='wall'){inputs.channelSolver=channelSolverName(inputs.channelSolver);if(inputs.wallShape!=='Custom wall')inputs.boundaryMode='Single wall';}$('cvPresets').hidden=true;$('balancePanel').hidden=id!=='balances';$('isentropicPanel').hidden=true;if(id==='nozzle'){const info=nozzleInfo(inputs);$('model').textContent=info.model;$('limitations').textContent=info.limitations;}if(id==='cone')$('limitations').textContent=inputs.bodyGeometry==='Wedge'&&inputs.nearbyWall&&inputs.nearbyWall!=='None'?'Two attached wedge shocks and one regular wall reflection. The view ends before a further shock/body encounter. Trailing-edge waves, Mach reflection and expansion-side configurations are excluded.':inputs.bodyGeometry==='Cone'?labs.cone.limitations:'Weak attached shocks and centred expansions on the two wedge faces. Detached fields are omitted. The cone, when selected for comparison, remains at zero incidence.';if(id==='wall')$('limitations').textContent=inputs.wallShape===ramjetMode?ramjetLimit:inputs.channelSolver==='Method of characteristics'&&inputs.boundaryMode==='Channel'?'Numerical characteristics; regular fitted shocks and smooth shock–fan interactions are supported. Shock/shock/contact topology, Mach reflection and subsonic continuation stop the field. Refine resolution to assess sensitivity.':labs.wall.limitations;
+ if(canonicalExample(inputs.bookExample)==='7-12')inputs.bookExample=tubeExamples[0].value;
+ const sinusoidal=inputs.unsteadyExperiment===sinusoidalExperiment;const single=inputs.unsteadyExperiment==='Single-stage piston';const piston=pistonTypes.includes(inputs.unsteadyExperiment);const valve=inputs.unsteadyExperiment===valveExperiment;const finite=!piston&&!valve&&inputs.tubeDomain===finiteTubeMode,closed=piston&&inputs.pistonDomain===closedPistonMode;$('labTitle').textContent=sinusoidal?'Sinusoidal piston':single?'Single-stage piston':closed?'Two-stage piston · closed tube':finite?'Finite shock tube':valve?valveExperiment:piston?'Two-stage piston':'Shock tube';$('model').textContent=closed?'One-dimensional Euler equations · moving gas boundary and fixed end wall':finite?'One-dimensional Euler equations · uniform initial chamber velocities · reflecting walls':valve?'One-dimensional Euler equations · moving piston and closed valve':piston?'Initially stationary gas · two sudden piston speed increases · constant heat capacities':labs.tube.model;$('limitations').textContent=closed?'Initially stationary ideal gas. The numerical solve stops at a gas gap of 10% of the initial tube length, or at the selected end time, whichever comes first.':finite?'Inviscid constant-area tube with constant heat capacities. Numerical fronts spread across several cells.':valve?'The upstream piston continues at the gas inlet speed. The solve stops at the selected end time or when 10% of the initial gas gap remains.':piston?'Requires 0 < first speed < second speed and a positive delay. Ends at shock catch-up; post-interaction waves and end-wall reflections are not solved.':labs.tube.limitations;}if(id==='airfoil')inputs=migrateAirfoilGeometry(inputs);if(id==='airfoil'&&inputs.airfoilShape==='Diamond'&&!diamondModes.includes(inputs.geometryInput)){try{Object.assign(inputs,diamondInputValues(airfoilGeometry(inputs)));inputs.geometryInput='Angle & length ratio';}catch{}}arrangePropertyPanels();if(id==='fanno'&&![fannoRayleighMode,heatedFrictionMode].includes(inputs.ductProblem))inputs=migrateFannoInputs(inputs);if(id==='rayleigh'&&inputs.rayleighInput==='Inlet Mach + outlet stagnation temperature'){const cp=inputs.gamma*inputs.R/(inputs.gamma-1),T0=inputs.temperatureInput==='Stagnation temperature'?inputs.inletT0:inputs.T1*(1+(inputs.gamma-1)*inputs.M1*inputs.M1/2);inputs.q=cp*(inputs.outletT0-T0)/1000;inputs.rayleighInput='Heat transfer + Inlet Mach';}if(id==='rayleigh'&&inputs.ductProblem==='Reservoir-fed duct'&&!['Sonic outlet','Specified back pressure','Heat + outlet Mach','Outlet Mach + outlet pressure','Upstream reference + sonic outlet'].includes(inputs.ductSolve))inputs.ductSolve='Sonic outlet';if(id==='rayleigh'&&inputs.ductProblem==='Upstream adjustment to sonic outlet'){inputs.ductProblem='Reservoir-fed duct';inputs.ductSolve='Upstream reference + sonic outlet';}if(id==='rayleigh'&&inputs.ductProblem==='Two-stage heating to sonic outlet'){Object.assign(inputs,{ductProblem:'Single duct',rayleighInput:'Heat transfer + Inlet Mach',velocityInput:'Flow speed',temperatureInput:'Static temperature'});}if(id==='rayleigh'&&inputs.rayleighInput==='Heat transfer')inputs.rayleighInput='Heat transfer + Inlet Mach';if(id==='rayleigh'&&(inputs.ductProblem??'Single duct')==='Single duct'&&inputs.rayleighInput==='Sonic outlet'){inputs.rayleighInput='Outlet Mach';inputs.targetMach=1;}if(id==='rayleigh'&&inputs.rayleighInput==='Outlet Mach + stagnation temperatures'){inputs.q=inputs.gamma*inputs.R/(inputs.gamma-1)*(inputs.outletT0-inputs.inletT0)/1000;inputs.rayleighInput='Heat transfer + Outlet Mach';}if(id==='collision')inputs.geometryMode='Custom geometry';if(id==='wall'){inputs.channelSolver=channelSolverName(inputs.channelSolver);if(inputs.wallShape!=='Custom wall')inputs.boundaryMode='Single wall';}$('cvPresets').hidden=true;$('balancePanel').hidden=id!=='balances';$('isentropicPanel').hidden=true;if(id==='nozzle'){const info=nozzleInfo(inputs);$('model').textContent=info.model;$('limitations').textContent=info.limitations;}if(id==='cone')$('limitations').textContent=inputs.bodyGeometry==='Wedge'&&inputs.nearbyWall&&inputs.nearbyWall!=='None'?'Two attached wedge shocks and one regular wall reflection. The view ends before a further shock/body encounter. Trailing-edge waves, Mach reflection and expansion-side configurations are excluded.':inputs.bodyGeometry==='Cone'?labs.cone.limitations:'Weak attached shocks and centred expansions on the two wedge faces. Detached fields are omitted. The cone, when selected for comparison, remains at zero incidence.';if(id==='wall')$('limitations').textContent=inputs.wallShape===ramjetMode?ramjetLimit:inputs.channelSolver==='Method of characteristics'&&inputs.boundaryMode==='Channel'?'Numerical characteristics; regular fitted shocks and smooth shock–fan interactions are supported. Shock/shock/contact topology, Mach reflection and subsonic continuation stop the field. Refine resolution to assess sensitivity.':labs.wall.limitations;
  if(['rayleigh','fanno'].includes(id)){
   const info=inputs.ductProblem===heatedFrictionMode?heatedFrictionInfo:inputs.ductProblem===fannoRayleighMode?fannoRayleighInfo:labs[id];
   for(const key of ['model','limitations'])$(key).textContent=info[key];
@@ -774,7 +819,7 @@ function renderInputs(){
   inletPressureType:'Static pressure',driverPressureType:'Static pressure',
   temperatureInput:'Static temperature',driverTemperatureType:'Static temperature'
  });
- const pistonType=id==='tube'&&Object.hasOwn(pistonExamplePresets,inputs.unsteadyExperiment);
+ const pistonType=id==='tube'&&pistonTypes.includes(inputs.unsteadyExperiment);
  const fields=(id==='rayleigh'?rayleighFormFields(definedFields,inputs):id==='fanno'?fannoFormFields(definedFields,inputs):definedFields).filter(field=>id!=='tube'||!['tubeDomain','pistonDomain'].includes(field.key))
  .filter(field=>!shockTube||!['inletPressureType','driverPressureType','temperatureInput','driverTemperatureType'].includes(field.key))
  .filter(field=>!shockTube||!['p1','p4'].includes(field.key)||inputs.tubeInput==='Chamber pressures'||
@@ -784,7 +829,7 @@ function renderInputs(){
  .map(field=>shockTube&&Object.hasOwn(tubeChamberLabels,field.key)?{...field,label:tubeChamberLabels[field.key]}:field)
  .flatMap(field=>id==='tube'&&field.key==='unsteadyExperiment'?[
   {...field,options:['Shock tube','Piston',valveExperiment],selection:pistonType?'Piston':inputs.unsteadyExperiment},
-  ...(pistonType?[{key:'pistonType',label:'Piston type',options:Object.keys(pistonExamplePresets),selection:inputs.unsteadyExperiment,
+  ...(pistonType?[{key:'pistonType',label:'Piston type',options:pistonTypes,selection:inputs.unsteadyExperiment,
    optionLabels:{'Single-stage piston':'Single-stage','Two-stage piston':'Two-stage','Sinusoidal piston':'Sinusoidal'}}]:[])
  ]:[field])
  .map(field=>/ type$/i.test(field.label)?{...field,label:field.label.replace(/ type$/i,'')}:field)
@@ -930,13 +975,10 @@ if(id==='foundations'&&['calculatorKnownInput','calculatorObliqueGiven','calcula
  solve();
  return;
 }
-if(id==='tube'&&(x.key==='pistonType'||x.key==='unsteadyExperiment'&&(n.value==='Piston'||n.value==='Shock tube'&&pistonType))){
- stopAnimation();
- const experiment=x.key==='pistonType'?n.value:n.value==='Piston'?'Single-stage piston':'Shock tube';
- inputs=defaults('tube',{unsteadyExperiment:experiment});
- experimentXSelections.delete(id);
- plotSelection.tube=experiment===sinusoidalExperiment?'tube-profile-sine-u':undefined;
- renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
+if(id==='tube'&&['unsteadyExperiment','pistonType'].includes(x.key)){
+ openTubeExperiment(n.value==='Piston'?pistonTypes[0]:n.value);
+ $('value-'+x.key)?.focus({preventScroll:true});
+ return;
 }
 if(id==='fanno'&&['ductProblem','fannoUnknown'].includes(x.key)){
  changeFannoMode(x.key,n.value,x.key);return;
@@ -1055,13 +1097,8 @@ if(id==='rayleigh'&&x.key==='ductProblem'){
  stopSweep();request++;
  inputs=defaults('rayleigh',{ductProblem:n.value});
  renderInputs();$('value-ductProblem')?.focus({preventScroll:true});schedule();return;
-}if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(id==='foundations')syncCalculatorMachBranch();if(id==='tube'&&['tubeInput','unsteadyExperiment','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
+}if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(id==='foundations')syncCalculatorMachBranch();if(id==='tube'&&['tubeInput','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
  if(x.key==='tubeSolutionMethod')plotSelection.tube=n.value==='Nonlinear'?undefined:'tube-method-waves';
- if(x.key==='unsteadyExperiment'){
-  inputs.tubeLeftBoundary=inputs.tubeRightBoundary='Closed end';
-  const limit=['Two-stage piston',sinusoidalExperiment].includes(n.value)?100000:n.value===valveExperiment?10000:100;
-  if(inputs.finiteEndTime>limit)inputs.finiteEndTime=defaults('tube').finiteEndTime;
- }
  stopAnimation();renderInputs();$('value-'+x.key)?.focus();
 }if(id==='critical-mach'&&x.key==='criticalPressureSource')renderInputs();if(id==='critical-mach'&&x.key==='criticalNacaCode')showCriticalMachDataAngles();if(x.key==='fluid'){inputs=selectGas(inputs,n.value);renderInputs();$('value-fluid').focus();}if(id==='nozzle'&&(x.key==='nozzleView'||x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch')))){renderInputs();$('value-'+x.key)?.focus();}if(['temperatureInput','inletPressureType','nozzlePressureType','nozzleTemperatureType','driverPressureType','driverTemperatureType','supplyTemperatureType','reservoirPressureType','inverseTemperatureType','outletTemperatureType','outletPressureType'].includes(x.key))renderInputs();if(!commitOutletMach&&['rayleigh','fanno'].includes(id)&&['rayleighInput','fannoInput','targetMach','ductProblem','ductSolve','shockCase','fannoSystemSolve','fannoCondition','fannoUnknown','systemInletType','referenceTemperatureType','referencePressureType','reservoirPressureType','inletPressureType','velocityInput','temperatureInput','frictionInput','ductSection','frictionConvention'].includes(x.key)){renderInputs();}if(id==='cone'&&['bodyGeometry','nearbyWall'].includes(x.key)){renderInputs();$('value-bodyGeometry')?.focus();}if(id==='wall'&&['inletTerminal','inletFlowSide','inletLowerDefinition'].includes(x.key)){renderInputs();}if(id==='wall'&&['channelSolver','branch'].includes(x.key)){renderInputs();$('value-'+x.key)?.focus();}if(id==='wall'&&x.key==='boundaryMode'){if(inputs.boundaryMode==='Channel')inputs.wallShape='Custom wall';renderInputs();}if(id==='wall'&&x.key==='wallSide'){renderInputs();}if(id==='balances'&&x.key==='balanceMode'||id==='collision'&&['interactionType','geometryMode','thetaUpper'].includes(x.key)||id==='airfoil'&&['airfoilShape','airfoilMethod'].includes(x.key))renderInputs();syncRayleighHeat();schedule(x.key==='backRatio'||commitOutletMach||(id==='rayleigh'&&x.key==='q'));};
 if(commitOutletMach){
@@ -1223,7 +1260,8 @@ worker.onmessage=({data})=>{
   if(inputs.fannoSystemSolve===fannoSolves[1])inputs.reservoirP0=current.result.supplyPressure/1000;
  }
  if(!openedSharedCase){
-  try{localStorage.setItem('gdvl-inputs-'+id+(id==='balances'?'-cv2':''),JSON.stringify(inputs));}catch{}
+  const saved=id==='tube'?{unsteadyExperiment:inputs.unsteadyExperiment}:inputs;
+  try{localStorage.setItem('gdvl-inputs-'+id+(id==='balances'?'-cv2':''),JSON.stringify(saved));}catch{}
  }
  renderResult();
  syncSweep();
@@ -1976,7 +2014,7 @@ function loadNozzleExample(selection){
  renderInputs();
  solve();
 }
-$('reset').onclick=()=>{if(id==='nozzle'){loadNozzleExample(inputs);return;}stopSweep();clearTimeout(timer);sweepPositioned=false;sweepFinished=false;inputs=defaults(id,inputs);renderInputs();solve();};
+$('reset').onclick=()=>{if(id==='nozzle'){loadNozzleExample(inputs);return;}if(id==='tube'){openTubeExperiment(inputs.unsteadyExperiment);return;}stopSweep();clearTimeout(timer);sweepPositioned=false;sweepFinished=false;inputs=defaults(id,inputs);renderInputs();solve();};
 $('pin').onclick=()=>{if(!current||current.result.endPreview)return;pinned={id,inputs:{...inputs},rows:current.rows.map(x=>({...x}))};try{localStorage.setItem('gdvl-pinned',JSON.stringify(pinned));}catch{}renderCompare();};
 try{pinned=JSON.parse(localStorage.getItem('gdvl-pinned'));}catch{}
 function renderCompare(){let box=$('comparison');if(!current||!pinned||pinned.id!==id){box.hidden=true;return;}box.hidden=false;box.innerHTML='<b>Pinned / current</b><table><tr><th>Property</th><th>Pinned</th><th>Current</th></tr>'+current.rows.map((r,i)=>`<tr><td>${propertyLabelHTML(r.label,r.unit)}</td><td>${displayValue(pinned.rows.find(v=>v.label===r.label&&v.unit===r.unit)?.value,r.unit)}</td><td>${displayValue(r.value,r.unit)} ${valueUnitHTML(r.unit,r)}</td></tr>`).join('')+'</table><button class="text-btn" id="clearPin">Clear comparison</button>';addDisplayedExports(box,'comparison');$('clearPin').onclick=()=>{pinned=null;try{localStorage.removeItem('gdvl-pinned');}catch{}renderCompare();};}
@@ -2293,22 +2331,7 @@ function renderExamples(){
  if(id==='critical-mach')entries=[{
   value:'naca-0012',label:'NACA 0012',note:'At zero angle of attack, low-speed wind-tunnel data give a minimum pressure coefficient of −0.43.',inputs:defaults(id),
  }];
- if(id==='tube')entries=[{value:'7–1',label:'Moving normal shock',note:'Air is initially at rest at 300 K and the shock pressure ratio is 10. Find the shock and induced gas speeds, then follow the reflection at the closed end.',inputs:movingNormalShockPreset}];
- if(id==='tube')entries.push({value:'7–2',label:'Single-stage piston',note:'A piston moving at 150 m/s compresses stationary air at 298 K. Find the resulting shock speed.',inputs:pistonExamplePresets['Single-stage piston']});
- if(id==='tube')entries.push({value:'7–3',label:'Two successive shocks',note:'The piston speed in helium rises from 25 to 50 m/s after 1 s. Find where and when the shocks merge, then follow the reflected wave.',inputs:pistonExamplePresets['Two-stage piston']});
- if(id==='tube')entries.push({value:'7–4',label:'Sudden valve closure',note:'Close the valve on air flowing at 60 m/s, 101 kPa and 300 K. Follow the upstream-moving shock and the reflected waves.',inputs:{unsteadyExperiment:valveExperiment,valveInletSpeed:60,p1:101,T1:300}});
- if(id==='tube')entries.push({value:'7–7',label:'Shock into moving gas',note:'Air at 300 K approaches the shock at 200 m/s. Use p₂/p₁ = 10 to find the wave speeds and post-shock laboratory-frame state.',inputs:{tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,tubeInitialVelocity:-200,p1:100,T1:300,T4:300}});
- if(id==='tube')entries.push({value:'7–10',label:'Sinusoidal piston',note:'A piston drives one 100 Hz cycle in a 6 m closed tube with ε = 0.01. Compare the numerical and small-disturbance solutions before reflections.',inputs:pistonExamplePresets['Sinusoidal piston']});
- if(id==='tube'){
-  entries.push({value:'7–13',label:'Finite shock tube',note:'The driver is 4 m long at 200 kPa and 20 °C. The driven chamber is 6 m long at 5 kPa and 25 °C. Find the wave arrival times 3 m downstream of the diaphragm.',inputs:{tubeDomain:finiteTubeMode,tubeInput:'Chamber pressures',p4:200,p1:5,T4:293.15,T1:298.15,finiteDriverLength:4,finiteDrivenLength:6}});
-  entries.push({value:'tube-helium-air',label:'Helium driver, air driven',
-   note:'Helium at 200 kPa drives air at 5 kPa. Both gases start at 300 K. The driver and driven chambers are 8 m and 4 m long. Follow the wall reflections and the changing motion of the material contact.',
-   inputs:{tubeDomain:finiteTubeMode,tubeInput:'Chamber pressures',driverGas:'Helium (He)',fluid:'Air',
-    p4:200,p1:5,T4:300,T1:300,finiteDriverLength:8,finiteDrivenLength:4}});
-  entries.push({value:'moving-normal-shock-speed',label:'Moving normal shock from specified speed',
-   note:'A normal shock travels at 600 m/s into still air at 101.3 kPa and 293.15 K. Find the downstream laboratory-frame velocity, static pressure and static temperature before wall reflections.',
-   inputs:{tubeInput:tubeShockSpeedMode,tubeShockSpeed:600,p1:101.3,T1:293.15,T4:293.15,finiteEndTime:8}});
- }
+ if(id==='tube')entries=tubeExamples;
  if(id==='normal')entries=[
   {value:normalBookPreset.bookExample,label:'Downstream shock state',note:'For air at M₁ = 2, p₁ = 137.9 kPa and T₁ = 277.78 K, find the downstream state, stagnation-pressure loss and entropy increase.',inputs:normalBookPreset},
   {value:'3-2',label:'Shock ratios and entropy',note:'Find the shock property ratios and entropy increase for air at M₁ = 1.8. The dimensional results use p₁ = 101 kPa and T₁ = 300 K.',inputs:{M1:1.8,p1:101,T1:300}},
@@ -2408,11 +2431,7 @@ function renderExamples(){
   if(id==='nozzle')selectNozzleInputs({bookExample:entry.value});
   else if(entry.apply)entry.apply();
   else inputs=structuredClone(entry.preset);
-  if(id==='tube'){
-   stopAnimation();
-   profileTimeFraction=entry.value==='tube-helium-air' ? .5 : entry.value==='7–10' ? .1875 : entry.value==='7–3' ? .067 : .133;
-   if(entry.value==='7–10')plotSelection.tube='tube-profile-sine-u';
-  }
+  if(id==='tube')setTubeExampleView(entry.value);
   if(id==='rayleigh'&&entry.value==='4–1')plotSelection.rayleigh='rayleigh-axial-pressure';
   if(id==='wall'&&[4,5,7].includes(entry.number))plotSelection.wall='pressure-turning';
   if(id==='wall'&&entry.number===9)plotSelection.wall='inlet-p-theta';

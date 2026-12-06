@@ -395,12 +395,12 @@ test('Example 7–2 uses a moving piston and generates one shock in stationary a
 test('every browser example opens the closed model and the separate demo is gone',()=>{
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
  const elements=new Map();
- const context=vm.createContext({unitView:createUnitView(),id:'tube',inputDefinitions,structuredClone,updateExampleSelection:undefined,experimentDefaults:defaults,inputs:{},plotSelection:{},sinusoidalExperiment:'Sinusoidal piston',finiteTubeMode,closedPistonMode:'Finite tube · closed far end',
+ const context=vm.createContext({unitView:createUnitView(),id:'tube',inputDefinitions,structuredClone,updateExampleSelection:undefined,experimentDefaults:defaults,inputs:{},plotSelection:{},profileTimeFraction:1,experimentXSelections:new Map(),sinusoidalExperiment:'Sinusoidal piston',finiteTubeMode,closedPistonMode:'Finite tube · closed far end',
   tubeShockSpeedMode,valveExperiment:'Sudden valve closure',request:0,sweepFinished:false,sweepPositioned:false,timer:undefined,clearTimeout(){},
   $:key=>{if(!elements.has(key))elements.set(key,{});return elements.get(key);},
   stopAnimation(){},stopSweep(){},renderInputs(){},solve(){}});
  context.addDataExport=()=>{};
- vm.runInContext(source.slice(source.indexOf('function defaults(id,'),source.indexOf('const $=')),context);
+ vm.runInContext(source.slice(source.indexOf('const tubeExamples='),source.indexOf('const $=')),context);
  vm.runInContext(source.slice(source.indexOf('function renderExamples(){'),source.indexOf('function knownRayleighData')),context);
  const initial=vm.runInContext("defaults('tube')",context);
  assert.equal(initial.bookExample,'7–1');
@@ -408,10 +408,26 @@ test('every browser example opens the closed model and the separate demo is gone
  assert.equal(initial.shockRatio,10);
  const a=calculate('tube',initial).result.incident,b=calculate('tube',{...initial,T1:400}).result.incident;
  near(b.shockSpeed/a.shockSpeed,Math.sqrt(400/300),1e-9);
- for(const [type,code] of [['Single-stage piston','7–2'],['Two-stage piston','7–3'],['Sinusoidal piston','7–10']]){
-  const preset=vm.runInContext(`defaults('tube',{unsteadyExperiment:${JSON.stringify(type)}})`,context);
-  assert.equal(preset.bookExample,code);
-  assert.equal(preset.unsteadyExperiment,type);
+ for(const [type,code,fraction,plot] of [
+  ['Single-stage piston','7–2',.133],['Two-stage piston','7–3',.067],
+  ['Sinusoidal piston','7–10',.1875,'tube-profile-sine-u'],['Sudden valve closure','7–4',.133],
+  ['Shock tube','7–1',.133]
+ ]){
+  context.inputs.T1=400;
+  context.profileTimeFraction=1;
+  context.experimentXSelections.set('tube','previous-axis');
+  vm.runInContext(`openTubeExperiment(${JSON.stringify(type)})`,context);
+  assert.equal(context.inputs.bookExample,code);
+  assert.equal(context.inputs.unsteadyExperiment,type);
+  assert.notEqual(context.inputs.T1,400);
+  assert.equal(context.profileTimeFraction,fraction);
+  assert.equal(context.plotSelection.tube,plot);
+  assert.equal(context.experimentXSelections.has('tube'),false);
+  context.renderExamples();
+  assert.ok(elements.get('examplesPanel').innerHTML.includes(`value="${code}" selected`));
+  const preset=JSON.stringify(context.inputs);
+  elements.get('exampleSelect').onchange({target:{value:code}});
+  assert.equal(JSON.stringify(context.inputs),preset);
  }
  context.renderExamples();
  assert.doesNotMatch(elements.get('examplesPanel').innerHTML,/closed-piston-demo|7–12|sinusoidal-ten-cycles/);
