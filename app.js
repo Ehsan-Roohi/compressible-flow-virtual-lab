@@ -1311,12 +1311,33 @@ worker.onmessage=({data})=>{
  continueSweep();
 };
 worker.onerror=()=>showSolveFailure('Worker error','The calculation worker could not start. Serve this folder over HTTP(S) with module support.');
-function renderShockDetails(groups=[]){const box=$('shockResults');if(!groups.length){box.hidden=true;box.innerHTML='';return;}const compact=id==='collision';box.hidden=false;box.innerHTML=`<h3>${compact?'WAVE ANGLES & ENTROPY':'SHOCK STATES · ONE-SIDED VALUES'}</h3>${groups.map(g=>`<section class="shock-state"><h4>${g.title}</h4>${compact?'':`<p>${g.location}</p><div class="shock-table-wrap"><table><thead><tr><th>Parameter</th><th>Before</th><th>After</th><th>After / before</th></tr></thead><tbody>${g.rows.map(r=>`<tr><th>${propertyLabelHTML(r.label,r.unit)}</th><td>${measure(r.before,r.unit)}</td><td>${measure(r.after,r.unit)}</td><td>${fmt(r.ratio)}</td></tr>`).join('')}</tbody></table></div>`}<dl>${g.extra.map(e=>`<div><dt>${propertyLabelHTML(e.label,e.unit)}</dt><dd>${measure(e.value,e.unit)}</dd></div>`).join('')}</dl></section>`).join('')}`;addDataExport(box,'shocks',()=>({
+function shockDetailTable(group,ratiosOnly){
+ const headings=ratiosOnly?['Property','After / before']:['Parameter','Before','After','After / before'];
+ const rows=group.rows.map(r=>{
+  if(!ratiosOnly)return `<tr><th scope="row">${propertyLabelHTML(r.label,r.unit)}</th><td>${measure(r.before,r.unit)}</td><td>${measure(r.after,r.unit)}</td><td>${fmt(r.ratio)}</td></tr>`;
+  const split=r.label.lastIndexOf(' '),name=r.label.slice(0,split),symbol=r.label.slice(split+1);
+  const at=side=>symbol.endsWith('₀')?`${symbol.slice(0,-1)}<sub>0,${side}</sub>`:`${symbol}<sub>${side}</sub>`;
+  return `<tr><th scope="row">${propertyLabelHTML(name)} <span class="shock-ratio-symbol">(${at('down')}/${at('up')})</span></th><td>${fmt(r.ratio)}</td></tr>`;
+ });
+ return `<div class="shock-table-wrap"><table${ratiosOnly?' class="shock-ratio-table"':''}><thead><tr>${headings.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+}
+
+function renderShockDetails(groups=[],{ratiosOnly=false}={}){
+ const box=$('shockResults');
+ if(!groups.length){box.hidden=true;box.innerHTML='';return;}
+ const compact=id==='collision';
+ const heading=compact?'WAVE ANGLES & ENTROPY':ratiosOnly?'SHOCK RATIOS':'SHOCK STATES · ONE-SIDED VALUES';
+ box.hidden=false;
+ box.innerHTML=`<h3>${heading}</h3>${groups.map(g=>`<section class="shock-state"><h4>${g.title}</h4>
+  ${compact?'':`<p>${g.location}</p>${shockDetailTable(g,ratiosOnly)}`}
+  <dl>${g.extra.map(e=>`<div><dt>${propertyLabelHTML(e.label,e.unit)}</dt><dd>${measure(e.value,e.unit)}</dd></div>`).join('')}</dl></section>`).join('')}`;
+ addDataExport(box,'shocks',()=>({
   shocks:groups.flatMap(g=>[
    ...(compact?[]:g.rows.map(r=>({shock:g.title,property:r.label,before:r.before,after:r.after,ratio:r.ratio,unit:r.unit}))),
    ...g.extra.map(r=>({shock:g.title,property:r.label,value:r.value,unit:r.unit}))
   ])
- }));}
+ }));
+}
 
 function renderTrackedShockDetails(result){
  const groups=trackingShockDetails(result,{all:true}),box=$('shockResults');
@@ -1629,7 +1650,8 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
  if(d.result.tracking&&d.inspectTrackingEvent)renderTrackedShockDetails(d.result);
  else {
   const hasRampSummary=d.result.cornerKind==='oblique';
-  renderShockDetails(hasRampSummary||d.result.tracking||coefficientsOnly||!$('airfoilWavePanel').hidden?[]:d.shockDetails);
+  renderShockDetails(hasRampSummary||d.result.tracking||coefficientsOnly||!$('airfoilWavePanel').hidden?[]:d.shockDetails,
+   {ratiosOnly:d.result.multiRamp===true});
  }
  renderBalanceDetails();displayMeasuredTable($('trackingEventPanel'));displayMeasuredTable($('regionTable'));displayMeasuredTable($('airfoilPanel'));displayMeasuredTable($('airfoilWavePanel'));displayMeasurements($('notice'),$('trackingEventPanel'),$('regionTable'),$('flowRelationsPanel'),$('airfoilPanel'),$('airfoilWavePanel'),$('shockResults'));renderOutputExports();setCurrentResultActions(d);if(d.scene)renderScene();updatePlotChoices();renderCompare();}
 function renderWaveKey(result){
