@@ -6,7 +6,7 @@ import {plotOptions} from './plot-options.js';
 import {opposingShockSlipAngle} from './pressure-turning.js';
 import {fittedShockFanSlipLayer} from './channel-moc-shocks.js';
 import {deg,rad} from './physics.js';
-import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6GeometryExample,chapter6ResetExample,chapter6BookResult} from './chapter6-book.js';
+import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6GeometryExample,chapter6ResetExample,chapter6BookResult,multiRampDiffuserExample} from './chapter6-book.js';
 
 const run=(number,patch={})=>{
  const {lab,inputs}=getChapter6BookExample(`6-${number}`);
@@ -85,7 +85,9 @@ test('Geometry defaults select the corresponding textbook example and Reset keep
   assert.equal(activeChapter6WallGeometry({...example.inputs,bookExample:`6-${number}`}),name);
   assert.equal(activeChapter6WallGeometry({...example.inputs,bookExample:''}),'Custom wall');
  }
- const inlet=chapter6WallGeometries.find(g=>g.example==='6–P1b');
+ const inlet=chapter6WallGeometries.find(g=>g.example===multiRampDiffuserExample.value);
+ assert.equal(chapter6GeometryExample(inlet.name),multiRampDiffuserExample);
+ assert.equal(chapter6ResetExample('wall',{customInteraction:inlet.name,bookExample:'6–P1b'}),multiRampDiffuserExample);
  assert.equal(activeChapter6WallGeometry({wallShape:'Custom wall',customInteraction:inlet.name}),inlet.name);
  assert.equal(chapter6ResetExample('wall',{wallShape:'Custom wall'}),undefined);
  for(const [shape,number] of [['Diamond',10],['Flat plate',12],['Asymmetric double wedge',14],['Connected flat plates',15]])
@@ -195,4 +197,32 @@ test('Example 5 solves its first regular interaction on a single physical wall',
  const short=run(5,{wallSegments:[preset.inputs.wallSegments[0],{angle:20,length:.3}]});
  assert.equal(short.result.singleWallInteraction,undefined);
  assert.ok(!short.rows.some(r=>r.label.includes('slip-line')));
+});
+
+test('Mach 3 diffuser preset models two weak ramp shocks and one terminal normal shock per side',()=>{
+ const example=multiRampDiffuserExample,inputs={...defaults('wall'),...example.inputs};
+ const d=calculate('wall',inputs);
+ assert.equal(getChapter6BookExample(example.value),example);
+ assert.equal(d.result.automaticGeometry,true);
+ const solutions=inputDefinitions('wall',inputs).find(field=>field.key==='inletTerminal');
+ assert.equal(solutions.optionLabels[inputs.inletTerminal],'Ramps + terminal shock');
+ for(const [key,sign] of [['upper',1],['lower',-1]]){
+  const r=d.result.sides[key].physical;
+  assert.equal(r.waves.length,2);
+  for(const w of r.waves){
+   assert.equal(w.kind,'Oblique shock');
+   near(deg(w.turn),8*sign,1e-10);
+  }
+  assert.ok(r.pre.M>1&&r.final.M<1);
+  near(r.final.M,.539354,1e-6);
+  near(r.final.p0/r.s1.p0,.580797,1e-6);
+ }
+ assert.equal(d.shockDetails.length,6);
+ for(const side of ['Upper','Lower']){
+  const loss=d.rows.find(row=>row.label===side+' · Total-pressure loss');
+  near(loss.value,41.92027,1e-4);
+  assert.equal(loss.unit,'%');
+ }
+ const {svg}=sceneSVG(d.scene,d.inputs);
+ assert.equal((svg.match(/data-terminal-normal-shock="true"/g)??[]).length,2);
 });

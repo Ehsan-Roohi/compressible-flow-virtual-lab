@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261207-inlet-dimensional-inputs';
+import {calculate} from './labs.js?v=20261207-mach-three-diffuser';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 

@@ -312,7 +312,7 @@ function experimentInputs(id,x={}){
   const terminal=x.inletTerminal==='Normal shock',automatic=useAutomaticInletGeometry(x);
   const fields=[
    {key:'inletFlowSide',label:'Flow side',value:inletFlowSides[0],options:inletFlowSides},
-   {key:'inletTerminal',label:'Inlet solution',value:'Wall reflections',options:['Wall reflections','Compression only','Normal shock']},
+   {key:'inletTerminal',label:'Inlet solution',value:'Wall reflections',options:['Wall reflections','Compression only','Normal shock'],optionLabels:{'Normal shock':'Ramps + terminal shock'}},
    ...(lower?[{key:'inletLowerDefinition',label:'Lower-side geometry',value:inletLowerDefinitions[0],options:inletLowerDefinitions}]:[]),
    ...(canSizeInletGeometry(x)?[{key:'inletGeometryMode',label:'Geometry sizing',value:inletGeometryModes[0],options:inletGeometryModes,geometrySetting:true}]:[]),
   ];
@@ -682,7 +682,8 @@ export function calculate(id,x,publishedPressure){
   result=solveMultiRamp({...x,gamma:g,R});scene={kind:'multiRampInlet',...result};chart=multiRampPlot(result);checks=result.checks;
   const sideParts=result.inletSides?Object.entries(result.sides).map(([name,p])=>[name==='upper'?'Upper':'Lower',p.physical]):[['',result]];
   for(const [side,r] of sideParts){const label=t=>side?side+' · '+t:t,wall=side==='Lower'?'lower':'upper';
-   rows.push(row(label(!r.normal?'Last-wave downstream Mach number':'Diffuser-entry Mach number'),r.final.M),row(label(!r.normal?'Last-wave downstream static pressure':'Diffuser-entry static pressure'),r.final.p/1000,'kPa'),row(label(!r.normal?'Last-wave downstream static temperature':'Diffuser-entry static temperature'),r.final.T,'K'),row(label('Total-pressure recovery'),r.final.p0/r.s1.p0,'p₀,out/p₀,1'),row(label('Final flow direction · to horizontal'),p.deg(r.final.theta),'°'));
+   const recovery=r.final.p0/r.s1.p0;
+   rows.push(row(label(!r.normal?'Last-wave downstream Mach number':'Diffuser-entry Mach number'),r.final.M),row(label(!r.normal?'Last-wave downstream static pressure':'Diffuser-entry static pressure'),r.final.p/1000,'kPa'),row(label(!r.normal?'Last-wave downstream static temperature':'Diffuser-entry static temperature'),r.final.T,'K'),row(label('Total-pressure recovery'),recovery,'p₀,out/p₀,1'),...(r.normal?[row(label('Total-pressure loss'),100*(1-recovery),'%')]:[]),row(label('Final flow direction · to horizontal'),p.deg(r.final.theta),'°'));
    for(const w of r.waves)if(w.kind==='Oblique shock')shockDetails.push(shockStateSection({kind:'oblique',title:label(`Wave shock · ${w.parentId??Number(w.id)-1} → ${w.id}`),location:r.wallReflections?'Computed wall-wave event · β relative to upstream flow':'Sequential wall state · β relative to local upstream flow',before:w.before,after:w.after,gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(w.beta),unit:'°'},{label:'Flow turn',value:p.deg(w.turn),unit:'°'}]}));
    if(r.wallReflections)rows.push(row(label(`Computed ${wall}-wall reflections`),r.reflections.length),...(r.reflections.length?[row(label(`First ${wall}-wall reflection x`),r.reflections[0].x,'m'),row(label(`Last ${wall}-wall reflection x`),r.reflections.at(-1).x,'m')]:[]));
    if(r.normal)shockDetails.push(shockStateSection({kind:'normal',title:label(`Terminal normal shock · ${Object.keys(r.regions).at(-2)} → ${r.terminalRegion}`),location:'Normal to the final upstream stream · diffuser entry',before:r.pre,after:r.final,gamma:g,R}));

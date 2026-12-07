@@ -41,7 +41,7 @@ import {isWallCornerReflection,wallCornerReflectionExample,wallCornerReflectionM
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261205-wall-corner-reflection';
 import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingCoordinate,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261205-wall-corner-reflection';
 import {probeTracking} from './wave-tracker-graphics.js?v=20261207-inlet-auto-normal-shock';
-import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult} from './chapter6-book.js?v=20261204-flat-plate-comparison';
+import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult,multiRampDiffuserExample} from './chapter6-book.js?v=20261207-mach-three-diffuser';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
 import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261205-airfoil-wave-ratios';
 import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
@@ -59,7 +59,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-inlet-dimensional-inputs';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-mach-three-diffuser';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-inlet-dimensional-inputs';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -327,7 +327,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261207-inlet-dimensional-inputs',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261207-mach-three-diffuser',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -352,7 +352,7 @@ const chapter9Triangle={...chapter9TriangleGeometry,geometryInput:'Angles & leng
  lowerSegments:chapter9TriangleSegments.lower,airfoilMethod:'Linearized theory',M:2,alpha:0,bookExample:'9-7'};
 function chapter6WallDefaults(selection){
  if(isWallCornerReflection(selection))return wallCornerReflectionPreset;
- if(selection.customInteraction===multiRampMode)return {...multiRampProblemPreset,bookExample:'6–P1b'};
+ if(selection.customInteraction===multiRampMode)return chapter6ResetExample('wall',selection).inputs;
  if(selection.wallShape==='Custom wall'){
   if(selection.bookExample==='expansion')return expansionChannelPreset;
   if(trackedChannelExamples.some(example=>example.value===selection.bookExample))return {...trackingPreset(selection.bookExample),bookExample:selection.bookExample};
@@ -2418,6 +2418,7 @@ function renderExamples(){
  }
  if(id==='wall'){
   for(const [code,label,segments] of [['6–P1a','Single 15° inlet ramp',[{angle:15,length:1}]],['6–P1b','Two inlet ramps · 7° + 8° turns',[{angle:7,length:.5},{angle:15,length:.5}]]])entries.push({value:code,label,note:'M₁ = 2.5, p₁ = 11.6 kPa, T₁ = 216.65 K. Lengths and cowl clearance are illustrative; angles are absolute to horizontal. Sequential oblique shocks followed by a normal shock.',inputs:{...multiRampProblemPreset,inletLowerSegments:segments}});
+  entries.push(multiRampDiffuserExample);
   entries.push({value:'expansion',label:'Expanding channel',inputs:expansionChannelPreset});
   entries.push(...trackedChannelExamples.map(example=>({...example,inputs:trackingPreset(example.value)})));
   entries.push({value:wallCornerReflectionExample,label:wallCornerReflectionMode,inputs:wallCornerReflectionPreset,

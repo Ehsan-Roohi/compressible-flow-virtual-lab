@@ -2,7 +2,7 @@ import {deg,rad} from './physics.js';
 import {chapter6Example} from './regular-channel.js?v=20261109-wedge-cone';
 import {ramjetMode,ramjetPreset} from './ramjet-inlet.js?v=20261114-restored-inlet-text';
 import {shockFanMode,shockFanPreset} from './shock-fan-example.js?v=20261118-wave-density';
-import {multiRampMode} from './multi-ramp-inlet.js?v=20261120-region-numbers';
+import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=20261207-inlet-dimensional-inputs';
 
 const air={fluid:'Air',gamma:1.4,R:287,p1:101.325,T1:300,inletPressureType:'Static pressure',temperatureInput:'Static temperature'};
 const compression={wallShape:'Compression ramp',boundaryMode:'Single wall',wallSide:'Gas above wall',branch:'weak'};
@@ -36,7 +36,16 @@ export const chapter6BookExamples=[
  entry(15,'Connected flat plates','Two zero-thickness panels with a mid-chord bend of h/c = 0.12. Inspect the waves at all three stations and the wave-drag coefficient.',{...airfoil,airfoilShape:'Connected flat plates',geometryInput:'Angles & lengths',M:2.5,alpha:4.2,upperSegments:[{angle:bentPlateAngle,length:bentPlateLength},{angle:-bentPlateAngle,length:bentPlateLength}]},'airfoil')
 ];
 
+const diffuserExampleId='mach-3-two-ramp-diffuser';
+export const multiRampDiffuserExample={
+ value:diffuserExampleId,lab:'wall',label:'Mach 3 two-ramp diffuser',
+ note:'Each side turns the flow through 8° twice. Two weak oblique shocks precede a terminal normal shock. Find the overall stagnation-pressure loss. Inlet pressure and temperature are reference values.',
+ inputs:{...air,...multiRampProblemPreset,bookExample:diffuserExampleId,inletFlowSide:'Both sides',M1:3,p1:101.325,T1:288.15,
+  inletLowerSegments:[{angle:8,length:.5},{angle:16,length:.5}]},
+};
+
 export function getChapter6BookExample(value){
+ if(value===multiRampDiffuserExample.value)return multiRampDiffuserExample;
  const bookNumber=/^6[-–](\d+)$/.exec(value??'');
  if(!bookNumber)return undefined;
  const number=Number(bookNumber[1]);
@@ -50,7 +59,7 @@ export const chapter6WallGeometries=[
  {name:'Same-direction shocks',example:'6–5'},
  {name:shockFanMode,example:'6–7'},
  {name:ramjetMode,example:'6–9'},
- {name:multiRampMode,example:'6–P1b'},
+ {name:multiRampMode,example:multiRampDiffuserExample.value},
  {name:'Custom wall'}
 ];
 
@@ -69,6 +78,7 @@ export function activeChapter6WallGeometry(inputs){
 
 export function chapter6ResetExample(lab,inputs){
  const selected=getChapter6BookExample(inputs.bookExample);
+ if(lab==='wall'&&inputs.customInteraction===multiRampMode)return multiRampDiffuserExample;
  if(lab==='airfoil'){
   if(selected?.lab==='airfoil'&&selected.inputs.airfoilShape===inputs.airfoilShape)return selected;
   return chapter6BookExamples.find(e=>e.lab==='airfoil'&&e.inputs.airfoilShape===(inputs.airfoilShape??'Diamond'));
