@@ -233,3 +233,21 @@ test('Single, staged and heated ducts also keep friction parameter and coefficie
   assert.ok(!fields.includes('frictionFactor')&&!fields.includes('frictionConvention'),mode);
  }
 });
+
+test('Vacuum back pressure remains zero while the friction-choked duct exit stays at finite pressure',()=>{
+ const x=migrateFannoInputs({...base,fannoCondition:fannoConditions[0],systemAreaRatio:2,lambda:.5,backRatio:0});
+ assert.equal(inputDefinitions('fanno',x).find(field=>field.key==='backRatio').min,0);
+ const d=calculate('fanno',x);
+ const plan=fannoPressurePlan(x);
+ assert.ok(plan.min>0);
+ const atLimit=calculate('fanno',{...x,backRatio:plan.min}).result;
+ assert.equal(d.result.backPressure,0);
+ near(d.result.s2.p/1000,132.0704469293);
+ near(d.result.s2.M,1);
+ near(d.result.shockAt,.3115651142);
+ near(d.result.shockAt,atLimit.shockAt);
+ assert.match(d.result.regime,/friction-choked duct exit/i);
+ const higher=calculate('fanno',{...x,backRatio:.36}).result;
+ near(higher.s2.p/1000,180);
+ near(higher.shockAt,.1469777849);
+});

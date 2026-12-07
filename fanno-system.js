@@ -99,7 +99,7 @@ export function fannoPressurePlan(x){
  else {add(b.onset,'Friction-choked duct · subsonic nozzle');add(1,'No flow');}
  if(b.ymax!==null&&b.ymax<2)add(b.low,'Friction-choked duct exit');
  marks.sort((a,b)=>a.pressure-b.pressure);
- return {enabled,min,max,milestones:marks,message:!enabled?'No finite internal-shock pressure interval for this friction length. Reduce duct friction to move the shock.':b.long?'Subsonic internal-flow branch, from sonic duct exit to no flow. External pressure adjustment is excluded.':'Internal-shock range only: duct exit / choking limit to sonic throat. External pressure adjustment and the fully subsonic branch are excluded.',limits:{throat:b.long?null:b.onset,nozzleExit:b.nozzleExit?.outlet.p??null,ductExit:b.ductExit?.outlet.p??null,noShock:b.noShock?.outlet.p??null,sonicExit:b.low}};
+ return {enabled,min,max,milestones:marks,message:!enabled?'No finite internal-shock pressure interval for this friction length. Reduce duct friction to move the shock.':b.long?'Playback runs from sonic duct exit to no flow. External pressure adjustment is outside the model.':'Playback runs within the internal-shock range. Set the pressure directly to inspect other steady states.',limits:{throat:b.long?null:b.onset,nozzleExit:b.nozzleExit?.outlet.p??null,ductExit:b.ductExit?.outlet.p??null,noShock:b.noShock?.outlet.p??null,sonicExit:b.low}};
 }
 export function migrateFannoInputs(raw){
  const x={...raw},old=x.ductProblem;
@@ -146,7 +146,7 @@ export function fannoSystemFields(raw){
    n('frictionFactor','Friction factor',.005,dimensional?0:.000001,1),
    select('frictionConvention','Friction convention','Fanning',['Fanning','Darcy']),
   ]:[]));
- if(condition===fannoConditions[0])fields.push(n('backRatio','Back / reservoir pressure',.5,.000001,1,'pᵦ/p₀',.001));
+ if(condition===fannoConditions[0])fields.push(n('backRatio','Back / reservoir pressure',.5,0,1,'pᵦ/p₀',.001));
  else if(x.fannoUnknown!==fannoUnknowns[0])fields.push(n('backPressure',condition===fannoConditions[5]?'Sonic duct exit pressure':'Duct exit / back pressure',100,.00001,1e9,'kPa'));
  return fields.map(f=>f.key==='nozzleContraction'?{...f,geometrySetting:true}:f);
 }
@@ -209,7 +209,7 @@ export function solveFannoSystem(raw,{inferDuctLength=false}={}){
     const z=condition===fannoConditions[2]?b.throat:condition===fannoConditions[3]?b.nozzleExit:b.ductExit;
     requireValue(!!z,'This shock station is not reachable for the specified nozzle and friction length. Use Vary back pressure to see the admissible regimes.');chosen=z;ratio=z.outlet.p;regime=condition===fannoConditions[2]?'Sonic throat limit · zero shock strength':condition===fannoConditions[3]?'Normal shock at nozzle exit':'Normal shock at duct exit';
    }else{
-    ratio=x.backRatio;requireValue(Number.isFinite(ratio)&&ratio>0&&ratio<=1,'Require 0 < back / reservoir pressure ≤ 1.');
+    ratio=x.backRatio;requireValue(Number.isFinite(ratio)&&ratio>=0&&ratio<=1,'Require 0 ≤ back / reservoir pressure ≤ 1.');
     if(ratio>=1-1e-13){chosen=m.subAt(0);ratio=1;regime='No flow';}
     else if(ratio>b.onset+1e-10){const alpha=root(alpha=>m.subAt(alpha).outlet.p-ratio,1e-6,b.alpha);chosen=m.subAt(alpha);regime='Unchoked · subsonic nozzle and duct';}
     else if(b.long){chosen=b.critical;regime='Friction-choked duct · subsonic nozzle';notice='Duct exit is sonic. Further reduction of back pressure changes only the external adjustment, which is not resolved.';}

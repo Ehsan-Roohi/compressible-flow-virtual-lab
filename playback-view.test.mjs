@@ -37,8 +37,8 @@ test('Cold and unrelated-lab requests clear stale content and expose pending sta
  }
 });
 
-test('Variable Fanno pressure is bounded before a worker frame is requested',()=>{
- for(const [input,expected]of [[.01,.4],[.6,.6],[1,.9]]){
+test('Manual Fanno pressure includes vacuum outside the playback interval',()=>{
+ for(const [input,expected]of [[0,0],[.01,.01],[.6,.6],[1,1]]){
   const x=setup();Object.assign(x.context.inputs,{ductProblem:'Nozzle + Fanno duct',fannoCondition:'Vary back pressure',backRatio:input});x.solve({stream:true});assert.equal(x.posted[0].inputs.backRatio,expected);assert.equal(x.context.inputs.backRatio,expected);
  }
 });
@@ -64,10 +64,10 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
  const sliderTag=template.match(/<input id="pressureSlider"[^>]*>/)?.[0];
  assert.ok(sliderTag);
  assert.doesNotMatch(sliderTag,/\bhidden\b/);
- const sweep=source.slice(source.indexOf('function syncSweep()'),source.indexOf('function stopSweep()'));
+ const sweep=source.slice(source.indexOf('function sweepInputRange('),source.indexOf('function stopSweep()'));
  for(const [id,inputs,plan] of [
   ['nozzle',{nozzleSolve:'Specified back pressure',backRatio:.7},{enabled:true,min:.001,max:1}],
-  ['fanno',{ductProblem:'Nozzle + Fanno duct',fannoCondition:'Vary back pressure',backRatio:.6},{enabled:true,min:.4,max:.9}],
+  ['fanno',{ductProblem:'Nozzle + Fanno duct',fannoCondition:'Vary back pressure',backRatio:0},{enabled:true,min:.4,max:.9}],
   ['nozzle',{nozzleSolve:'Specified back pressure',backRatio:.8},{enabled:false,min:.001,max:1,canEnable:true}],
  ]){
   const elements=new Map(),$=key=>{
@@ -83,9 +83,9 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
   assert.equal($('pressureSlider').hidden,false,id);
   for(const key of ['pressureSlider','pressureScrub']){
    assert.equal($(key).value,inputs.backRatio);
-   assert.equal($(key).min,plan.min);
-   assert.equal($(key).max,plan.max);
-   assert.equal($(key).disabled,!plan.enabled);
+   assert.equal($(key).min,id==='fanno'?0:plan.min);
+   assert.equal($(key).max,id==='fanno'?1:plan.max);
+   assert.equal($(key).disabled,id!=='fanno'&&!plan.enabled);
   }
  }
 });

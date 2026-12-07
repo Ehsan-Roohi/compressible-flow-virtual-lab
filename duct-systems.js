@@ -1,4 +1,4 @@
-import {fannoSystemMode,fannoSystemFields,fannoSystemDefaults,solveFannoSystem} from './fanno-system.js?v=20261207-friction-parameter-input';
+import {fannoSystemMode,fannoSystemFields,fannoSystemDefaults,solveFannoSystem} from './fanno-system.js?v=20261207-fanno-vacuum';
 import * as p from './physics.js?v=20261110-rayleigh-audit';
 import {gasInfo} from './gas-properties.js';
 import {fannoRayleighMode,fannoRayleighOrder,rayleighFannoOrder,fannoRayleighPreset,rayleighFannoPreset,sonicRayleighOutlet,specifiedRayleighHeat,solveFannoRayleigh,stagedRayleighCoolingChoice} from './fanno-rayleigh.js?v=20261124-duct-known-data';

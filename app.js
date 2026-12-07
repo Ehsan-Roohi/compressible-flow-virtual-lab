@@ -23,9 +23,9 @@ import {probeInlet} from './ramjet-inlet-graphics.js?v=20261207-inlet-auto-norma
 import {fannoExamples} from './fanno-examples.js?v=20261128-normal-shock-labels';
 import {fannoRayleighMode,fannoRayleighPreset,fannoRayleighExample,fannoRayleighInfo,rayleighFannoPreset,rayleighFannoExample,stagedDuctDefaults,changeDuctStageOrder,changeDuctStageData,stagedRayleighCoolingChoice} from './fanno-rayleigh.js?v=20261124-duct-known-data';
 import {heatedFrictionMode,heatedFrictionExample,heatedFrictionPreset,heatedFrictionInfo,changeHeatedDuctInput} from './heated-friction-duct.js?v=20261124-heated-example-label';
-import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=20261207-friction-parameter-input';
+import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=20261207-fanno-vacuum';
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
-import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs,changeFannoSystemFrictionInput} from './fanno-system.js?v=20261207-friction-parameter-input';
+import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs,changeFannoSystemFrictionInput} from './fanno-system.js?v=20261207-fanno-vacuum';
 import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
 import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} from './diagram-typography.js?v=20261128-coefficients';
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
@@ -60,7 +60,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-friction-parameter-input';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-fanno-vacuum';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-fanno-shock-table';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -328,7 +328,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261207-friction-parameter-input',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261207-fanno-vacuum',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1256,12 +1256,10 @@ function showSolveFailure(status,message){
  if(status==='Check inputs')showSolveRangeHint();
 }
 function solve({stream=false}={}){
- if(id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0]){
-  const plan=getSweepPlan();if(plan.enabled&&Number.isFinite(inputs.backRatio)){
-   inputs.backRatio=Math.max(plan.min,Math.min(plan.max,inputs.backRatio));
-   const control=$('value-backRatio');
-   if(control)control.value=inputs.backRatio;
-  }
+ if(id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0]&&Number.isFinite(inputs.backRatio)){
+  inputs.backRatio=Math.max(0,Math.min(1,inputs.backRatio));
+  const control=$('value-backRatio');
+  if(control)control.value=inputs.backRatio;
  }
  updateExampleSelection?.();
  // Keep the accepted view mounted while a pressure-sweep frame is calculated.
@@ -2128,23 +2126,23 @@ function getSweepPlan(){
  if(key!==sweepPlanKey||!sweepPlanCache){sweepPlanKey=key;try{sweepPlanCache=id==='fanno'?fannoPressurePlan(inputs):pressureSweepPlan(inputs);}catch(e){sweepPlanCache={enabled:false,min:.001,max:1,milestones:[],message:e.message};}}
  return sweepPlanCache;
 }
+function sweepInputRange(plan){
+ return id==='fanno'?{min:0,max:1,enabled:true}:plan;
+}
 function syncSweep(){
  const active=id==='nozzle'&&inputs.nozzleSolve===nozzleSolveModes[0]&&!nozzleUsesFlowRegime(inputs)&&!nozzleUsesInletMach(inputs)||
   id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0];
  const box=$('nozzleSweep');box.hidden=!active;$('animate').hidden=id!=='tube'&&(id!=='nozzle'||!active);if(!active)return;
  const plan=getSweepPlan(),ratio=id==='fanno'&&current?.result.fullSystem&&(inputs.fannoCondition!==fannoConditions[0]||inputs.fannoSystemSolve!==fannoSolves[0])?current.result.backRatio:inputs.backRatio,position=Number.isFinite(ratio)?ratio:plan.min;
- if(id==='fanno'&&plan.enabled){
-  const control=$('value-backRatio');
-  if(control){control.min=plan.min;control.max=plan.max;}
- }
+ const range=sweepInputRange(plan);
  for(const key of ['pressureScrub','pressureSlider']){
   const control=$(key);
-  control.min=plan.min;
-  control.max=plan.max;
+  control.min=range.min;
+  control.max=range.max;
   control.value=position;
-  control.disabled=!plan.enabled;
+  control.disabled=!range.enabled;
  }
- $('sweepMin').textContent=fmt(plan.min,5);$('sweepMax').textContent=fmt(plan.max,6);
+ $('sweepMin').textContent=fmt(range.min,5);$('sweepMax').textContent=fmt(range.max,6);
  $('sweepPlay').disabled=!plan.enabled;$('sweepPlay').textContent=sweepPlaying?'Ⅱ Pause':'▶ Play sweep';$('sweepPlay').setAttribute('aria-pressed',String(sweepPlaying));$('sweepRestart').disabled=!plan.enabled;
  $('sweepEnable').hidden=!plan.canEnable;
  const pressureInputNote=id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)?' Changing the ratio or running the sweep selects pressure-ratio input.':'';
@@ -2209,7 +2207,7 @@ $('pressureSlider').oninput=$('pressureScrub').onchange=event=>{
  const value=event.target.valueAsNumber;
  if(!Number.isFinite(value)){syncSweep();return;}
  stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;request++;
- const {min,max}=getSweepPlan();
+ const {min,max}=sweepInputRange(getSweepPlan());
  setSweepPressure(Math.max(min,Math.min(max,value)));
  schedule(true);
 };

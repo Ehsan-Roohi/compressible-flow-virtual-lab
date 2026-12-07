@@ -17,7 +17,7 @@ import {shockFanMode,shockFanPreset,solveShockFan} from './shock-fan-example.js?
 import {ramjetMode,ramjetOrientations,solveRamjetInlet,ramjetPlots} from './ramjet-inlet.js?v=20261113-inlet-clearance';
 import {ductProfile} from './duct-contours.js?v=20261128-duct-station-labels';
 import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-inputs.js?v=20261206-converging-inlet-mach';
-import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261207-friction-parameter-input';
+import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261207-fanno-vacuum';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {rayleighHeatFromInput,solveRayleighInlet} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {solveBodyLab,bodyPlots,dimensionalWedgeState,resolveWedgeInput,wedgeKnownInputs,wedgeShockFaces,wedgePressureSolutions,wedgeBaseModels,wedgeBaseExpansionEnabled} from './wedge-cone.js?v=20261207-wedge-region-numbers';
