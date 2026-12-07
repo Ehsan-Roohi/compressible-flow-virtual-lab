@@ -1,5 +1,5 @@
 import {fannoExample} from './fanno-examples.js?v=20261120-fanno-plot-menu';
-import {fannoConditions,fannoSolveOptions,fannoSystemMode,fannoUnknowns,solveFannoSystem} from './fanno-system.js?v=20261207-fanno-shock-table';
+import {fannoConditions,fannoSolveOptions,fannoSystemMode,fannoUnknowns,solveFannoSystem} from './fanno-system.js?v=20261207-friction-parameter-input';
 import {fannoRatios,isentropic} from './physics.js';
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 

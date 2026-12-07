@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {solveFannoSystem,fannoConditions,fannoSolves,fannoPressurePlan,migrateFannoInputs,fannoSystemMode} from './fanno-system.js';
+import {solveFannoSystem,fannoConditions,fannoSolves,fannoPressurePlan,migrateFannoInputs,fannoSystemMode,changeFannoSystemFrictionInput} from './fanno-system.js';
 import {solveDuctSystem,systemDefaults} from './duct-systems.js';
 import {calculate,defaults,inputDefinitions} from './labs.js';
 import {sceneSVG} from './graphics.js';
 import {fannoRatios,normalShock,areaMach,machFromArea} from './physics.js';
 import {advancePressure} from './sweep.js';
 import {fannoRayleighMode} from './fanno-rayleigh.js';
+import {ductData} from './duct-stage-data.js';
+import {ductFrictionInputs,heatedFrictionMode} from './heated-friction-duct.js';
 const base={...defaults('fanno'),ductProblem:fannoSystemMode,lambda:.2,systemAreaRatio:2,reservoirP0:500,reservoirT0:400};
 const run=x=>solveFannoSystem({...base,...x});
 const near=(a,b,t=2e-7)=>assert.ok(Math.abs(a-b)<t*Math.max(1,Math.abs(a),Math.abs(b)),`${a} != ${b}`);
@@ -95,26 +97,27 @@ test('Operating condition unifies the inverse tasks without a Known data menu',(
  const shock=migrateFannoInputs({...base,lambda:.15,fannoCondition:fannoConditions[4]}),f=calculate('fanno',shock),i=calculate('fanno',{...shock,fannoUnknown:'Friction parameter',backPressure:f.result.backPressure/1000});near(i.result.lambda,.15);
  assert.deepEqual(inputDefinitions('fanno',shock).find(f=>f.key==='fannoUnknown').options,['Back pressure','Reservoir pressure','Friction parameter']);
 });
-test('Every operating condition reports duct relations and physical lengths at the selected friction factor',()=>{
- const x={ductSection:'Rectangular',ductWidth:.06,ductHeight:.02,frictionConvention:'Darcy',frictionFactor:.02,lambda:.1};
+test('Every operating condition reports duct relations and lengths based on the specified geometry or friction factor',()=>{
+ const x={ductSection:'Rectangular',ductWidth:.06,ductHeight:.02,frictionConvention:'Darcy',frictionFactor:.02,ductLength:.6,lambda:.1};
  for(const condition of fannoConditions){
   const {result:r}=run({...x,fannoCondition:condition});
   assert.deepEqual(r.fannoRelations.columns,['Inlet','Outlet']);
   assert.deepEqual(r.fannoRelations.rows[0].values,[r.s1.M,r.s2.M]);
   const [required,maximum,remaining]=r.ductLengths.map(row=>row.value);
-  near(required,r.lambda*.03/.02);
+  const solvedLength=condition===fannoConditions[5];
+  near(required,solvedLength?r.lambda*.03/.02:x.ductLength);
   near(maximum,required+remaining);
-  near(remaining,fannoRatios(r.s2.M,base.gamma).F*.03/.02);
+  near(remaining,fannoRatios(r.s2.M,base.gamma).F*required/r.lambda);
   near(r.geometry.ductLength,required);
   assert.equal(r.referenceTable.columns.at(-1),'Duct outlet');
  }
- const {result:zero}=run({...x,frictionFactor:0,fannoCondition:fannoConditions[1]});
- assert.deepEqual(zero.ductLengths,[]);
+ const {result:zero}=run({...x,lambda:0,fannoCondition:fannoConditions[1]});
+ assert.deepEqual(zero.ductLengths.map(r=>r.label),['Duct length']);
  const plan=fannoPressurePlan({...base,...x});
  const {result:shocked}=run({...x,fannoCondition:fannoConditions[0],backRatio:(plan.limits.nozzleExit+plan.limits.ductExit)/2});
  assert.equal(shocked.shockPart,'duct');
  assert.match(shocked.fannoRelations.note,/outlet branch/);
- near(shocked.ductLengths[2].value,fannoRatios(shocked.s2.M,base.gamma).F*.03/.02);
+ near(shocked.ductLengths[2].value,fannoRatios(shocked.s2.M,base.gamma).F*x.ductLength/x.lambda);
  assert.deepEqual(shocked.referenceTable.columns,['Reservoir','Nozzle inlet','Throat','Duct inlet','Duct outlet']);
  assert.ok(!shocked.referenceTable.highlights.some(r=>r.label.includes('Shock position')));
  const {result:idle}=run({...x,fannoCondition:fannoConditions[0],backRatio:1});
@@ -198,4 +201,35 @@ test('Fanno shock states appear separately from station rows and the figure labe
  assert.match(svg,/M₂ = /);
  assert.doesNotMatch(svg,/[pT][₀₁₂] = |x = | kPa| K<\//);
  assert.equal(calculate('fanno',{...x,fannoCondition:fannoConditions[1]}).shockDetails.length,0);
+});
+
+test('Direct friction parameter uses the entered length and ignores the separate coefficient',()=>{
+ const x=migrateFannoInputs({...base,fannoCondition:fannoConditions[0],backRatio:.44,lambda:.2,ductLength:1.25});
+ const fields=inputDefinitions('fanno',x).map(f=>f.key);
+ assert.ok(fields.includes('lambda')&&fields.includes('ductLength'));
+ for(const key of ['frictionFactor','frictionConvention'])assert.ok(!fields.includes(key));
+ const d=calculate('fanno',x).result;
+ const same=calculate('fanno',{...x,frictionFactor:NaN,frictionConvention:'Darcy'}).result;
+ near(d.geometry.ductLength,1.25);
+ near(d.shockX,same.shockX);
+ near(d.s2.M,same.s2.M);
+ assert.deepEqual(d.ductLengths,same.ductLengths);
+ const dimensional=changeFannoSystemFrictionInput({...x,frictionConvention:'Darcy'},'Length and friction factor');
+ near(dimensional.frictionFactor,.008);
+ near(calculate('fanno',dimensional).result.shockX,d.shockX);
+ near(changeFannoSystemFrictionInput(dimensional,'Dimensionless').lambda,x.lambda);
+ const dimensionalFields=inputDefinitions('fanno',dimensional).map(f=>f.key);
+ assert.ok(!dimensionalFields.includes('lambda')&&dimensionalFields.includes('frictionFactor')&&dimensionalFields.includes('frictionConvention'));
+});
+
+test('Single, staged and heated ducts also keep friction parameter and coefficient inputs separate',()=>{
+ for(const id of ['fanno','rayleigh'])for(const [mode,patch,parameter] of [
+  ...(id==='fanno'?[['Single duct',{frictionInput:'Dimensionless'},'lambda']]:[]),
+  [fannoRayleighMode,{fannoStageData:ductData.friction},'fannoStageValue'],
+  [heatedFrictionMode,{heatedFrictionInput:ductFrictionInputs.parameter},'heatedFrictionParameter'],
+ ]){
+  const fields=inputDefinitions(id,{...defaults(id),ductProblem:mode,...patch}).map(f=>f.key);
+  assert.ok(fields.includes(parameter),mode);
+  assert.ok(!fields.includes('frictionFactor')&&!fields.includes('frictionConvention'),mode);
+ }
 });

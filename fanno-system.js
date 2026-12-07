@@ -10,7 +10,8 @@ export function fannoSolveOptions(condition){return condition===fannoConditions[
 export const fannoSystemDefaults={fannoInterfaceVersion:1,fannoUnknown:'Back pressure',fannoCondition:'Shock at duct exit',fannoSystemSolve:fannoSolves[0],backRatio:.5,nozzleLength:1,nozzleContraction:3};
 const root=(f,a,b)=>bisect(f,a,b,{ftol:1e-11,xtol:1e-12}).value;
 const F=(M,g)=>Math.max(0,fannoRatios(M,g).F);
-const darcyFactor=x=>x.frictionFactor*(x.frictionConvention==='Darcy'?1:4);
+const darcyMultiplier=x=>x.frictionConvention==='Darcy'?1:4;
+const darcyFactor=x=>x.frictionFactor*darcyMultiplier(x);
 function machF(target,branch,g){
  if(target<1e-12)return 1;
  if(branch==='subsonic')return root(M=>F(M,g)-target,1e-8,1);
@@ -21,6 +22,18 @@ export function fannoCrossSection(x){
  const rectangular=x.ductSection==='Rectangular',w=x.ductWidth??.05,h=x.ductHeight??.05,d=x.hydraulicDiameter??.05;
  if(rectangular){requireValue(Number.isFinite(w)&&w>0&&Number.isFinite(h)&&h>0,'Duct width and height must be finite and positive.');return {area:w*h,diameter:2*w*h/(w+h)};}
  requireValue(Number.isFinite(d)&&d>0,'Duct diameter must be finite and positive.');return {area:Math.PI*d*d/4,diameter:d};
+}
+export function changeFannoSystemFrictionInput(x,frictionInput){
+ const next={...x,frictionInput};
+ if(frictionInput===x.frictionInput)return next;
+ const {diameter}=fannoCrossSection(x),length=x.ductLength;
+ if(!(Number.isFinite(length)&&length>0))return next;
+ if(frictionInput==='Dimensionless'){
+  if(Number.isFinite(x.frictionFactor)&&x.frictionFactor>=0)next.lambda=darcyFactor(x)*length/diameter;
+ }else if(Number.isFinite(x.lambda)&&x.lambda>=0){
+  next.frictionFactor=x.lambda*diameter/(length*darcyMultiplier(x));
+ }
+ return next;
 }
 export function fannoGeometry(x){
  const {gamma:g,R}=gasInfo(x),A=x.systemAreaRatio??2,C=x.nozzleContraction??3,N=x.nozzleLength??1,D=x.ductLength??1,section=fannoCrossSection(x),area=section.area;
@@ -128,8 +141,11 @@ export function fannoSystemFields(raw){
  }
  fields.push(select('ductSection','Cross section','Circular',['Circular','Rectangular']),
   ...(x.ductSection==='Rectangular'?[n('ductWidth','Width',.05,.000001,1000,'m'),n('ductHeight','Height',.05,.000001,1000,'m')]:[n('hydraulicDiameter','Diameter',.05,.000001,1000,'m')]),
-  ...(dimensional?[n('ductLength','Duct length',1,.000001,1e6,'m')]:[]),
-  n('frictionFactor','Friction factor',.005,dimensional?0:.000001,1),select('frictionConvention','Friction convention','Fanning',['Fanning','Darcy']));
+  ...(frictionKnown?[n('ductLength','Duct length',1,.000001,1e6,'m')]:[]),
+  ...(dimensional||!frictionKnown?[
+   n('frictionFactor','Friction factor',.005,dimensional?0:.000001,1),
+   select('frictionConvention','Friction convention','Fanning',['Fanning','Darcy']),
+  ]:[]));
  if(condition===fannoConditions[0])fields.push(n('backRatio','Back / reservoir pressure',.5,.000001,1,'pᵦ/p₀',.001));
  else if(x.fannoUnknown!==fannoUnknowns[0])fields.push(n('backPressure',condition===fannoConditions[5]?'Sonic duct exit pressure':'Duct exit / back pressure',100,.00001,1e9,'kPa'));
  return fields.map(f=>f.key==='nozzleContraction'?{...f,geometrySetting:true}:f);
@@ -160,7 +176,7 @@ function solveFannoInverse(x){
   const low=pressure(0),high=pressure(limit),min=Math.min(low,high),max=Math.max(low,high);
   requireValue(target>=min-1e-10&&target<=max+1e-10,`For this operating condition, back pressure must lie between ${(min*x.reservoirP0).toPrecision(6)} and ${(max*x.reservoirP0).toPrecision(6)} kPa. The friction parameter must lie between 0 and ${limit.toPrecision(6)}.`);
   const L=root(l=>pressure(l)-Math.max(min,Math.min(max,target)),0,limit);
-  d=solveFannoSystem({...clean,lambda:L});
+  d=solveFannoSystem({...clean,lambda:L},{inferDuctLength:true});
  }
  d.inputs={...x,reservoirP0:d.result.supplyPressure/1000,lambda:d.result.lambda};
  d.result.solvedFor=x.fannoUnknown;
@@ -168,7 +184,7 @@ function solveFannoInverse(x){
  d.result.referenceTable.highlights=operatingHighlights(d.rows,primary);
  return d;
 }
-export function solveFannoSystem(raw){
+export function solveFannoSystem(raw,{inferDuctLength=false}={}){
  const merged={...fannoSystemDefaults,...raw},x=merged.fannoInterfaceVersion===2?migrateFannoInputs(merged):merged,solve=x.fannoSystemSolve,condition=x.fannoCondition;
  if(x.fannoInterfaceVersion===2&&[fannoUnknowns[1],fannoUnknowns[2]].includes(x.fannoUnknown))return solveFannoInverse(x);
  let m=model(x),P=x.reservoirP0??500,chosen,regime,notice='',ratio,calculated={};
@@ -208,20 +224,19 @@ export function solveFannoSystem(raw){
   }
  }
  const b=bounds(m),{g,R,A,C,N,area,T0,L}=m,xt=.35*N;
+ const lengthIsSolved=inferDuctLength||condition===fannoConditions[5]||solve===fannoSolves[1]||solve===fannoSolves[2];
  const fd=darcyFactor(x),flowing=chosen.inlet.M>0&&chosen.outlet.M>0;
+ const lengthPerFriction=lengthIsSolved?(Number.isFinite(fd)&&fd>0?m.diameter/fd:null):(L>0?m.D/L:null);
+ const required=lengthIsSolved&&Number.isFinite(lengthPerFriction)?L*lengthPerFriction:null;
+ const D=required>0?required:m.D;
  const ductLengths=[];
- let D=m.D;
- if(Number.isFinite(fd)&&fd>0){
-  const scale=m.diameter/fd,required=L*scale;
-  ductLengths.push({label:flowing?'Required duct length':'Duct length',value:required,unit:'m'});
-  if(flowing){
-   const remaining=F(chosen.outlet.M,g)*scale;
-   ductLengths.push({label:'Maximum duct length',value:required+remaining,unit:'m'},
+ if(!lengthIsSolved||Number.isFinite(required)){
+  ductLengths.push({label:lengthIsSolved&&flowing?'Required duct length':'Duct length',value:required??D,unit:'m'});
+  if(flowing&&Number.isFinite(lengthPerFriction)){
+   const remaining=F(chosen.outlet.M,g)*lengthPerFriction;
+   ductLengths.push({label:'Maximum duct length',value:(required??D)+remaining,unit:'m'},
     {label:'Remaining length to sonic exit',value:remaining,unit:'m'});
   }
-  if(required>0)D=required;
- }else if(x.frictionInput==='Length and friction factor'){
-  ductLengths.push({label:'Duct length',value:D,unit:'m'});
  }
  const total=N+D;
  const scale=z=>state(z.M,z.T,z.p*P*1000,g,R),inlet=scale(chosen.inlet),outlet=scale(chosen.outlet),reservoir=state(0,T0,P*1000,g,R),shockY=chosen.y;

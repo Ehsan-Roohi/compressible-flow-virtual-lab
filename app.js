@@ -23,9 +23,9 @@ import {probeInlet} from './ramjet-inlet-graphics.js?v=20261207-inlet-auto-norma
 import {fannoExamples} from './fanno-examples.js?v=20261128-normal-shock-labels';
 import {fannoRayleighMode,fannoRayleighPreset,fannoRayleighExample,fannoRayleighInfo,rayleighFannoPreset,rayleighFannoExample,stagedDuctDefaults,changeDuctStageOrder,changeDuctStageData,stagedRayleighCoolingChoice} from './fanno-rayleigh.js?v=20261124-duct-known-data';
 import {heatedFrictionMode,heatedFrictionExample,heatedFrictionPreset,heatedFrictionInfo,changeHeatedDuctInput} from './heated-friction-duct.js?v=20261124-heated-example-label';
-import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=20261207-fanno-shock-table';
+import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=20261207-friction-parameter-input';
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
-import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs} from './fanno-system.js?v=20261207-fanno-shock-table';
+import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs,changeFannoSystemFrictionInput} from './fanno-system.js?v=20261207-friction-parameter-input';
 import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
 import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} from './diagram-typography.js?v=20261128-coefficients';
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
@@ -60,7 +60,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-fanno-shock-table';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-friction-parameter-input';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-fanno-shock-table';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -328,7 +328,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261207-fanno-shock-table',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261207-friction-parameter-input',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1122,6 +1122,12 @@ if(id==='nozzle'&&['nozzleType','nozzleSolve','outletCondition'].includes(x.key)
  selectNozzleInputs({nozzleType:inputs.nozzleType,nozzleSolve:inputs.nozzleSolve,sonicBranch:inputs.sonicBranch,[x.key]:n.value});
  inputs.nozzleView=previousNozzleView;
  renderInputs();$('value-'+x.key)?.focus({preventScroll:true});schedule();return;
+}
+if(x.key==='frictionInput'&&inputs.ductProblem===fannoSystemMode){
+ stopSweep();sweepPositioned=false;sweepFinished=false;request++;
+ try{inputs=changeFannoSystemFrictionInput(inputs,n.value);}
+ catch{inputs.frictionInput=n.value;}
+ renderInputs();$('value-frictionInput')?.focus({preventScroll:true});schedule();return;
 }
 if(['heatedDuctModel','heatedWallInput','heatedFluxInput','heatedFrictionInput'].includes(x.key)){
  request++;
