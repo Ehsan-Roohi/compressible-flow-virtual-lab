@@ -53,7 +53,7 @@ export function arrangeCompactGeometry(lab, panel) {
       if (key === 'geometryInput') geometryDefinition = group;
       else if (!['airfoilShape', 'airfoilMethod', 'bookAirfoilChord', 'airfoilSpan'].includes(key)) secondary.push(group);
     } else if (
-      ['channelHeightInput', 'channelHeight', 'targetShockReflections', 'wallCornerRampAngle', 'wallCornerUpperAngle', 'cornerSpacing', 'inletReference', 'inletLowerDefinition'].includes(key) ||
+      ['channelHeightInput', 'channelHeight', 'targetShockReflections', 'wallCornerRampAngle', 'wallCornerUpperAngle', 'cornerSpacing', 'inletReference'].includes(key) ||
       group.matches('fieldset.inlet-wall-geometry, p.control-hint')
     ) {
       secondary.push(group);

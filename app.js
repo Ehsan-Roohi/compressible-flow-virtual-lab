@@ -10,7 +10,7 @@ import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} fr
 import {endSelection,hasOpenEnd,tubeEndField,tubeEndKeys} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
 import {tubeDriverGas,tubeShockSpeedMode} from './tube-input.js?v=20261206-specified-shock-speed';
 import {valveExperiment} from './valve-closure.js';
-import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=20261120-region-numbers';
+import {multiRampMode,multiRampProblemPreset,inletGeometryModes,useAutomaticInletGeometry} from './multi-ramp-inlet.js?v=20261207-inlet-auto-normal-shock';
 import {probeAirfoilField} from './airfoil-field.js?v=20261121-airfoil-local-field';
 import {shockFanMode} from './shock-fan-example.js?v=20261118-wave-density';
 import {hasWallMethodChoice} from './wall-methods.js?v=20261120-wall-methods';
@@ -18,7 +18,7 @@ import {changeNormalVelocityInput} from './state-inputs.js?v=20261206-converging
 import {compactTypedInputs} from './typed-inputs.js?v=20261114-compact-inputs';
 import {probeWedgeWall} from './wedge-wall.js?v=20261114-region-markers';
 import {ramjetMode,ramjetLimit} from './ramjet-inlet.js?v=20261114-restored-inlet-text';
-import {probeInlet} from './ramjet-inlet-graphics.js?v=20261118-wave-density';
+import {probeInlet} from './ramjet-inlet-graphics.js?v=20261207-inlet-auto-normal-shock';
 import {fannoExamples} from './fanno-examples.js?v=20261128-normal-shock-labels';
 import {fannoRayleighMode,fannoRayleighPreset,fannoRayleighExample,fannoRayleighInfo,rayleighFannoPreset,rayleighFannoExample,stagedDuctDefaults,changeDuctStageOrder,changeDuctStageData,stagedRayleighCoolingChoice} from './fanno-rayleigh.js?v=20261124-duct-known-data';
 import {heatedFrictionMode,heatedFrictionExample,heatedFrictionPreset,heatedFrictionInfo,changeHeatedDuctInput} from './heated-friction-duct.js?v=20261124-heated-example-label';
@@ -35,12 +35,12 @@ import {pinnedChartPanels,pinnedChartFigure} from './pinned-charts.js?v=20261128
 import {probeBody} from './body-probe.js?v=20261205-complete-wedge-view';
 import {comparisonHTML} from './channel-comparison.js?v=20261120-wall-methods';
 import {fittedInspectionHTML,fittedPointHTML,selectedFittedPoint,fittedExportRows} from './channel-moc-shocks-tables.js?v=20261206-numeric-inputs';
-import {probeFittedMOC} from './channel-moc-shocks-graphics.js?v=20261120-wall-methods';
+import {probeFittedMOC} from './channel-moc-shocks-graphics.js?v=20261207-inlet-auto-normal-shock';
 import {channelSolverName} from './channel-solver.js?v=20261205-wall-corner-reflection';
 import {isWallCornerReflection,wallCornerReflectionExample,wallCornerReflectionMode,wallCornerReflectionPreset} from './wall-corner-reflection.js?v=20261205-wall-corner-reflection';
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261205-wall-corner-reflection';
 import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingCoordinate,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261205-wall-corner-reflection';
-import {probeTracking} from './wave-tracker-graphics.js?v=20261205-wall-corner-reflection';
+import {probeTracking} from './wave-tracker-graphics.js?v=20261207-inlet-auto-normal-shock';
 import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult} from './chapter6-book.js?v=20261204-flat-plate-comparison';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
 import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261205-airfoil-wave-ratios';
@@ -53,14 +53,14 @@ import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-meth
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-outlet';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261203-geometry-controls';
-import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261205-calculator-area-input';
+import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261207-inlet-auto-normal-shock';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261206-expansion-fan-speeds';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261206-converging-outlet';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-inlet-auto-normal-shock';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-inlet-auto-normal-shock';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -327,7 +327,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261206-expansion-fan-speeds',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261207-inlet-auto-normal-shock',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -413,7 +413,10 @@ function openLab(){
     if(!Object.hasOwn(saved,'bookExample'))inputs.bookExample='';
     if(saved.bookExample==='8-1b')inputs.bookExample='8-1a';
    }
-   if(id==='wall'&&saved.customInteraction===multiRampMode&&saved.inletSolutionVersion!==2){inputs.inletTerminal='Wall reflections';inputs.inletSolutionVersion=2;}
+   if(id==='wall'&&saved.customInteraction===multiRampMode){
+    if(!Object.hasOwn(saved,'inletGeometryMode'))inputs.inletGeometryMode=inletGeometryModes[1];
+    if(saved.inletSolutionVersion!==2){inputs.inletTerminal='Wall reflections';inputs.inletSolutionVersion=2;}
+   }
    if(id==='wall'&&saved.theta===undefined&&saved.wallSegments?.length)inputs.theta=Math.abs(saved.wallSegments[0].angle);
    if(id==='airfoil'&&!saved.geometryInput){
     const old=airfoilGeometry({...inputs,geometryInput:inputs.airfoilShape==='Custom panels'?'Coordinates':'Dimensions'});
@@ -445,7 +448,10 @@ function openLab(){
   try{
    if(!shared)throw Error('Invalid case link.');
    const base=defaults(id);
-   const sharedInputs=id==='foundations'?restoreCalculatorPitotInputs(shared.inputs):shared.inputs;
+   let sharedInputs=id==='foundations'?restoreCalculatorPitotInputs(shared.inputs):shared.inputs;
+   if(id==='wall'&&sharedInputs.customInteraction===multiRampMode&&!Object.hasOwn(sharedInputs,'inletGeometryMode')){
+    sharedInputs={...sharedInputs,inletGeometryMode:inletGeometryModes[1]};
+   }
    const mode=restoreCaseInputs(base,sharedInputs);
    const schema={...base,...defaults(id,mode)};
    const fields=inputDefinitions(id,restoreCaseInputs(schema,sharedInputs));
@@ -515,16 +521,38 @@ function bindWaveGeometrySelector(){
   if(location.hash===hash)openLab();else location.hash=hash;
  };
 }
+function inletRampEditor(key,segments,side){
+ const input=(p,i,property)=>`<input type="number" step="any" inputmode="decimal" value="${Number.isFinite(p[property])?fmt(p[property],8):''}" data-index="${i}" data-property="${property}" aria-label="${side} segment ${i+1} ${property}">`;
+ const angles=`<div id="editor-${key}" class="segment-editor"><table><thead><tr><th>#</th><th>Angle to horizontal (°)</th><th></th></tr></thead><tbody>${segments.map((p,i)=>`<tr><th>${i+1}</th><td>${input(p,i,'angle')}</td><td><button type="button" data-remove="${i}" aria-label="Remove ${side.toLowerCase()} segment ${i+1}" ${segments.length===1?'disabled':''}>×</button></td></tr>`).join('')}</tbody></table><button type="button" class="segment-add" ${segments.length>=8?'disabled':''}>+ Add segment</button></div>`;
+ if(useAutomaticInletGeometry(inputs))return angles;
+ const sideLabel=key==='inletBottomSegments'?'Lower':inputs.inletFlowSide==='Flow below wedge'?'Reference':'Upper';
+ return angles+`<div id="lengths-${key}" class="input-group"><div class="input-top"><span>${sideLabel} ramp lengths</span></div><div class="segment-editor"><table><thead><tr><th>#</th><th>Lᵢ/Lref</th></tr></thead><tbody>${segments.map((p,i)=>`<tr><th>${i+1}</th><td>${input(p,i,'length')}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
 function wallSegmentEditor(f){
- const key=f.key,segments=inputs[key],relative=key.startsWith('inlet'),side=key==='inletUpperSegments'?'Upper inlet wall':key==='inletBottomSegments'?'Lower wedge':key==='inletLowerSegments'?'Upper wedge':key==='upperWallSegments'?'Upper wall':inputs.boundaryMode==='Channel'&&inputs.wallShape==='Custom wall'?'Lower wall':'Wall';
- return `<div id="editor-${key}" class="segment-editor"><table><thead><tr><th>#</th><th>${relative?'Angle to horizontal (°)':'Angle (°)'}</th><th>${relative?'Lᵢ/Lref':unitView.axisLabel('Length (m)')}</th><th></th></tr></thead><tbody>${segments.map((p,i)=>`<tr><th>${i+1}</th><td><input type="number" step="any" value="${fmt(p.angle,6)}" data-index="${i}" data-property="angle" aria-label="${side} segment ${i+1} angle"></td><td><input type="number" step="any" value="${displayValue(p.length,relative?'':'m',8)}" data-index="${i}" data-property="length" aria-label="${side} segment ${i+1} length"></td><td><button type="button" data-remove="${i}" aria-label="Remove ${side.toLowerCase()} segment ${i+1}" ${segments.length===1?'disabled':''}>×</button></td></tr>`).join('')}</tbody></table><button type="button" class="segment-add" aria-label="Add ${side.toLowerCase()} segment" ${segments.length>=8?'disabled':''}>+ Add segment</button></div>`;
+ const key=f.key,segments=inputs[key];
+ if(key==='inletLowerSegments'||key==='inletBottomSegments')return inletRampEditor(key,segments,key==='inletLowerSegments'?'Upper wedge':'Lower wedge');
+ const relative=key.startsWith('inlet'),side=key==='inletUpperSegments'?'Upper inlet wall':key==='upperWallSegments'?'Upper wall':inputs.wallShape==='Custom wall'&&inputs.boundaryMode==='Channel'?'Lower wall':'Wall';
+ return `<div id="editor-${key}" class="segment-editor"><table><thead><tr><th>#</th><th>Angle (°)</th><th>${relative?'Lᵢ/Lref':unitView.axisLabel('Length (m)')}</th><th></th></tr></thead><tbody>${segments.map((p,i)=>`<tr><th>${i+1}</th><td><input type="number" step="any" value="${fmt(p.angle,6)}" data-index="${i}" data-property="angle" aria-label="${side} segment ${i+1} angle"></td><td><input type="number" step="any" value="${displayValue(p.length,relative?'':'m',8)}" data-index="${i}" data-property="length" aria-label="${side} segment ${i+1} length"></td><td><button type="button" data-remove="${i}" aria-label="Remove ${side.toLowerCase()} segment ${i+1}" ${segments.length===1?'disabled':''}>×</button></td></tr>`).join('')}</tbody></table><button type="button" class="segment-add" aria-label="Add ${side.toLowerCase()} segment" ${segments.length>=8?'disabled':''}>+ Add segment</button></div>`;
 }
 function bindWallSegments(f){
- const key=f.key,box=$('editor-'+key);
- for(const n of box.querySelectorAll('input')){const wasPreset=inputs.wallShape!=='Custom wall';n.oninput=()=>{const methodChoice=hasWallMethodChoice(inputs);inputs.wallShape='Custom wall';inputs[key]=inputs[key].map((p,i)=>i===Number(n.dataset.index)?{...p,[n.dataset.property]:n.value.trim()===''?NaN:unitView.input(Number(n.value),n.dataset.property==='length'&&!key.startsWith('inlet')?'m':'')}:p);request++;schedule();if(wasPreset||methodChoice!==hasWallMethodChoice(inputs)){renderInputs();$('editor-'+key).querySelector(`[data-index="${n.dataset.index}"][data-property="${n.dataset.property}"]`)?.focus();}};}
+ const key=f.key,box=$('editor-'+key),lengths=$('lengths-'+key);
+ const controls=[...box.querySelectorAll('input'),...(lengths?.querySelectorAll('input')??[])];
+ for(const n of controls){const wasPreset=inputs.wallShape!=='Custom wall';n.oninput=()=>{
+  const methodChoice=hasWallMethodChoice(inputs),{index,property}=n.dataset;
+  inputs.wallShape='Custom wall';
+  const unit=property==='length'&&!key.startsWith('inlet')?'m':'';
+  inputs[key]=inputs[key].map((p,i)=>i===Number(index)?{...p,[property]:n.value.trim()===''?NaN:unitView.input(Number(n.value),unit)}:p);
+  request++;schedule();
+  if(wasPreset||methodChoice!==hasWallMethodChoice(inputs)){
+   renderInputs();
+   const editorId=lengths&&property==='length'?'lengths-':'editor-';
+   $(editorId+key)?.querySelector(`[data-index="${index}"][data-property="${property}"]`)?.focus();
+  }
+ };}
  for(const b of box.querySelectorAll('[data-remove]'))b.onclick=()=>{inputs[key]=inputs[key].filter((_,i)=>i!==Number(b.dataset.remove));renderInputs();request++;schedule();};
  box.querySelector('.segment-add').onclick=()=>{if(inputs[key].length>=8)return;inputs[key]=[...inputs[key],{angle:inputs[key].at(-1).angle,length:1}];inputs.wallShape='Custom wall';renderInputs();request++;schedule();};
 }
+
 function segmentEditor(f){
  const values=inputs[f.key]??[],chain=inputs.airfoilShape==='Connected flat plates',max=['Custom panels','Bent flat plate','Connected flat plates'].includes(inputs.airfoilShape)?20:1,side=['Bent flat plate','Connected flat plates'].includes(inputs.airfoilShape)?'Plate':f.key==='upperSegments'?'Upper':'Lower',constrained=['Custom panels','Bent flat plate'].includes(inputs.airfoilShape)&&values.length>=2,adjustAll=inputs.airfoilShape==='Bent flat plate'&&inputs.plateLengthMode!=='Keep earlier lengths';
  return `<div id="value-${f.key}" class="segment-editor" role="group" aria-label="${side} segment geometry"><table><thead><tr><th>#</th><th>Angle (°)</th><th>${chain?unitView.axisLabel('Length (m)'):adjustAll?'Target L/c':'L/c'}</th>${adjustAll?'<th>Adjusted L/c</th>':''}<th></th></tr></thead><tbody>${values.map((p,i)=>`<tr><th>${i+1}</th><td><input type="number" step="any" inputmode="decimal" data-index="${i}" data-property="angle" value="${Number.isFinite(p.angle)?fmt(p.angle,6):''}" aria-label="${side} segment ${i+1} angle"></td><td><input type="number" step="any" inputmode="decimal" data-index="${i}" data-property="length" ${!chain&&!adjustAll&&(constrained||values.length===1&&Math.abs(p.angle)<1e-12)&&i>=values.length-2?'readonly title="Calculated to close at the trailing edge"':''} value="${Number.isFinite(p.length)?displayValue(p.length,chain?'m':'',8):''}" aria-label="${side} segment ${i+1} length"></td>${adjustAll?`<td data-adjusted-length="${i}">—</td>`:''}<td><button type="button" data-remove="${i}" aria-label="Remove ${side.toLowerCase()} segment ${i+1}">×</button></td></tr>`).join('')}<tr class="segment-auto" data-closing-row><th>Closing</th><td data-closing-angle>—</td><td data-closing-length>—</td><td></td></tr></tbody></table><button type="button" class="segment-add" ${values.length>=max?'disabled':''}>+ Add segment</button><p class="control-hint" data-closure-message></p></div>`;
@@ -598,16 +626,29 @@ function arrangeGeometryInputs(fields,{editorsOpen,settingsOpen}){
  panel.innerHTML=`<div class="card-head"><h2>${['wall','airfoil'].includes(id)?'Geometry & solution':'Geometry'}</h2></div><div id="wallSetupControls" class="wall-setup-grid"></div><div class="wall-setup-details"><details id="wallEditors" ${editorsOpen?'open':''}><summary>${id==='airfoil'?'Edit surface geometry':'Edit wall segments'}</summary><div id="wallEditorControls" class="wall-editor-grid"></div></details><details id="wallSolverSettings" ${settingsOpen?'open':''}><summary>Solver settings</summary><div id="wallSolverControls" class="wall-setup-grid"></div></details></div>`;
  $('wallSetupControls').append(...groups);
  if(id==='wall'&&inputs.customInteraction===multiRampMode){
+  const angles=document.createElement('div');angles.className='inlet-ramp-angles';
+  for(const key of ['inletLowerSegments','inletBottomSegments']){
+   const editor=$('editor-'+key);if(!editor)continue;
+   const lengths=$('lengths-'+key);
+   if(lengths)$('wallEditorControls').append(lengths);
+   angles.append(editor.closest('.input-group'));
+  }
+  $('wallSetupControls').append(angles);
+  $('wallEditors').querySelector('summary').textContent='Wall geometry';
   for(const [title,keys] of [['Upper wall geometry',['inletHeightRatio','inletUpperWallRatio','inletUpperStartRatio','inletCowlRatio']],['Lower wall geometry',['inletLowerHeightRatio','inletLowerWallLengthRatio','inletLowerStartRatio','inletLowerCowlRatio']]]){
    const controls=keys.map(k=>$('value-'+k)?.closest('.input-group')).filter(Boolean);if(!controls.length)continue;
    const group=document.createElement('fieldset');group.className='inlet-wall-geometry';group.style.cssText='grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;border:1px solid #dce7e5;border-radius:6px;padding:12px;min-width:0';
    const legend=document.createElement('legend');legend.textContent=title+(inputs.inletFlowSide==='Flow below wedge'&&inputs.inletLowerDefinition!=='Independent lower side'?' · mirrored reference':'');group.append(legend,...controls);$('wallSetupControls').append(group);
   }
  }
- for(const key of ['wallSegments','upperWallSegments','inletLowerSegments','inletUpperSegments','inletBottomSegments']){const editor=$('editor-'+key);if(editor)$('wallEditorControls').append(editor.closest('.input-group'));}
+ for(const key of ['wallSegments','upperWallSegments','inletUpperSegments']){const editor=$('editor-'+key);if(editor)$('wallEditorControls').append(editor.closest('.input-group'));}
  for(const key of ['upperSegments','lowerSegments','upperProfile','lowerProfile']){const control=$('value-'+key);if(control)$('wallEditorControls').append(control.closest('.input-group'));}
  for(const key of ['trackingStep','trackingRefine','mocResolution','mocLines']){const control=$('value-'+key);if(control)$('wallSolverControls').append(control.closest('.input-group'));}
- if(id==='wall'&&inputs.customInteraction===multiRampMode){const hint=document.createElement('p');hint.className='control-hint';hint.style.gridColumn='1 / -1';hint.textContent='Both sides use the same definitions: H is the positive distance from the wedge tip to the horizontal wall; Lw is the total segment length of that side. Lwall/Lw = 0.5 means half its wedge length; xstart/Lw = 0 starts at the tip. Lref is shared; segment lengths are Li/Lref. Angles are signed to horizontal: +8° above and −8° below are mirrored compression faces. For 7° + 8° compression, enter 7° then 15° above (−7° then −15° below). Wall reflections computes supported wave interactions. Normal shock adds the optional terminal shock. The display fits the computed domain; streams behind the two trailing edges are not matched';$('wallSetupControls').append(hint);}
+ if(id==='wall'&&inputs.customInteraction===multiRampMode&&!useAutomaticInletGeometry(inputs)){
+  const hint=document.createElement('p');hint.className='control-hint';hint.style.gridColumn='1 / -1';
+  hint.textContent='Lw is the sum of the inclined ramp lengths on each side. Wall distances are measured from the wedge tip.';
+  $('wallEditorControls').append(hint);
+ }
  if(id==='airfoil'&&inputs.airfoilShape==='Connected flat plates'){const hint=document.createElement('p');hint.className='control-hint';hint.style.gridColumn='1 / -1';hint.textContent='Enter each absolute panel angle to horizontal and its length in metres. Panels connect end-to-end with zero thickness; the final point is free. No lengths are changed.';$('wallSetupControls').append(hint);}
  if(id==='airfoil'&&inputs.airfoilShape==='Bent flat plate'){const hint=document.createElement('p');hint.className='control-hint';hint.style.gridColumn='1 / -1';hint.textContent=inputs.plateDefinition==='Multiple panels'?'Zero thickness: both sides share the same plate. Add/remove up to 20 panels and set their absolute angles. Target lengths can be adjusted automatically to meet the trailing edge.':'Zero thickness: both sides follow the same two-panel path. h/c is camber height, not thickness. Panel angles and lengths are calculated; the trailing edge remains at x/c = 1, y/c = 0.';$('wallSetupControls').append(hint);}
  if(id==='airfoil'&&inputs.airfoilShape==='Diamond'){const hint=document.createElement('p');hint.className='control-hint';hint.style.gridColumn='1 / -1';hint.textContent='Upper and lower surfaces are mirrored. Angles are magnitudes relative to the chord; L/c is the actual inclined panel length divided by chord.';$('wallSetupControls').append(hint);}
@@ -839,10 +880,13 @@ function renderInputs(){
  if(id==='collision')fields.sort((a,b)=>Number(b.key==='interactionType')-Number(a.key==='interactionType'));
  const geometryPanel=$('wallSetupPanel');
  const sameGeometryLab=geometryPanel.dataset.compactGeometry===id;
+ const inletLayout=id==='wall'&&inputs.customInteraction===multiRampMode?`${inputs.inletTerminal}:${inputs.inletGeometryMode}`:'';
  const geometryDetails={
-  editorsOpen:sameGeometryLab&&!!$('wallEditors')?.open,
+  editorsOpen:inletLayout&&geometryPanel.dataset.inletLayout!==inletLayout
+   ?inputs.inletTerminal!=='Compression only':sameGeometryLab&&!!$('wallEditors')?.open,
   settingsOpen:sameGeometryLab&&!!$('wallSolverSettings')?.open,
  };
+ geometryPanel.dataset.inletLayout=inletLayout;
  geometryPanel.replaceChildren();
  $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.key==='nozzleBackPressureBranch'||x.sonicOutletOnly&&inputs.targetMach!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${propertyLabelHTML(x.label,x.unit)}</label><span class="unit">${valueUnitHTML(x.unit)}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${labelWithRatio(x.label,x.unit)} ${valueUnit(x.unit)}" required></div>`}</div>`).join('');
  if(id==='nozzle'&&inputs.nozzlePressureTarget===nozzlePressureTargets.exitShock){
@@ -1100,7 +1144,7 @@ if(id==='rayleigh'&&x.key==='ductProblem'){
 }if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(id==='foundations')syncCalculatorMachBranch();if(id==='tube'&&['tubeInput','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
  if(x.key==='tubeSolutionMethod')plotSelection.tube=n.value==='Nonlinear'?undefined:'tube-method-waves';
  stopAnimation();renderInputs();$('value-'+x.key)?.focus();
-}if(id==='critical-mach'&&x.key==='criticalPressureSource')renderInputs();if(id==='critical-mach'&&x.key==='criticalNacaCode')showCriticalMachDataAngles();if(x.key==='fluid'){inputs=selectGas(inputs,n.value);renderInputs();$('value-fluid').focus();}if(id==='nozzle'&&(x.key==='nozzleView'||x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch')))){renderInputs();$('value-'+x.key)?.focus();}if(['temperatureInput','inletPressureType','nozzlePressureType','nozzleTemperatureType','driverPressureType','driverTemperatureType','supplyTemperatureType','reservoirPressureType','inverseTemperatureType','outletTemperatureType','outletPressureType'].includes(x.key))renderInputs();if(!commitOutletMach&&['rayleigh','fanno'].includes(id)&&['rayleighInput','fannoInput','targetMach','ductProblem','ductSolve','shockCase','fannoSystemSolve','fannoCondition','fannoUnknown','systemInletType','referenceTemperatureType','referencePressureType','reservoirPressureType','inletPressureType','velocityInput','temperatureInput','frictionInput','ductSection','frictionConvention'].includes(x.key)){renderInputs();}if(id==='cone'&&['bodyGeometry','nearbyWall'].includes(x.key)){renderInputs();$('value-bodyGeometry')?.focus();}if(id==='wall'&&['inletTerminal','inletFlowSide','inletLowerDefinition'].includes(x.key)){renderInputs();}if(id==='wall'&&['channelSolver','branch'].includes(x.key)){renderInputs();$('value-'+x.key)?.focus();}if(id==='wall'&&x.key==='boundaryMode'){if(inputs.boundaryMode==='Channel')inputs.wallShape='Custom wall';renderInputs();}if(id==='wall'&&x.key==='wallSide'){renderInputs();}if(id==='balances'&&x.key==='balanceMode'||id==='collision'&&['interactionType','geometryMode','thetaUpper'].includes(x.key)||id==='airfoil'&&['airfoilShape','airfoilMethod'].includes(x.key))renderInputs();syncRayleighHeat();schedule(x.key==='backRatio'||commitOutletMach||(id==='rayleigh'&&x.key==='q'));};
+}if(id==='critical-mach'&&x.key==='criticalPressureSource')renderInputs();if(id==='critical-mach'&&x.key==='criticalNacaCode')showCriticalMachDataAngles();if(x.key==='fluid'){inputs=selectGas(inputs,n.value);renderInputs();$('value-fluid').focus();}if(id==='nozzle'&&(x.key==='nozzleView'||x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch')))){renderInputs();$('value-'+x.key)?.focus();}if(['temperatureInput','inletPressureType','nozzlePressureType','nozzleTemperatureType','driverPressureType','driverTemperatureType','supplyTemperatureType','reservoirPressureType','inverseTemperatureType','outletTemperatureType','outletPressureType'].includes(x.key))renderInputs();if(!commitOutletMach&&['rayleigh','fanno'].includes(id)&&['rayleighInput','fannoInput','targetMach','ductProblem','ductSolve','shockCase','fannoSystemSolve','fannoCondition','fannoUnknown','systemInletType','referenceTemperatureType','referencePressureType','reservoirPressureType','inletPressureType','velocityInput','temperatureInput','frictionInput','ductSection','frictionConvention'].includes(x.key)){renderInputs();}if(id==='cone'&&['bodyGeometry','nearbyWall'].includes(x.key)){renderInputs();$('value-bodyGeometry')?.focus();}if(id==='wall'&&['inletTerminal','inletFlowSide','inletLowerDefinition','inletGeometryMode'].includes(x.key)){renderInputs();}if(id==='wall'&&['channelSolver','branch'].includes(x.key)){renderInputs();$('value-'+x.key)?.focus();}if(id==='wall'&&x.key==='boundaryMode'){if(inputs.boundaryMode==='Channel')inputs.wallShape='Custom wall';renderInputs();}if(id==='wall'&&x.key==='wallSide'){renderInputs();}if(id==='balances'&&x.key==='balanceMode'||id==='collision'&&['interactionType','geometryMode','thetaUpper'].includes(x.key)||id==='airfoil'&&['airfoilShape','airfoilMethod'].includes(x.key))renderInputs();syncRayleighHeat();schedule(x.key==='backRatio'||commitOutletMach||(id==='rayleigh'&&x.key==='q'));};
 if(commitOutletMach){
  n.onchange=n.oninput;
  n.oninput=null;

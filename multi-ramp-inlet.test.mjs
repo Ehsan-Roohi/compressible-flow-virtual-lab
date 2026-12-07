@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {multiRampPreset,multiRampProblemPreset,solveMultiRamp,multiRampDrawing} from './multi-ramp-inlet.js';
 import {defaults,calculate,inputDefinitions} from './labs.js';
 import {plotOptions} from './plot-options.js';
-const x=()=>({...defaults('wall'),...multiRampProblemPreset});
+const x=()=>({...defaults('wall'),...multiRampProblemPreset,inletGeometryMode:'Manual'});
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} vs ${b}`);
 test('Problem 6–1 inlet sequences use absolute wall angles and normal shock conservation',()=>{
  const a=solveMultiRamp({...x(),inletLowerSegments:[{angle:15,length:1}]}),b=solveMultiRamp(x());
@@ -40,7 +40,7 @@ test('obsolete normal-shock position cannot block a no-normal solution, includin
  for(const station of [0,NaN,undefined,-1])for(const mode of ['Wall reflections','Compression only','None']){
   const r=solveMultiRamp({...multiRampPreset,inletTerminal:mode,inletCowlRatio:station});assert.equal(r.normal,null);assert.ok(r.final.M>1);
  }
- const d=calculate('wall',{...defaults('wall'),...multiRampProblemPreset});assert.ok(inputDefinitions('wall',d.inputs).some(f=>f.key==='inletCowlRatio'));
+ const d=calculate('wall',x());assert.ok(inputDefinitions('wall',d.inputs).some(f=>f.key==='inletCowlRatio'));
 });
 test('short finite walls still return the incident solution instead of failing a missing-reflection condition',()=>{
  const r=solveMultiRamp({...multiRampPreset,inletUpperWallRatio:.5});assert.equal(r.normal,null);assert.equal(r.reflectionLocation,null);assert.ok(r.regions[2]);assert.match(r.note,/No reflection/);
@@ -65,7 +65,7 @@ test('both-side normal-shock estimates retain the exercise pressure and physical
 
 
 test('upper and lower geometry fields have identical definitions, limits and order',()=>{
- const fields=inputDefinitions('wall',{...defaults('wall'),...multiRampProblemPreset,inletFlowSide:'Both sides',inletLowerDefinition:'Independent lower side'});
+ const fields=inputDefinitions('wall',{...x(),inletFlowSide:'Both sides',inletLowerDefinition:'Independent lower side'});
  for(const [upper,lower] of [['inletHeightRatio','inletLowerHeightRatio'],['inletUpperWallRatio','inletLowerWallLengthRatio'],['inletUpperStartRatio','inletLowerStartRatio'],['inletCowlRatio','inletLowerCowlRatio']]){
   const a=fields.find(f=>f.key===upper),b=fields.find(f=>f.key===lower);assert.equal(a.label.replace('Upper','Side'),b.label.replace('Lower','Side'));for(const k of ['min','max','step','unit','value'])assert.equal(a[k],b[k]);
  }
@@ -92,4 +92,41 @@ test('wall exit arbitrarily close after a corner does not invent an unnormalizab
 test('fan budget retry reaches the wall exit and reports its approximate front width',()=>{
  const x={...multiRampPreset,M1:3,inletReference:1,inletHeightRatio:.3,inletLowerSegments:[{angle:8,length:.5},{angle:4,length:.5}]},r=solveMultiRamp(x);
  assert.equal(r.reflectionField.partial,false);near(r.reflectionField.end,1);assert.ok(r.reflectionField.fanStep>.5&&r.reflectionField.fanStep<=2);assert.match(r.note,/automatically coarsened/);const v=multiRampDrawing(r,x);assert.ok(v.svg.length>10000);assert.doesNotMatch(v.svg,/NaN|undefined|Infinity/);
+});
+
+test('automatic terminal geometry uses only ramp angles and the flow state',()=>{
+ const automatic={...x(),inletGeometryMode:'Automatic',inletReference:NaN,inletHeightRatio:NaN,
+  inletCowlRatio:NaN,inletUpperWallRatio:NaN,inletUpperStartRatio:NaN,
+  inletLowerSegments:[{angle:7},{angle:15}]};
+ const {result:r}=calculate('wall',automatic),manual=solveMultiRamp(x()),g=r.geometry;
+ assert.equal(r.automaticGeometry,true);
+ near(g.wedgeLength,1);
+ for(const segment of g.lower)near(Math.hypot(segment.b[0]-segment.a[0],segment.b[1]-segment.a[1]),.5);
+ assert.ok(g.cowl>g.tip[0]&&g.upperWall.b[0]>g.shockFoot[0]);
+ assert.ok(g.H>g.tip[1]);
+ for(const wave of r.waves)assert.ok(g.H<wave.origin[1]+Math.tan(wave.rays[0])*(g.cowl-wave.origin[0]));
+ for(const key of ['M','p','T','p0','T0'])near(r.final[key],manual.final[key]);
+ const fields=inputDefinitions('wall',automatic).map(field=>field.key);
+ assert.ok(fields.includes('inletLowerSegments')&&fields.includes('inletGeometryMode'));
+ for(const key of ['inletReference','inletHeightRatio','inletCowlRatio','inletUpperWallRatio','inletUpperStartRatio'])assert.ok(!fields.includes(key));
+ const both=solveMultiRamp({...automatic,inletFlowSide:'Both sides',inletLowerDefinition:'Independent lower side',
+  inletBottomSegments:[{angle:-6},{angle:-12}]});
+ assert.ok(both.sides.lower.canonical.automaticGeometry);
+ near(both.sides.lower.physical.final.theta,-12*Math.PI/180);
+});
+
+test('both geometry modes draw the normal shock and contour jump at one axial station',()=>{
+ for(const inletGeometryMode of ['Automatic','Manual']){
+  const inputs={...x(),inletGeometryMode},r=solveMultiRamp(inputs);
+  assert.notEqual(r.geometry.cowl,r.geometry.shockFoot[0]);
+  const {svg}=multiRampDrawing(r,inputs);
+  const line=svg.match(/data-terminal-normal-shock="true"><path d="M([^,]+),[^ ]+ L([^,]+),/);
+  assert.ok(line);
+  near(Number(line[1]),Number(line[2]));
+  const contour=svg.match(/data-terminal-shock-downstream="true"><path d="([^"]+)"/);
+  assert.ok(contour);
+  const xs=[...contour[1].matchAll(/[ML]([^,]+),/g)].map(match=>Number(match[1]));
+  assert.ok(Math.abs(Math.min(...xs)-Number(line[1]))<1e-6);
+  assert.match(svg,/Terminal shock is shown vertical in the schematic/);
+ }
 });

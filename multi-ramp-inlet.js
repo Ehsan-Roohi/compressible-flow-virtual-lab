@@ -5,24 +5,62 @@ import {clipPolygon} from './wave-interaction.js';
 import {cornerContourColor,cornerPalette} from './corner-graphics.js';
 import {regionLabelPosition,regionNumber} from './region-labels.js?v=20261120-region-numbers';
 export const multiRampMode='Ramjet inlet · multiple ramps';
-export const multiRampProblemPreset={wallShape:'Custom wall',customInteraction:multiRampMode,inletFlowSide:'Flow above wedge',inletLowerDefinition:'Mirror upper side',inletSolutionVersion:2,inletReference:1,inletHeightRatio:.3,inletCowlRatio:1,inletTerminal:'Normal shock',inletLowerSegments:[{angle:7,length:.5},{angle:15,length:.5}],inletUpperWallRatio:1,inletUpperStartRatio:0,M1:2.5,T1:216.65,p1:11.6,inletPressureType:'Static pressure',temperatureInput:'Static temperature',bookExample:'6–P1b'};
+export const inletGeometryModes=['Automatic','Manual'];
+export const useAutomaticInletGeometry=x=>x.inletTerminal==='Normal shock'&&x.inletGeometryMode===inletGeometryModes[0];
+export const multiRampProblemPreset={wallShape:'Custom wall',customInteraction:multiRampMode,inletFlowSide:'Flow above wedge',inletLowerDefinition:'Mirror upper side',inletSolutionVersion:2,inletGeometryMode:inletGeometryModes[0],inletReference:1,inletHeightRatio:.3,inletCowlRatio:1,inletTerminal:'Normal shock',inletLowerSegments:[{angle:7,length:.5},{angle:15,length:.5}],inletUpperWallRatio:1,inletUpperStartRatio:0,M1:2.5,T1:216.65,p1:11.6,inletPressureType:'Static pressure',temperatureInput:'Static temperature',bookExample:'6–P1b'};
 export const multiRampPreset={...multiRampProblemPreset,inletTerminal:'Wall reflections',inletReference:2,inletHeightRatio:.5,M1:2,inletLowerSegments:[{angle:8,length:1}],p1:101.325,T1:300,bookExample:'6–9'};
 export function inletPanels(segments,L,start){
  requireValue(Array.isArray(segments)&&segments.length>0&&segments.length<=8,'Use 1–8 segments per inlet wall.');
  let a=start;
  return segments.map(s=>{requireValue(Number.isFinite(s.angle)&&Math.abs(s.angle)<75&&Number.isFinite(s.length)&&s.length>0&&s.length<=100,'Each wall segment requires a positive Lᵢ/Lref ≤ 100 and |θ| < 75°.');const theta=rad(s.angle),b=[a[0]+L*s.length*Math.cos(theta),a[1]+L*s.length*Math.sin(theta)],p={a,b,theta};a=b;return p;});
 }
+function inletGeometry(L,H,cowl,lower,wedgeLength,upperStart,upperEnd){
+ const tip=lower.at(-1).b,upperWall={a:[upperStart,H],b:[upperEnd,H]};
+ const end=Math.max(upperEnd,tip[0]+.15*wedgeLength);
+ const ymax=H+.22*wedgeLength,start=-.18*wedgeLength;
+ const domain=[[start,0],[0,0],...lower.map(p=>p.b),[end,tip[1]],[end,H],[upperStart,H],[upperStart,ymax],[start,ymax]];
+ return {L,H,cowl,lower,upper:[{...upperWall,theta:0}],upperWall,wedgeLength,tip,start,end,ymax,domain,shockFoot:null};
+}
+
+function manualInletGeometry(x,L,lower,wedgeLength,terminal){
+ const H=L*x.inletHeightRatio,cowl=L*(terminal?x.inletCowlRatio:1);
+ const lengthRatio=x.inletUpperWallRatio??1,startRatio=x.inletUpperStartRatio??0;
+ requireValue(Number.isFinite(H)&&Number.isFinite(cowl)&&H>0&&cowl>0,'Require positive wall height and terminal shock position.');
+ requireValue(Number.isFinite(lengthRatio)&&lengthRatio>0&&lengthRatio<=100&&Number.isFinite(startRatio)&&startRatio>=0&&startRatio<=100,'Upper-wall length must be positive; its start ratio must be between 0 and 100.');
+ if(terminal){
+  requireValue(cowl>=lower.at(-1).b[0]-1e-9,'Place the terminal shock at or beyond the wedge end. Increase its x/Lref or shorten the wedge segments.');
+  requireValue(H>Math.max(0,...lower.map(p=>p.b[1])),'The horizontal upper wall intersects the wedge. Increase channel height.');
+ }
+ return inletGeometry(L,H,cowl,lower,wedgeLength,startRatio*wedgeLength,(startRatio+lengthRatio)*wedgeLength);
+}
+
+function automaticInletGeometry(lower,wedgeLength,waves,theta){
+ const tip=lower.at(-1).b,margin=.1*wedgeLength;
+ const H=Math.max(0,...lower.map(p=>p.b[1]))+margin;
+ const footOffset=(H-tip[1])*Math.tan(theta);
+ let station=tip[0]+Math.max(0,-footOffset);
+ for(const wave of waves){
+  if(!wave.rays.length)continue;
+  const slope=Math.tan(wave.rays.at(-1)),[x,y]=wave.origin;
+  requireValue(slope>0,'A ramp wave does not reach the upper wall. A uniform terminal-shock section cannot be placed in this geometry.');
+  station=Math.max(station,x+(H-y)/slope,x+(tip[1]-y)/slope-footOffset);
+ }
+ const cowl=station+margin;
+ requireValue(Number.isFinite(cowl),'The automatic terminal shock position could not be resolved.');
+ return inletGeometry(1,H,cowl,lower,wedgeLength,0,cowl+Math.max(0,footOffset)+.35*wedgeLength);
+}
+
 export function solveMultiRamp(x){
  if(x.inletFlowSide&&x.inletFlowSide!=='Flow above wedge')return solveInletSides(x);
- const L=x.inletReference,H=L*x.inletHeightRatio,terminal=x.inletTerminal==='Normal shock',reflect=x.inletTerminal==='Wall reflections'||!x.inletTerminal,cowl=L*(terminal?x.inletCowlRatio:1),g=x.gamma??1.4,R=x.R??287;
- requireValue([L,H,cowl,x.M1,x.T1,x.p1].every(Number.isFinite)&&L>0&&H>0&&cowl>0&&x.M1>1&&x.T1>0&&x.p1>0,'Require positive reference length, height, cowl position, pressure and temperature, and M > 1.');
- const lower=inletPanels(x.inletLowerSegments,L,[0,0]),tip=lower.at(-1).b,wedgeLength=x.inletLowerSegments.reduce((sum,p)=>sum+p.length*L,0),upperRatio=x.inletUpperWallRatio??1,startRatio=x.inletUpperStartRatio??0;
- requireValue(Number.isFinite(upperRatio)&&upperRatio>0&&upperRatio<=100&&Number.isFinite(startRatio)&&startRatio>=0&&startRatio<=100,'Upper-wall length must be positive; its start ratio must be between 0 and 100.');
- if(terminal)requireValue(cowl>=tip[0]-1e-9,'Place the inlet lip at or beyond the wedge end. Increase cowl x/Lref or shorten the wedge segments.');
- if(terminal)requireValue(H>Math.max(...lower.map(p=>p.b[1])),'The horizontal upper wall intersects the wedge. Increase channel height.');
- const upperWall={a:[startRatio*wedgeLength,H],b:[(startRatio+upperRatio)*wedgeLength,H]},upper=[{...upperWall,theta:0}],end=Math.max(upperWall.b[0],tip[0]+.15*wedgeLength),last=lower.at(-1),bottom=xx=>xx>=tip[0]?tip[1]:last.a[1]+Math.tan(last.theta)*(xx-last.a[0]);
- const ymax=H+.22*wedgeLength,start=-.18*wedgeLength,domain=[[start,0],[0,0],...lower.map(p=>p.b),[end,tip[1]],[end,H],[upperWall.a[0],H],[upperWall.a[0],ymax],[start,ymax]],geometry={L,H,cowl,lower,upper,upperWall,wedgeLength,tip,start,end,ymax,domain,shockFoot:null};
- if(reflect)return solveInletReflections({...x,gamma:g,R},geometry);
+ const automatic=useAutomaticInletGeometry(x);
+ const L=automatic?1:x.inletReference,terminal=x.inletTerminal==='Normal shock',reflect=x.inletTerminal==='Wall reflections'||!x.inletTerminal,g=x.gamma??1.4,R=x.R??287;
+ requireValue([L,x.M1,x.T1,x.p1].every(Number.isFinite)&&L>0&&x.M1>1&&x.T1>0&&x.p1>0,'Require positive reference length, pressure and temperature, and M > 1.');
+ const segments=automatic&&Array.isArray(x.inletLowerSegments)
+  ?x.inletLowerSegments.map(({angle},_,all)=>({angle,length:1/all.length}))
+  :x.inletLowerSegments;
+ const lower=inletPanels(segments,L,[0,0]),wedgeLength=segments.reduce((sum,p)=>sum+p.length*L,0);
+ const manual=automatic?null:manualInletGeometry(x,L,lower,wedgeLength,terminal);
+ if(reflect)return solveInletReflections({...x,gamma:g,R},manual);
  const s1={...state(x.M1,x.T1,x.p1*1000,g,R),theta:0},regions={1:s1},waves=[];let before=s1;
  for(const [i,p] of lower.entries()){
   requireValue(before.M>1,'A ramp has a sonic/subsonic upstream state; supersonic wall marching cannot continue.');
@@ -33,16 +71,18 @@ export function solveMultiRamp(x){
  }
  const pre=before,terminalRegion=lower.length+2;
  requireValue(!terminal||pre.M>1,'The terminal normal shock needs a supersonic incoming stream.');
+ const geometry=manual??automaticInletGeometry(lower,wedgeLength,waves,pre.theta);
+ const {cowl,H,tip,end}=geometry;
  const n=terminal?normalShock(pre.M,g):null,final=terminal?{...state(n.M2,pre.T*n.T,pre.p*n.p,g,R),theta:pre.theta}:pre;
  if(terminal)regions[terminalRegion]=final;
  // A normal shock is perpendicular to the final local stream. Its upper endpoint is the cowl lip.
  const m=Math.tan(pre.theta),shockFoot=[cowl+(H-tip[1])*m,tip[1]];
- if(terminal)requireValue(shockFoot[0]<end&&H>bottom(cowl),'No open inlet section remains at the cowl.');
+ if(terminal)requireValue(cowl<end&&shockFoot[0]<end&&H>tip[1],'No open inlet section remains at the terminal shock.');
  if(terminal)for(const w of waves)if(w.kind==='Oblique shock')for(const a of [[cowl,H],shockFoot])requireValue(a[1]<=w.origin[1]+Math.tan(w.rays[0])*(a[0]-w.origin[0])+1e-8,'The cowl entry is above an upstream shock: it does not receive the final ramp state uniformly. Lower the cowl height or move the cowl downstream.');
  let overlap=false;
  for(let i=0;i<waves.length;i++)for(let j=i+1;j<waves.length;j++)for(const ai of waves[i].rays)for(const aj of waves[j].rays){const a=waves[i],b=waves[j],mi=Math.tan(ai),mj=Math.tan(aj);if(Math.abs(mi-mj)>1e-12){const xx=(b.origin[1]-a.origin[1]+mi*a.origin[0]-mj*b.origin[0])/(mi-mj);if(xx>Math.max(a.origin[0],b.origin[0])+1e-8&&xx<cowl)overlap=true;}}
 
- return {multiRamp:true,regions,s1,waves,pre,final,normal:n,terminalRegion:terminal?terminalRegion:null,gamma:g,R,geometry:{...geometry,shockFoot},overlap,checks:{stagnationTemperature:Math.abs(final.T0/s1.T0-1)}};
+ return {multiRamp:true,automaticGeometry:automatic,regions,s1,waves,pre,final,normal:n,terminalRegion:terminal?terminalRegion:null,gamma:g,R,geometry:{...geometry,shockFoot},overlap,checks:{stagnationTemperature:Math.abs(final.T0/s1.T0-1)}};
 }
 export function multiRampPlot(r){
  if(r.inletSides){const charts=Object.entries(r.sides).map(([name,p])=>({name,p,chart:multiRampPlot(p.canonical)}));return {...charts[0].chart,series:charts.flatMap(({name,p,chart})=>chart.series.map(s=>({...s,name:name+' · '+s.name,points:s.points.map(([a,b])=>[p.sign*a,b])}))),markers:charts.flatMap(({p,chart})=>chart.markers.map(m=>({...m,name:p.prefix+m.name,x:p.sign*m.x})))};}
@@ -64,6 +104,11 @@ function inletFrame(parts){
  const left=Math.min(...parts.map(p=>p.display.start)),right=Math.max(...parts.map(p=>p.display.end)),low=Math.min(0,...parts.map(p=>p.sign<0?-p.display.hi:p.display.lo)),high=Math.max(0,...parts.map(p=>p.sign<0?-p.display.lo:p.display.hi));
  const scaleX=730/Math.max(right-left,1e-9),height=Math.max(280,Math.min(620,80+(high-low)*scaleX)),scaleY=(height-80)/Math.max(high-low,1e-9);
  return {scaleX,scaleY,ox:35-left*scaleX,oy:40+high*scaleY,height,fitted:Math.abs(scaleX/scaleY-1)>.02};
+}
+function inletDisplayNote(r,fitted){
+ const scale=fitted?'Display axes fitted independently; labelled angles are physical values.':'';
+ const shock=r.normal?'Terminal shock is shown vertical in the schematic.':'';
+ return [scale,shock].filter(Boolean).join(' ')||'Geometry shown to scale.';
 }
 function inletUncomputedBackdrop(frame,id){
  return `<defs><pattern id="${id}inletUncomputed" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#eef1f2"/><path d="M-3,3L3,-3M0,12L12,0M9,15L15,9" stroke="#d3dadd" stroke-width=".7"/></pattern></defs><rect data-uncomputed-background="true" x="35" y="40" width="730" height="${frame.height-80}" fill="url(#${id}inletUncomputed)"/>`;
@@ -90,12 +135,20 @@ export function multiRampDrawing(r,x,quantity='pressure',frame=null){
     const N=100;for(let i=0;i<N;i++){const d=Math.abs(w.turn)*(i+.5)/N,n=expansion(w.before.M,d,r.gamma),s={...state(n.M2,w.before.T*n.T,w.before.p*n.p,r.gamma,r.R),theta:w.before.theta-d},a1=w.before.theta-Math.abs(w.turn)*i/N+Math.asin(1/(i?expansion(w.before.M,Math.abs(w.turn)*i/N,r.gamma).M2:w.before.M)),a2=w.before.theta-Math.abs(w.turn)*(i+1)/N+Math.asin(1/expansion(w.before.M,Math.abs(w.turn)*(i+1)/N,r.gamma).M2);content+=`<g data-expansion-band="${i}">`+paint(clipPolygon(clipPolygon(g.domain,p=>-half(p,w,a1)),p=>half(p,w,a2)),s)+'</g>';}
    }
   }
-  const normalSide=p=>(p[0]-g.cowl)*Math.cos(r.pre.theta)+(p[1]-g.H)*Math.sin(r.pre.theta);
-  if(r.normal){for(const c of cells)c.poly=clipPolygon(c.poly,p=>-normalSide(p));const p=clipPolygon([[g.cowl,g.H],[g.end,g.H],[g.end,g.tip[1]],g.shockFoot],normalSide);cells.push({poly:p,state:r.final,region:r.terminalRegion});content+=paint(p,r.final);}
+  if(r.normal){
+   // Use a single axial station for the terminal shock and its contour jump in the schematic.
+   for(const c of cells)c.poly=clipPolygon(c.poly,p=>g.cowl-p[0]);
+   const p=clipPolygon(g.domain,p=>p[0]-g.cowl);
+   cells.push({poly:p,state:r.final,region:r.terminalRegion});
+   content+='<g data-terminal-shock-downstream="true">'+paint(p,r.final)+'</g>';
+  }
  }
  if(r.wallReflections)for(const w of r.reflectionField.traces)content+=line([w.origin.x,w.origin.y],[w.end.x,w.end.y],w.kind==='Oblique shock'?'black':'#8dc6dd',w.kind==='Oblique shock'?2:.45);
- if(!r.wallReflections)for(const w of r.waves)for(const a of w.rays)content+=line(w.origin,[g.end,w.origin[1]+Math.tan(a)*(g.end-w.origin[0])],w.kind==='Oblique shock'?'black':'#a5d4e8',w.kind==='Oblique shock'?2:.65);
- if(r.normal)content+=line([g.cowl,g.H],g.shockFoot,'black',3);
+ if(!r.wallReflections){
+  const limit=r.normal?g.cowl:g.end;
+  for(const w of r.waves)for(const a of w.rays)content+=line(w.origin,[limit,w.origin[1]+Math.tan(a)*(limit-w.origin[0])],w.kind==='Oblique shock'?'black':'#a5d4e8',w.kind==='Oblique shock'?2:.65);
+ }
+ if(r.normal)content+='<g data-terminal-normal-shock="true">'+line([g.cowl,g.H],[g.cowl,g.tip[1]],'black',3)+'</g>';
  // Number and wave labels stay inside the clipped, computed field.
  for(const w of r.waves)if(w.beta&&w.origin[0]<g.end){const xx=Math.min(g.end-.04*(g.end-g.start),w.origin[0]+.20*g.wedgeLength),yy=w.origin[1]+Math.tan(w.rays[0])*(xx-w.origin[0]);if(xx>w.origin[0])content+=text([xx,Math.min(g.H-.04*(g.hi-g.lo),yy+.03*(g.hi-g.lo))],`β = ${deg(w.beta).toFixed(2)}°`);}
  // Label a bounded number of substantial regions. Searching the union of every
@@ -109,7 +162,9 @@ export function multiRampDrawing(r,x,quantity='pressure',frame=null){
  for(const p of g.lower)walls+=line(p.a,p.b,'#4c5964',3);
  walls+=line(g.tip,[g.tip[0],0],'#4c5964',1)+'</g>';
  for(const [i,p] of g.lower.entries()){const q=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2+.045*(g.hi-g.lo)];walls+=text(q,`θ${i+1} = ${((f.mirror?-1:1)*deg(p.theta)).toFixed(1)}°`);}
- const clip=f.prefix??'',extent=`Computed field: x ≤ ${g.end.toPrecision(4)} m`,fitNote=f.fitted?'Display axes fitted independently; labelled angles are physical values.':'Geometry shown to scale.';
+ const clip=f.prefix??'';
+ const extent=r.automaticGeometry?`Illustrative geometry · x/Lref ≤ ${(g.end/g.L).toPrecision(4)}`:`Computed field: x ≤ ${g.end.toPrecision(4)} m`;
+ const fitNote=inletDisplayNote(r,f.fitted);
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" data-custom-wall="inlet" viewBox="0 0 800 ${f.height}" data-display-end="${g.end}" data-scale-x="${f.scaleX}" data-scale-y="${f.scaleY}" role="img" aria-label="Custom multi-ramp ramjet inlet">${frame?'':inletUncomputedBackdrop(f,clip)}<defs><clipPath id="${clip}multiInletGas">${poly(g.domain,'white')}</clipPath></defs><g clip-path="url(#${clip}multiInletGas)">${content}</g>${walls}${frame?'':`<text x="35" y="24" fill="#24313c" font-size="16">M₁ = ${x.M1} · ${extent}</text><text x="35" y="${f.height-10}" fill="#24313c" font-size="14">${fitNote}</text>`}</svg>`;
  const note=[r.wallReflections?r.note:'Sequential compression estimate; wall interactions and diffuser evolution are not included.',r.reflectionField?.partial?'The view ends at the last accepted station; no downstream state is invented.':'',fitNote].filter(Boolean).join(' ')+' Hatched areas are outside the computed flow (including an unmatched trailing-edge wake); they have no reported contour value.';
  return {svg,densityCells,label:r.wallReflections?'Computed inlet wall-wave field':'Multi-ramp inlet · sequential wave states',meta:r.wallReflections?'Computed regular reflections and supported wave interactions':'Independent wall waves; schematic spatial field',field:{quantity:key,label,min,max,units,options:Object.keys(q),palette:cornerPalette,note},display:{...g,...f}};
@@ -139,6 +194,6 @@ function inletSidesDrawing(r,x,quantity){
  const parts=Object.values(r.sides).map(p=>({...p,display:inletDisplayGeometry(p.canonical)})),both=parts.length===2,frame=inletFrame(parts);
  const read={pressure:s=>s.p/1000,mach:s=>s.M,temperature:s=>s.T,density:s=>s.rho,speed:s=>s.u},key=read[quantity]?quantity:'pressure',values=Object.values(r.regions).map(read[key]),min=Math.min(...values),max=Math.max(...values);
  const views=parts.map(p=>multiRampDrawing(p.canonical,p.inputs,key,{...frame,mirror:p.sign<0,prefix:p.prefix,min,max}));
- const inner=views.map(v=>v.svg.replace(/^<svg[^>]*>/,'').replace(/<\/svg>$/,'' )).join(''),fitNote=frame.fitted?'Display axes fitted independently; labelled angles are physical values.':'Geometry shown to scale.';
- return {...views[0],densityCells:views.flatMap(v=>v.densityCells),svg:`<svg xmlns="http://www.w3.org/2000/svg" data-custom-wall="inlet" viewBox="0 0 800 ${frame.height}" data-scale-x="${frame.scaleX}" data-scale-y="${frame.scaleY}" role="img" aria-label="${both?'Both wedge sides':'Flow below wedge'} with reflecting walls">${inletUncomputedBackdrop(frame,'shared')}${inner}<text x="35" y="24" fill="#24313c" font-size="17">${both?'Upper (U) and lower (L) flow':'Lower flow (L)'} · M₁ = ${x.M1}</text><text x="35" y="${frame.height-10}" fill="#24313c" font-size="14">${fitNote}</text></svg>`,field:{...views[0].field,min,max,note:r.note+' '+fitNote+' Each side ends at its last computed station; downstream fields are not extrapolated. Hatched areas, including the unmatched wake, are outside the computed flow and carry no contour value.'},display:frame};
+ const inner=views.map(v=>v.svg.replace(/^<svg[^>]*>/,'').replace(/<\/svg>$/,'' )).join(''),fitNote=inletDisplayNote(r,frame.fitted);
+ return {...views[0],densityCells:views.flatMap(v=>v.densityCells),svg:`<svg xmlns="http://www.w3.org/2000/svg" data-custom-wall="inlet" viewBox="0 0 800 ${frame.height}" data-scale-x="${frame.scaleX}" data-scale-y="${frame.scaleY}" role="img" aria-label="${both?'Both wedge sides':'Flow below wedge'} · multi-ramp ramjet inlet">${inletUncomputedBackdrop(frame,'shared')}${inner}<text x="35" y="24" fill="#24313c" font-size="17">${both?'Upper (U) and lower (L) flow':'Lower flow (L)'} · M₁ = ${x.M1}${r.automaticGeometry?' · Illustrative geometry':''}</text><text x="35" y="${frame.height-10}" fill="#24313c" font-size="14">${fitNote}</text></svg>`,field:{...views[0].field,min,max,note:r.note+' '+fitNote+' Each side ends at its last computed station; downstream fields are not extrapolated. Hatched areas, including the unmatched wake, are outside the computed flow and carry no contour value.'},display:frame};
 }

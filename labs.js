@@ -10,7 +10,7 @@ import {tubeEndFields,tubeEndKeys,hasOpenEnd,beforeOpenEnd} from './tube-boundar
 import {valveExperiment,valveInfo,solveValveClosure} from './valve-closure.js';
 import {pistonExperiment,singlePistonExperiment,pistonFields,solvePistonShocks} from './piston-shocks.js?v=20261121-piston-menu';
 import {tubeFields,tubeModes,tubeShockSpeedMode,tubeGasDefaults,isShockTube,tubeGasFields,resolveTubeInputs,solveTube} from './tube-input.js?v=20261206-specified-shock-speed';
-import {multiRampMode,multiRampPreset,solveMultiRamp,multiRampPlot,inletFlowSides,inletLowerDefinitions} from './multi-ramp-inlet.js?v=20261117-inlet-contour-fit2';
+import {multiRampMode,multiRampPreset,solveMultiRamp,multiRampPlot,inletFlowSides,inletLowerDefinitions,inletGeometryModes,useAutomaticInletGeometry} from './multi-ramp-inlet.js?v=20261207-inlet-auto-normal-shock';
 import {airfoilRegionLabel} from './airfoil-region-labels.js';
 import {shockFanMode,shockFanPreset,solveShockFan} from './shock-fan-example.js?v=20261120-shock-fan-contours';
 import {ramjetMode,ramjetOrientations,solveRamjetInlet,ramjetPlots} from './ramjet-inlet.js?v=20261113-inlet-clearance';
@@ -309,10 +309,29 @@ function experimentInputs(id,x={}){
 
  if(id==='wall'&&x.wallShape==='Custom wall'&&x.customInteraction===multiRampMode){
   const flow=x.inletFlowSide??inletFlowSides[0],lower=flow!==inletFlowSides[0],independent=lower&&x.inletLowerDefinition===inletLowerDefinitions[1],reference=flow!=='Flow below wedge'||!independent;
-  const fields=[{key:'inletFlowSide',label:'Flow side',value:inletFlowSides[0],options:inletFlowSides},input('inletReference','Reference length Lref',1,.001,100,.01,'m'),{key:'inletTerminal',label:'Inlet solution',value:'Wall reflections',options:['Wall reflections','Compression only','Normal shock']},...(lower?[{key:'inletLowerDefinition',label:'Lower-side geometry',value:inletLowerDefinitions[0],options:inletLowerDefinitions}]:[])];
-  if(reference)fields.push(input('inletHeightRatio','Upper wall distance / Lref',.5,.01,100,.01,''),input('inletUpperWallRatio','Upper wall length / Lw',1,.05,10,.05,''),input('inletUpperStartRatio','Upper wall start x / Lw',0,0,10,.05,''),...(x.inletTerminal==='Normal shock'?[input('inletCowlRatio','Upper terminal shock x / Lref',1,.01,100,.01,'')]:[]),{key:'inletLowerSegments',label:'Upper wedge segments · signed angles to horizontal',type:'wall-segments'});
-  if(independent)fields.push(input('inletLowerHeightRatio','Lower wall distance / Lref',.5,.01,100,.01,''),input('inletLowerWallLengthRatio','Lower wall length / Lw',1,.05,10,.05,''),input('inletLowerStartRatio','Lower wall start x / Lw',0,0,10,.05,''),...(x.inletTerminal==='Normal shock'?[input('inletLowerCowlRatio','Lower terminal shock x / Lref',1,.01,100,.01,'')]:[]),{key:'inletBottomSegments',label:'Lower wedge segments · signed angles to horizontal',type:'wall-segments'});
-  if(flow==='Flow below wedge'&&!independent)for(const f of fields){if(f.key==='inletLowerSegments')f.label='Reference wedge segments · mirrored below';else if(['inletHeightRatio','inletUpperWallRatio','inletUpperStartRatio','inletCowlRatio'].includes(f.key))f.label=f.label.replace('Upper','Upper reference');}
+  const terminal=x.inletTerminal==='Normal shock',automatic=useAutomaticInletGeometry(x);
+  const fields=[
+   {key:'inletFlowSide',label:'Flow side',value:inletFlowSides[0],options:inletFlowSides},
+   {key:'inletTerminal',label:'Inlet solution',value:'Wall reflections',options:['Wall reflections','Compression only','Normal shock']},
+   ...(lower?[{key:'inletLowerDefinition',label:'Lower-side geometry',value:inletLowerDefinitions[0],options:inletLowerDefinitions}]:[]),
+   ...(terminal?[{key:'inletGeometryMode',label:'Geometry sizing',value:inletGeometryModes[0],options:inletGeometryModes,geometrySetting:true}]:[]),
+  ];
+  if(reference)fields.push({key:'inletLowerSegments',label:flow==='Flow below wedge'?'Reference ramp angles · mirrored below':'Upper ramp angles',type:'wall-segments'});
+  if(independent)fields.push({key:'inletBottomSegments',label:'Lower ramp angles',type:'wall-segments'});
+  if(!automatic){
+   const upperLabel=flow==='Flow below wedge'?'Upper reference':'Upper';
+   fields.push(input('inletReference','Reference length Lref',1,.001,100,.01,'m'));
+   if(reference)fields.push(
+    input('inletHeightRatio',upperLabel+' wall distance / Lref',.5,.01,100,.01,''),
+    input('inletUpperWallRatio',upperLabel+' wall length / Lw',1,.05,10,.05,''),
+    input('inletUpperStartRatio',upperLabel+' wall start x / Lw',0,0,10,.05,''),
+    ...(terminal?[input('inletCowlRatio',upperLabel+' terminal shock x / Lref',1,.01,100,.01,'')]:[]));
+   if(independent)fields.push(
+    input('inletLowerHeightRatio','Lower wall distance / Lref',.5,.01,100,.01,''),
+    input('inletLowerWallLengthRatio','Lower wall length / Lw',1,.05,10,.05,''),
+    input('inletLowerStartRatio','Lower wall start x / Lw',0,0,10,.05,''),
+    ...(terminal?[input('inletLowerCowlRatio','Lower terminal shock x / Lref',1,.01,100,.01,'')]:[]));
+  }
   return [...fields,M('M1',2),T,P,g];
  }
  if(id==='wall'&&x.wallShape===ramjetMode)return [{key:'ramjetOrientation',label:'Inlet orientation',value:ramjetOrientations[0],options:ramjetOrientations},input('theta','Ramp turn angle',8,.01,40,.1,'°'),input('channelHeight','Inlet channel height',1,.01,100,.01,'m'),...(channelSolverName(x.channelSolver)==='Shock–Expansion'?[cornerView]:[]),...wallSolverFields(x),M('M1',2),T,P,g];
@@ -527,7 +546,7 @@ export function nozzleInfo(x){
  return {description:'Vary back pressure to find subsonic flow, choking, an internal normal shock and external pressure adjustment.',model:'Converging–diverging nozzle · reservoir inlet · isentropic sections with up to one normal shock',equation:base.equation,limitations:'The divergent area increases monotonically. Shock location Aₛ/Aₜ is calculated; x/L uses the displayed schematic area distribution. Use External waves for local lip adjustment. Full jets and flow separation are not resolved.'};
 }
 
-export function defaults(id){return {...(id==='wall'?{customInteraction:'',inletFlowSide:inletFlowSides[0],inletLowerDefinition:inletLowerDefinitions[0],inletLowerHeightRatio:.5,inletLowerWallLengthRatio:1,inletLowerStartRatio:0,inletLowerCowlRatio:1,inletBottomSegments:[{angle:-8,length:1}],inletSolutionVersion:2,inletReference:2,inletHeightRatio:.5,inletCowlRatio:1,inletTerminal:'Wall reflections',inletLowerSegments:multiRampPreset.inletLowerSegments.map(p=>({...p})),inletUpperWallRatio:1,inletUpperStartRatio:0}:{}),...(id==='wall'?{fanShockAngle:10,fanExpansionAngle:10}:{}),...(id==='wall'?{ramjetOrientation:ramjetOrientations[0]}:{}),...(['airfoil','fanno','wall','tube','cone','rayleigh'].includes(id)?{bookExample:''}:{}),...stateInputDefaults,...systemDefaults,...(id==='tube'?tubeGasDefaults:{}),...Object.fromEntries(labs[id].inputs.map(x=>[x.key,x.value])),...(id==='fanno'?{fannoTemperatureRatio:1.5,fannoPressureRatio:2}:{}),...(id==='rayleigh'?{rayleighInput:'Heat transfer + Inlet Mach',targetMach:.8,targetPressure:80}:{}),...(id==='balances'?controlVolumePreset():{}),inletT0:350,outletT0:400,inletBranch:'Subsonic',targetMach:.8,fannoInput:'Friction length',fluid:'Air',gamma:1.4,R:287,...(id==='nozzle-design'?{...nozzleMocExamples[0].inputs,bookExample:nozzleMocExamples[0].value}:{}),...(['oblique','expansion'].includes(id)?{cornerView:'Analytical contours',cornerColorVersion:1}:{})};}
+export function defaults(id){return {...(id==='wall'?{customInteraction:'',inletFlowSide:inletFlowSides[0],inletLowerDefinition:inletLowerDefinitions[0],inletLowerHeightRatio:.5,inletLowerWallLengthRatio:1,inletLowerStartRatio:0,inletLowerCowlRatio:1,inletBottomSegments:[{angle:-8,length:1}],inletSolutionVersion:2,inletGeometryMode:inletGeometryModes[0],inletReference:2,inletHeightRatio:.5,inletCowlRatio:1,inletTerminal:'Wall reflections',inletLowerSegments:multiRampPreset.inletLowerSegments.map(p=>({...p})),inletUpperWallRatio:1,inletUpperStartRatio:0}:{}),...(id==='wall'?{fanShockAngle:10,fanExpansionAngle:10}:{}),...(id==='wall'?{ramjetOrientation:ramjetOrientations[0]}:{}),...(['airfoil','fanno','wall','tube','cone','rayleigh'].includes(id)?{bookExample:''}:{}),...stateInputDefaults,...systemDefaults,...(id==='tube'?tubeGasDefaults:{}),...Object.fromEntries(labs[id].inputs.map(x=>[x.key,x.value])),...(id==='fanno'?{fannoTemperatureRatio:1.5,fannoPressureRatio:2}:{}),...(id==='rayleigh'?{rayleighInput:'Heat transfer + Inlet Mach',targetMach:.8,targetPressure:80}:{}),...(id==='balances'?controlVolumePreset():{}),inletT0:350,outletT0:400,inletBranch:'Subsonic',targetMach:.8,fannoInput:'Friction length',fluid:'Air',gamma:1.4,R:287,...(id==='nozzle-design'?{...nozzleMocExamples[0].inputs,bookExample:nozzleMocExamples[0].value}:{}),...(['oblique','expansion'].includes(id)?{cornerView:'Analytical contours',cornerColorVersion:1}:{})};}
 export function calculate(id,x,publishedPressure){
  if(id==='nozzle-design'){
   const method=x.nozzleMocMethod??nozzleMocMethods.point;
@@ -672,7 +691,9 @@ export function calculate(id,x,publishedPressure){
    if(r.wallReflections)rows.push(row(label(`Computed ${wall}-wall reflections`),r.reflections.length),...(r.reflections.length?[row(label(`First ${wall}-wall reflection x`),r.reflections[0].x,'m'),row(label(`Last ${wall}-wall reflection x`),r.reflections.at(-1).x,'m')]:[]));
    if(r.normal)shockDetails.push(shockStateSection({kind:'normal',title:label(`Terminal normal shock · ${Object.keys(r.regions).at(-2)} → ${r.terminalRegion}`),location:'Normal to the final upstream stream · diffuser entry',before:r.pre,after:r.final,gamma:g,R}));
   }
-  return {id,inputs:x,gas:workingGas,model:result.wallReflections?'Computed supersonic wall waves and regular reflections':'Sequential wall shocks/expansions + optional terminal normal shock',result,rows,shockDetails,chart,scene,checks,notice:result.inletSides||result.wallReflections?result.note:'Independent-wave inlet estimate. '+(result.overlap?'Ramp waves intersect before the cowl; interactions are not solved. ':'')+'The field is schematic. Horizontal wall lengths control the drawing, not subsonic diffuser pressure; downstream colour denotes the entry state only.'};
+  const notice=result.inletSides||result.wallReflections?result.note:'Independent-wave inlet estimate. '+(result.overlap?'Ramp waves intersect before the cowl; interactions are not solved. ':'')+'Downstream colour denotes the entry state only.';
+  const geometryNote=result.automaticGeometry?'Ramp lengths and terminal-shock station are set automatically for the schematic.':'';
+  return {id,inputs:x,gas:workingGas,model:result.wallReflections?'Computed supersonic wall waves and regular reflections':'Sequential wall shocks/expansions + optional terminal normal shock',result,rows,shockDetails,chart,scene,checks,notice:[notice,geometryNote].filter(Boolean).join(' ')};
  }
  const wallMethod=id==='wall'&&hasWallMethodChoice(x)&&!isWallCornerReflection(x)?channelSolverName(x.channelSolver):'Shock–Expansion';
  const derivedWall=id==='wall'&&wallMethod!=='Shock–Expansion'&&!(x.wallShape==='Custom wall'&&x.boundaryMode==='Channel');

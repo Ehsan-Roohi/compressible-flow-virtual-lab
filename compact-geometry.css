@@ -126,3 +126,13 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   }
 }
+
+.inlet-ramp-angles {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px 20px;
+}
+.inlet-ramp-angles .segment-editor {
+  max-width: 28rem;
+}
