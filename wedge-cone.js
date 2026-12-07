@@ -68,7 +68,7 @@ export function changeWedgeInput(x,known){
 export function solveWedge({M=2,thetaCone=10,wedgeAlpha=0,gamma=1.4}={},shock=null){
  requireValue(finite(M,thetaCone,wedgeAlpha,gamma)&&M>1&&thetaCone>0&&thetaCone<70&&Math.abs(wedgeAlpha)<45,'Require M > 1, 0 < half-angle < 70°, and |α| < 45°.');
  const theta=rad(thetaCone),alpha=rad(wedgeAlpha),limit=shockLimit(M,gamma),faces=['Upper','Lower'].map((side,i)=>{
-  const sign=i?-1:1,wall=sign*theta,turn=wall-alpha,compression=sign*turn,base={side,sign,wall,turn,compression};
+  const sign=i?-1:1,wall=sign*theta,turn=wall-alpha,compression=sign*turn,base={side,region:i+2,sign,wall,turn,compression};
   if(compression>limit.theta+1e-12)return {...base,status:'detached',kind:'Detached shock',reason:`${side} side exceeds the attached-shock turn limit (${deg(limit.theta).toFixed(3)}°).`};
   try{
    const kind=Math.abs(compression)<1e-12?'No wave':compression>0?'Oblique shock':'Expansion fan';
@@ -161,7 +161,7 @@ export function solveBodyLab(x,shock,bodyInlet){
  if(withBase&&wedge.status==='ok'&&wedge.baseExpansion.status!=='ok')r.status='partial';
  if(c){const accepted=wedge.faces.filter(f=>f.surface).length+(c.status==='ok'?1:0);r.status=accepted===3?'ok':accepted?'partial':'unsupported';}
  const columns=wedge.faces.map(f=>({
-  name:`${f.side} · ${f.kind}`,state:f.surface,beta:f.beta,turn:f.turn,upstreamMach:wedge.M,
+  name:mode==='Wedge'?String(f.region):`${f.side} · ${f.kind}`,state:f.surface,beta:f.beta,turn:f.turn,upstreamMach:wedge.M,
  }));
  if(c){
   const accepted=c.status==='ok';
@@ -176,17 +176,17 @@ export function solveBodyLab(x,shock,bodyInlet){
   r.wallReflection=solveWedgeWall(x,wedge);
   const q=r.wallReflection,z=q.regions;
   const regions=[
-   {name:'Region 2 · wall-side shock',state:z[2],beta:q.face.beta,upstreamMach:z[1].M},
-   {name:'Region 3 · reflected shock',state:z[3],beta:q.shock.beta,upstreamMach:z[2].M},
-   {name:'Region 4 · opposite-side shock',state:z[4],beta:q.other.beta,upstreamMach:z[1].M},
+   {name:'2',state:z[2],beta:q.face.beta,upstreamMach:z[1].M},
+   {name:'3',state:z[3],beta:q.shock.beta,upstreamMach:z[2].M},
+   {name:'4',state:z[4],beta:q.other.beta,upstreamMach:z[1].M},
   ];
-  if(q.both)regions.push({name:'Region 5 · upper reflection',state:z[5],beta:q.upperReflection.shock.beta,upstreamMach:z[4].M});
+  if(q.both)regions.push({name:'5',state:z[5],beta:q.upperReflection.shock.beta,upstreamMach:z[4].M});
   r.bodyTable=table(regions.map(region=>({...region,turn:region.state.theta})),'Flow direction');
  }else if(withBase){
   const face=wedge.faces[0];
   const regions=[
-   {name:'Region 2 · after shock',state:face.surface,beta:face.beta,upstreamMach:wedge.M,turn:face.wall},
-   {name:'Region 3 · after expansion',state:wedge.baseExpansion.after,turn:wedge.baseExpansion.after?.theta},
+   {name:'2',state:face.surface,beta:face.beta,upstreamMach:wedge.M,turn:face.wall},
+   {name:'3',state:wedge.baseExpansion.after,turn:wedge.baseExpansion.after?.theta},
   ];
   r.bodyTable=table(regions,'Flow direction · upper side');
  }else{

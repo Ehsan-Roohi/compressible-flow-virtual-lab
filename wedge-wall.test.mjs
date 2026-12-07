@@ -21,7 +21,7 @@ test('Full wedge includes both face shocks and a regular reflected state with co
  near(b.rho*vn/(a.rho*un),1);near((b.p+1.4*4*b.rho*vn*vn)/(a.p+1.4*4*a.rho*un*un),1);near(b.T*(1+.2*b.M*b.M),a.T*(1+.2*a.M*a.M));
  assert.ok(q.hit<q.end&&q.end<q.next);near(q.mi*q.hit,-q.H);near(-q.H+q.mr*(q.next-q.hit),-q.mt*q.next);
  const {bodyTable,freestream}=d.result;
- assert.deepEqual(bodyTable.columns,['Region 2 · wall-side shock','Region 3 · reflected shock','Region 4 · opposite-side shock']);
+ assert.deepEqual(bodyTable.columns,['2','3','4']);
  const post=state(b.M,b.T*freestream.T,b.p*freestream.p,input.gamma,input.R);
  for(const [label,unit,expected] of [
   ['Static pressure','kPa',post.p/1000],['Static temperature','K',post.T],
@@ -35,6 +35,7 @@ test('Full wedge includes both face shocks and a regular reflected state with co
  assert.ok(bodyTable.rows.every(r=>!/ratio|recovery/i.test(r.label)));
  const reflected=d.shockDetails.find(g=>g.title==='Reflected shock · 2 → 3');
  near(reflected.rows.find(r=>r.label==='Static pressure p').ratio,b.p/a.p);
+ assert.deepEqual(d.shockDetails.map(({upstreamRegion,downstreamRegion})=>[upstreamRegion,downstreamRegion]),[[1,2],[1,4],[2,3]]);
  assert.equal(d.shockDetails.length,3);assert.deepEqual(plotOptions(d),[]);
 });
 test('Upper/lower walls mirror all states and incidence consistently; distance only scales geometry',()=>{
@@ -59,6 +60,8 @@ test('Both walls solve two reflections, fill the common domain, and show inciden
  for(const alpha of [0,2,-2]){const x={...input,nearbyWall:'Both walls',wedgeAlpha:alpha},d=calculate('cone',x),q=d.result.wallReflection,{V}=wedgeWallView(q);
  assert.equal(Object.keys(q.regions).length,5);assert.equal(d.shockDetails.length,4);
  assert.ok(d.result.bodyTable.rows.every(r=>r.values.length===4));
+ assert.deepEqual(d.result.bodyTable.columns,['2','3','4','5']);
+ assert.deepEqual(d.shockDetails.map(({upstreamRegion,downstreamRegion})=>[upstreamRegion,downstreamRegion]),[[1,2],[1,4],[2,3],[4,5]]);
  near(q.regions[3].theta,0);near(q.regions[5].theta,0);
  if(alpha===0){near(q.regions[2].M,q.regions[4].M);near(q.regions[3].p,q.regions[5].p);}
  assert.ok(q.end>q.hit&&q.end>q.upperReflection.hit);assert.ok(q.end<q.next&&q.end<q.upperReflection.next);

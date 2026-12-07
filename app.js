@@ -3,7 +3,7 @@ import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,ca
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,coneFreestreamAxis,coneAngleAxis,obliqueMachAxis} from './calculator-plot-axes.js?v=20261128-shock-cone-axes';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
 import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js?v=20261205-ratio-labels';
-import {changeWedgeInput,wedgeKnownInputs,wedgeBaseModels} from './wedge-cone.js?v=20261207-wedge-dimensional-regions';
+import {changeWedgeInput,wedgeKnownInputs,wedgeBaseModels} from './wedge-cone.js?v=20261207-wedge-region-numbers';
 import {groupTubeResults} from './tube-result-groups.js?v=20261206-expansion-fan-speeds';
 import {tubeComparisonNote} from './linearized-tube.js?v=20261206-stagnation-enthalpy';
 import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261206-expansion-fan-speeds';
@@ -48,7 +48,7 @@ import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261207-wedge-dimensional-regions';
+import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261207-wedge-region-numbers';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-outlet';
@@ -59,7 +59,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-wedge-dimensional-regions';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-wedge-region-numbers';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-inlet-dimensional-inputs';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -327,7 +327,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261207-wedge-dimensional-regions',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261207-wedge-region-numbers',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1313,11 +1313,12 @@ worker.onmessage=({data})=>{
 worker.onerror=()=>showSolveFailure('Worker error','The calculation worker could not start. Serve this folder over HTTP(S) with module support.');
 function shockDetailTable(group,ratiosOnly){
  const headings=ratiosOnly?['Property','After / before']:['Parameter','Before','After','After / before'];
+ const {upstreamRegion='up',downstreamRegion='down'}=group;
  const rows=group.rows.map(r=>{
   if(!ratiosOnly)return `<tr><th scope="row">${propertyLabelHTML(r.label,r.unit)}</th><td>${measure(r.before,r.unit)}</td><td>${measure(r.after,r.unit)}</td><td>${fmt(r.ratio)}</td></tr>`;
   const split=r.label.lastIndexOf(' '),name=r.label.slice(0,split),symbol=r.label.slice(split+1);
   const at=side=>symbol.endsWith('₀')?`${symbol.slice(0,-1)}<sub>0,${side}</sub>`:`${symbol}<sub>${side}</sub>`;
-  return `<tr><th scope="row">${propertyLabelHTML(name)} <span class="shock-ratio-symbol">(${at('down')}/${at('up')})</span></th><td>${fmt(r.ratio)}</td></tr>`;
+  return `<tr><th scope="row">${propertyLabelHTML(name)} <span class="shock-ratio-symbol">(${at(downstreamRegion)}/${at(upstreamRegion)})</span></th><td>${fmt(r.ratio)}</td></tr>`;
  });
  return `<div class="shock-table-wrap"><table${ratiosOnly?' class="shock-ratio-table"':''}><thead><tr>${headings.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }

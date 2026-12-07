@@ -41,7 +41,7 @@ test('Symmetric wedge resolves the base fans and reports the corrected book drag
  near(b.pressureRatio,.6404953241);
  near(b.CD,.1855286160);
  near(wedge.aerodynamics.CD,.1549479851);
- assert.deepEqual(bodyTable.columns,['Region 2 · after shock','Region 3 · after expansion']);
+ assert.deepEqual(bodyTable.columns,['2','3']);
  near(bodyTable.rows.find(r=>r.label==='Static pressure').values[1],b.after.p*x.p1);
  assert.equal(d.shockDetails.length,1);
  near(d.rows.find(row=>row.label==='Pressure-drag coefficient C_D · with base pressure').value,b.CD);

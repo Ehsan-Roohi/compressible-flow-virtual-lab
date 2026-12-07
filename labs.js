@@ -19,7 +19,7 @@ import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-
 import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261130-rayleigh-inlet-mach-label';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {rayleighHeatFromInput,solveRayleighInlet} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
-import {solveBodyLab,bodyPlots,dimensionalWedgeState,resolveWedgeInput,wedgeKnownInputs,wedgeShockFaces,wedgePressureSolutions,wedgeBaseModels,wedgeBaseExpansionEnabled} from './wedge-cone.js?v=20261207-wedge-dimensional-regions';
+import {solveBodyLab,bodyPlots,dimensionalWedgeState,resolveWedgeInput,wedgeKnownInputs,wedgeShockFaces,wedgePressureSolutions,wedgeBaseModels,wedgeBaseExpansionEnabled} from './wedge-cone.js?v=20261207-wedge-region-numbers';
 import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './channel-comparison.js?v=20261120-wall-methods';
 import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261205-wall-corner-reflection';
 import {isWallCornerReflection,solveWallCornerReflection,wallCornerReflectionMode} from './wall-corner-reflection.js?v=20261205-wall-corner-reflection';
@@ -1031,26 +1031,29 @@ export function calculate(id,x,publishedPressure){
 
   if(x.bodyGeometry==='Wedge'){
    const dim=z=>dimensionalWedgeState(z,bodyInlet,g,R);
-   const reportShock=(title,location,before,after,beta)=>shockDetails.push(shockStateSection({
-    kind:'oblique',title,location,before,after,gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(beta),unit:'°'}],
-   }));
+   const reportShock=(name,location,[upstreamRegion,downstreamRegion],before,after,beta)=>{
+    const title=`${name} · ${upstreamRegion} → ${downstreamRegion}`;
+    const details=shockStateSection({kind:'oblique',title,location,before,after,gamma:g,R,
+     extra:[{label:'Shock angle β',value:p.deg(beta),unit:'°'}]});
+    shockDetails.push({...details,upstreamRegion,downstreamRegion});
+   };
    if(result.wallReflection){
     const q=result.wallReflection,z=q.regions;
     rows.push(row('Reflected shock angle β',p.deg(q.shock.beta),'°'),row('Reflection location x',q.hit,'m'),
      row('Reflected pressure ratio',q.shock.p,'p₃/p₂'));
-    reportShock('Wall-side incident shock · 1 → 2','Wedge leading edge',bodyInlet,dim(z[2]),q.face.beta);
-    reportShock('Opposite-face incident shock · 1 → 4','Wedge leading edge',bodyInlet,dim(z[4]),q.other.beta);
-    reportShock('Reflected shock · 2 → 3',x.nearbyWall,dim(z[2]),dim(z[3]),q.shock.beta);
+    reportShock('Wall-side incident shock','Wedge leading edge',[1,2],bodyInlet,dim(z[2]),q.face.beta);
+    reportShock('Opposite-face incident shock','Wedge leading edge',[1,4],bodyInlet,dim(z[4]),q.other.beta);
+    reportShock('Reflected shock',x.nearbyWall,[2,3],dim(z[2]),dim(z[3]),q.shock.beta);
     if(q.both){
      const u=q.upperReflection;
      rows.push(row('Upper reflected shock angle β',p.deg(u.shock.beta),'°'),row('Upper reflection location x',u.hit,'m'));
-     reportShock('Upper reflected shock · 4 → 5','Upper wall',dim(z[4]),dim(z[5]),u.shock.beta);
+     reportShock('Upper reflected shock','Upper wall',[4,5],dim(z[4]),dim(z[5]),u.shock.beta);
     }
    }else{
     const faces=base?result.wedge.faces.slice(0,1):result.wedge.faces;
     for(const face of faces)if(face.status==='ok'&&face.kind==='Oblique shock'){
-     const title=base?'Leading-edge shock · 1 → 2':face.side+' · Oblique shock';
-     reportShock(title,'Wedge leading edge',bodyInlet,dim(face.surface),face.beta);
+     const name=base?'Leading-edge shock':face.side+' · Oblique shock';
+     reportShock(name,'Wedge leading edge',[1,face.region],bodyInlet,dim(face.surface),face.beta);
     }
    }
   }
