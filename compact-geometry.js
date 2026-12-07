@@ -7,9 +7,9 @@ const geometryByLab = {
   fanno: ['systemAreaRatio', ...ductGeometry],
   wall: [
     ...cornerGeometry, 'boundaryMode', 'channelSolver', 'channelHeightInput', 'channelHeight', 'targetShockReflections', 'wallCornerRampAngle', 'wallCornerUpperAngle', 'ramjetOrientation',
-    'inletFlowSide', 'inletLowerDefinition', 'inletReference', 'inletHeightRatio',
-    'inletUpperWallRatio', 'inletUpperStartRatio', 'inletCowlRatio', 'inletLowerHeightRatio',
-    'inletLowerWallLengthRatio', 'inletLowerStartRatio', 'inletLowerCowlRatio', 'inletTerminal',
+    'inletFlowSide', 'inletLowerDefinition', 'inletTerminal',
+    'inletUpperWallDistance', 'inletUpperWallLength', 'inletUpperWallStart', 'inletUpperShockPosition',
+    'inletLowerWallDistance', 'inletLowerWallLength', 'inletLowerWallStart', 'inletLowerShockPosition',
     'wallSide', 'fanShockAngle', 'fanExpansionAngle',
   ],
   oblique: cornerGeometry,
@@ -53,7 +53,7 @@ export function arrangeCompactGeometry(lab, panel) {
       if (key === 'geometryInput') geometryDefinition = group;
       else if (!['airfoilShape', 'airfoilMethod', 'bookAirfoilChord', 'airfoilSpan'].includes(key)) secondary.push(group);
     } else if (
-      ['channelHeightInput', 'channelHeight', 'targetShockReflections', 'wallCornerRampAngle', 'wallCornerUpperAngle', 'cornerSpacing', 'inletReference'].includes(key) ||
+      ['channelHeightInput', 'channelHeight', 'targetShockReflections', 'wallCornerRampAngle', 'wallCornerUpperAngle', 'cornerSpacing'].includes(key) ||
       group.matches('fieldset.inlet-wall-geometry, p.control-hint')
     ) {
       secondary.push(group);

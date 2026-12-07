@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {multiRampPreset,multiRampProblemPreset,solveMultiRamp,multiRampDrawing} from './multi-ramp-inlet.js';
+import {multiRampPreset,multiRampProblemPreset,solveMultiRamp,multiRampDrawing,inletDimensionsInMeters,inletWallDimensions} from './multi-ramp-inlet.js';
 import {defaults,calculate,inputDefinitions} from './labs.js';
 import {plotOptions} from './plot-options.js';
 const x=()=>({...defaults('wall'),...multiRampProblemPreset,inletGeometryMode:'Manual'});
@@ -19,9 +19,9 @@ test('relative lengths scale geometry while wedge segments remain editable',()=>
 test('invalid cowl clearance, crossed walls, detached shocks and invalid lengths fail explicitly',()=>{
  for(const patch of [{inletUpperStartRatio:-1},{inletUpperWallRatio:-1},{inletHeightRatio:.1},{inletHeightRatio:2},{inletCowlRatio:.1},{inletLowerSegments:[{angle:70,length:1}]},{inletLowerSegments:[{angle:7,length:0}]}])assert.throws(()=>solveMultiRamp({...x(),...patch}));
 });
-test('integration exposes ratio editors and only a numbered pressure–theta plot',()=>{
+test('integration exposes dimensional wall editors and only a numbered pressure–theta plot',()=>{
  const d=calculate('wall',x()),plots=plotOptions(d);assert.ok(d.result.multiRamp);assert.equal(plots.length,1);assert.equal(plots[0].chart.markers.length,4);assert.equal(d.shockDetails.length,3);
- const fields=inputDefinitions('wall',x());assert.ok(fields.some(f=>f.key==='inletLowerSegments'));assert.ok(fields.some(f=>f.key==='inletUpperWallRatio'));assert.ok(fields.some(f=>f.key==='inletUpperStartRatio'));assert.ok(!fields.some(f=>f.key==='inletLowerWallRatio'));assert.ok(!fields.some(f=>f.key==='inletUpperSegments'));assert.ok(!fields.some(f=>f.key==='wallSegments'));
+ const fields=inputDefinitions('wall',x());assert.ok(fields.some(f=>f.key==='inletLowerSegments'));assert.ok(fields.some(f=>f.key==='inletUpperWallLength'));assert.ok(fields.some(f=>f.key==='inletUpperWallStart'));assert.ok(!fields.some(f=>f.key==='inletLowerWallRatio'));assert.ok(!fields.some(f=>f.key==='inletUpperSegments'));assert.ok(!fields.some(f=>f.key==='wallSegments'));
  for(const q of ['pressure','mach','temperature','density','speed'])assert.doesNotMatch(multiRampDrawing(d.result,x(),q).svg,/NaN|undefined|Infinity/);
  const r=solveMultiRamp({...x(),inletTerminal:'None'});assert.equal(r.normal,null);assert.equal(Object.keys(r.regions).length,3);
 });
@@ -33,14 +33,14 @@ test('Example 6–9 in the common inlet mode computes the regular reflected shoc
  assert.equal(r.wallReflections,true);assert.equal(r.normal,null);assert.deepEqual(Object.keys(r.regions),['1','2','3']);
  near(r.regions[2].M,1.713743932037159);near(r.regions[3].M,1.4370356540871854);near(r.regions[3].theta,0);
  near(r.reflectionLocation,1.3169674970779564);assert.equal(d.shockDetails.length,2);assert.equal(plotOptions(d).length,1);
- assert.ok(!inputDefinitions('wall',x).some(f=>f.key==='inletCowlRatio'));
+ assert.ok(!inputDefinitions('wall',x).some(f=>f.key==='inletUpperShockPosition'));
  assert.ok(r.reflectionField.cells.length>0);assert.ok(!r.reflectionField.partial);assert.doesNotMatch(multiRampDrawing(r,x).svg,/NaN|undefined|Infinity/);
 });
 test('obsolete normal-shock position cannot block a no-normal solution, including cleared and zero inputs',()=>{
  for(const station of [0,NaN,undefined,-1])for(const mode of ['Wall reflections','Compression only','None']){
   const r=solveMultiRamp({...multiRampPreset,inletTerminal:mode,inletCowlRatio:station});assert.equal(r.normal,null);assert.ok(r.final.M>1);
  }
- const d=calculate('wall',x());assert.ok(inputDefinitions('wall',d.inputs).some(f=>f.key==='inletCowlRatio'));
+ const d=calculate('wall',x());assert.ok(inputDefinitions('wall',d.inputs).some(f=>f.key==='inletUpperShockPosition'));
 });
 test('short finite walls still return the incident solution instead of failing a missing-reflection condition',()=>{
  const r=solveMultiRamp({...multiRampPreset,inletUpperWallRatio:.5});assert.equal(r.normal,null);assert.equal(r.reflectionLocation,null);assert.ok(r.regions[2]);assert.match(r.note,/No reflection/);
@@ -60,14 +60,14 @@ test('successive upper-wall shocks each produce their own downstream state and s
 
 test('below-side solution is a physical mirror: pressures and Mach agree, signed flow turns reverse',()=>{const x={...multiRampPreset,inletFlowSide:'Flow below wedge'},lower=solveMultiRamp(x),upper=solveMultiRamp(multiRampPreset);for(const [n,u] of Object.entries(upper.regions)){const l=lower.regions['L'+n];for(const k of ['M','p','T','rho','u','p0','T0'])near(l[k],u[k]);near(l.theta,-u.theta);}const d=calculate('wall',{...defaults('wall'),...x});assert.ok(d.rows.some(r=>r.label==='Lower · Computed lower-wall reflections'));assert.equal(d.shockDetails.length,2);const chart=plotOptions(d)[0].chart;assert.ok(chart.markers.some(m=>m.name==='L2'&&m.x<0));assert.doesNotMatch(multiRampDrawing(lower,x).svg,/NaN|undefined|Infinity/);});
 test('both sides share the scale and use unique region numbers in the diagram, table and chart',()=>{const x={...multiRampPreset,inletFlowSide:'Both sides'},r=solveMultiRamp(x);assert.deepEqual(Object.keys(r.regions),['U1','U2','U3','L1','L2','L3']);near(r.regions.U3.M,r.regions.L3.M);const d=calculate('wall',{...defaults('wall'),...x}),chart=plotOptions(d)[0].chart;assert.equal(d.shockDetails.length,4);assert.equal(new Set(chart.markers.map(m=>m.name)).size,6);const svg=multiRampDrawing(r,x).svg;for(const n of Object.keys(r.regions))assert.ok(svg.includes('>'+n+'</text>'));assert.match(svg,/id="UmultiInletGas"/);assert.match(svg,/id="LmultiInletGas"/);assert.match(svg,/data-solid="lower-horizontal-wall"/);assert.doesNotMatch(svg,/NaN|undefined|Infinity/);});
-test('independent lower inputs change only the lower solution and expose editable lower geometry',()=>{const x={...defaults('wall'),...multiRampPreset,inletFlowSide:'Both sides',inletLowerDefinition:'Independent lower side',inletBottomSegments:[{angle:-5,length:1}],inletLowerHeightRatio:.3,inletLowerWallLengthRatio:1.5,inletLowerStartRatio:.1},r=solveMultiRamp(x),upper=solveMultiRamp(multiRampPreset);near(r.regions.U3.M,upper.regions[3].M);assert.ok(Math.abs(r.regions.L3.M-r.regions.U3.M)>.01);assert.ok(r.regions.L2.theta<0);const f=inputDefinitions('wall',x);for(const k of ['inletBottomSegments','inletLowerHeightRatio','inletLowerWallLengthRatio','inletLowerStartRatio'])assert.ok(f.some(f=>f.key===k));const below=solveMultiRamp({...x,inletFlowSide:'Flow below wedge',inletHeightRatio:0});assert.ok(below.regions.L3);assert.ok(!inputDefinitions('wall',{...x,inletFlowSide:'Flow below wedge'}).some(f=>f.key==='inletLowerSegments'));});
+test('independent lower inputs change only the lower solution and expose editable lower geometry',()=>{const x={...defaults('wall'),...multiRampPreset,inletFlowSide:'Both sides',inletLowerDefinition:'Independent lower side',inletBottomSegments:[{angle:-5,length:1}],inletLowerHeightRatio:.3,inletLowerWallLengthRatio:1.5,inletLowerStartRatio:.1},r=solveMultiRamp(x),upper=solveMultiRamp(multiRampPreset);near(r.regions.U3.M,upper.regions[3].M);assert.ok(Math.abs(r.regions.L3.M-r.regions.U3.M)>.01);assert.ok(r.regions.L2.theta<0);const f=inputDefinitions('wall',x);for(const k of ['inletBottomSegments',...inletWallDimensions.lower.slice(0,3)])assert.ok(f.some(f=>f.key===k));const below=solveMultiRamp({...x,inletFlowSide:'Flow below wedge',inletHeightRatio:0});assert.ok(below.regions.L3);assert.ok(!inputDefinitions('wall',{...x,inletFlowSide:'Flow below wedge'}).some(f=>f.key==='inletLowerSegments'));});
 test('both-side normal-shock estimates retain the exercise pressure and physical signed angles',()=>{const x={...defaults('wall'),...multiRampProblemPreset,inletFlowSide:'Both sides'},d=calculate('wall',x);near(d.result.regions.U4.p/1000,117.0143912669);near(d.result.regions.L4.p,d.result.regions.U4.p);near(d.result.regions.L4.theta,-d.result.regions.U4.theta);assert.equal(d.shockDetails.length,6);assert.ok(d.shockDetails.every(s=>!s.title.includes('NaN')));assert.doesNotMatch(multiRampDrawing(d.result,x).svg,/NaN|undefined|Infinity/);});
 
 
 test('upper and lower geometry fields have identical definitions, limits and order',()=>{
  const fields=inputDefinitions('wall',{...x(),inletFlowSide:'Both sides',inletLowerDefinition:'Independent lower side'});
- for(const [upper,lower] of [['inletHeightRatio','inletLowerHeightRatio'],['inletUpperWallRatio','inletLowerWallLengthRatio'],['inletUpperStartRatio','inletLowerStartRatio'],['inletCowlRatio','inletLowerCowlRatio']]){
-  const a=fields.find(f=>f.key===upper),b=fields.find(f=>f.key===lower);assert.equal(a.label.replace('Upper','Side'),b.label.replace('Lower','Side'));for(const k of ['min','max','step','unit','value'])assert.equal(a[k],b[k]);
+ for(const [i,upper] of inletWallDimensions.upper.entries()){
+  const a=fields.find(f=>f.key===upper),b=fields.find(f=>f.key===inletWallDimensions.lower[i]);assert.equal(a.label.replace('Upper','Side'),b.label.replace('Lower','Side'));for(const k of ['min','max','step','unit','value'])assert.equal(a[k],b[k]);
  }
 });
 test('short, long and tall inlet frames fill the available width and crop at the solved exit',()=>{
@@ -108,7 +108,7 @@ test('automatic terminal geometry uses only ramp angles and the flow state',()=>
  for(const key of ['M','p','T','p0','T0'])near(r.final[key],manual.final[key]);
  const fields=inputDefinitions('wall',automatic).map(field=>field.key);
  assert.ok(fields.includes('inletLowerSegments')&&fields.includes('inletGeometryMode'));
- for(const key of ['inletReference','inletHeightRatio','inletCowlRatio','inletUpperWallRatio','inletUpperStartRatio'])assert.ok(!fields.includes(key));
+ for(const key of ['inletReference',...inletWallDimensions.upper])assert.ok(!fields.includes(key));
  const both=solveMultiRamp({...automatic,inletFlowSide:'Both sides',inletLowerDefinition:'Independent lower side',
   inletBottomSegments:[{angle:-6},{angle:-12}]});
  assert.ok(both.sides.lower.canonical.automaticGeometry);
@@ -129,4 +129,39 @@ test('both geometry modes draw the normal shock and contour jump at one axial st
   assert.ok(Math.abs(Math.min(...xs)-Number(line[1]))<1e-6);
   assert.match(svg,/Terminal shock is shown vertical in the schematic/);
  }
+});
+
+test('legacy inputs migrate both sides to metres and wall dimensions stay independent of ramp lengths',()=>{
+ const legacy={...x(),inletReference:3,inletUpperWallRatio:.6,inletUpperStartRatio:.2,
+  inletBottomSegments:[{angle:-5,length:.4},{angle:-10,length:.2}],inletLowerWallLengthRatio:2,inletLowerStartRatio:.5};
+ const metric=inletDimensionsInMeters(legacy);
+ assert.equal(inletDimensionsInMeters(metric),metric);
+ assert.ok(!Object.hasOwn(metric,'inletReference'));
+ near(metric.inletLowerSegments[0].length,1.5);
+ near(metric.inletUpperWallDistance,.9);
+ near(metric.inletUpperWallLength,1.8);
+ near(metric.inletUpperWallStart,.6);
+ near(metric.inletUpperShockPosition,3);
+ near(metric.inletLowerWallLength,3.6);
+ near(metric.inletLowerWallStart,.9);
+ const manual={...metric,inletTerminal:'Compression only'};
+ const base=solveMultiRamp(manual),changed=solveMultiRamp({...manual,inletLowerSegments:[{angle:7,length:4},{angle:15,length:2}]});
+ assert.deepEqual(changed.geometry.upperWall,base.geometry.upperWall);
+ near(changed.geometry.wedgeLength,6);
+ const fields=inputDefinitions('wall',manual);
+ assert.ok(!fields.some(f=>f.key==='inletReference'));
+ for(const key of inletWallDimensions.upper.slice(0,3))assert.equal(fields.find(f=>f.key===key)?.unit,'m');
+});
+test('compression-only geometry can be generated from angles or specified in metres',()=>{
+ const manual={...inletDimensionsInMeters(x()),inletTerminal:'Compression only'};
+ const automatic={...manual,inletGeometryMode:'Automatic',inletLowerSegments:[{angle:7},{angle:15}],
+  inletUpperWallLength:NaN,inletUpperWallDistance:NaN,inletUpperWallStart:NaN};
+ const a=solveMultiRamp(automatic),b=solveMultiRamp(manual);
+ assert.ok(a.automaticGeometry&&!a.normal);
+ assert.equal(b.automaticGeometry,false);
+ near(a.final.M,b.final.M);
+ near(a.final.p,b.final.p);
+ const fields=inputDefinitions('wall',automatic).map(field=>field.key);
+ assert.ok(fields.includes('inletGeometryMode')&&fields.includes('inletLowerSegments'));
+ assert.ok(!inletWallDimensions.upper.some(key=>fields.includes(key)));
 });

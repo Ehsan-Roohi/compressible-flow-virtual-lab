@@ -10,7 +10,7 @@ import {tubeEndFields,tubeEndKeys,hasOpenEnd,beforeOpenEnd} from './tube-boundar
 import {valveExperiment,valveInfo,solveValveClosure} from './valve-closure.js';
 import {pistonExperiment,singlePistonExperiment,pistonFields,solvePistonShocks} from './piston-shocks.js?v=20261121-piston-menu';
 import {tubeFields,tubeModes,tubeShockSpeedMode,tubeGasDefaults,isShockTube,tubeGasFields,resolveTubeInputs,solveTube} from './tube-input.js?v=20261206-specified-shock-speed';
-import {multiRampMode,multiRampPreset,solveMultiRamp,multiRampPlot,inletFlowSides,inletLowerDefinitions,inletGeometryModes,useAutomaticInletGeometry} from './multi-ramp-inlet.js?v=20261207-inlet-auto-normal-shock';
+import {multiRampMode,multiRampPreset,solveMultiRamp,multiRampPlot,inletFlowSides,inletLowerDefinitions,inletGeometryModes,useAutomaticInletGeometry,canSizeInletGeometry,inletWallDimensions} from './multi-ramp-inlet.js?v=20261207-inlet-dimensional-inputs';
 import {airfoilRegionLabel} from './airfoil-region-labels.js';
 import {shockFanMode,shockFanPreset,solveShockFan} from './shock-fan-example.js?v=20261120-shock-fan-contours';
 import {ramjetMode,ramjetOrientations,solveRamjetInlet,ramjetPlots} from './ramjet-inlet.js?v=20261113-inlet-clearance';
@@ -314,23 +314,19 @@ function experimentInputs(id,x={}){
    {key:'inletFlowSide',label:'Flow side',value:inletFlowSides[0],options:inletFlowSides},
    {key:'inletTerminal',label:'Inlet solution',value:'Wall reflections',options:['Wall reflections','Compression only','Normal shock']},
    ...(lower?[{key:'inletLowerDefinition',label:'Lower-side geometry',value:inletLowerDefinitions[0],options:inletLowerDefinitions}]:[]),
-   ...(terminal?[{key:'inletGeometryMode',label:'Geometry sizing',value:inletGeometryModes[0],options:inletGeometryModes,geometrySetting:true}]:[]),
+   ...(canSizeInletGeometry(x)?[{key:'inletGeometryMode',label:'Geometry sizing',value:inletGeometryModes[0],options:inletGeometryModes,geometrySetting:true}]:[]),
   ];
-  if(reference)fields.push({key:'inletLowerSegments',label:flow==='Flow below wedge'?'Reference ramp angles · mirrored below':'Upper ramp angles',type:'wall-segments'});
-  if(independent)fields.push({key:'inletBottomSegments',label:'Lower ramp angles',type:'wall-segments'});
+  if(reference)fields.push({key:'inletLowerSegments',label:flow==='Flow below wedge'?'Reference ramps · mirrored below':'Upper ramps',type:'wall-segments'});
+  if(independent)fields.push({key:'inletBottomSegments',label:'Lower ramps',type:'wall-segments'});
   if(!automatic){
-   const upperLabel=flow==='Flow below wedge'?'Upper reference':'Upper';
-   fields.push(input('inletReference','Reference length Lref',1,.001,100,.01,'m'));
-   if(reference)fields.push(
-    input('inletHeightRatio',upperLabel+' wall distance / Lref',.5,.01,100,.01,''),
-    input('inletUpperWallRatio',upperLabel+' wall length / Lw',1,.05,10,.05,''),
-    input('inletUpperStartRatio',upperLabel+' wall start x / Lw',0,0,10,.05,''),
-    ...(terminal?[input('inletCowlRatio',upperLabel+' terminal shock x / Lref',1,.01,100,.01,'')]:[]));
-   if(independent)fields.push(
-    input('inletLowerHeightRatio','Lower wall distance / Lref',.5,.01,100,.01,''),
-    input('inletLowerWallLengthRatio','Lower wall length / Lw',1,.05,10,.05,''),
-    input('inletLowerStartRatio','Lower wall start x / Lw',0,0,10,.05,''),
-    ...(terminal?[input('inletLowerCowlRatio','Lower terminal shock x / Lref',1,.01,100,.01,'')]:[]));
+   const wallFields=(side,[distance,length,start,shock])=>[
+    input(distance,side+' wall distance',.5,.00001,10000,.01,'m'),
+    input(length,side+' wall length',1,.00000005,8000000,.01,'m'),
+    input(start,side+' wall start x',0,0,8000000,.01,'m'),
+    ...(terminal?[input(shock,side+' terminal shock x',1,.00001,10000,.01,'m')]:[]),
+   ];
+   if(reference)fields.push(...wallFields(flow==='Flow below wedge'?'Upper reference':'Upper',inletWallDimensions.upper));
+   if(independent)fields.push(...wallFields('Lower',inletWallDimensions.lower));
   }
   return [...fields,M('M1',2),T,P,g];
  }
@@ -692,7 +688,7 @@ export function calculate(id,x,publishedPressure){
    if(r.normal)shockDetails.push(shockStateSection({kind:'normal',title:label(`Terminal normal shock · ${Object.keys(r.regions).at(-2)} → ${r.terminalRegion}`),location:'Normal to the final upstream stream · diffuser entry',before:r.pre,after:r.final,gamma:g,R}));
   }
   const notice=result.inletSides||result.wallReflections?result.note:'Independent-wave inlet estimate. '+(result.overlap?'Ramp waves intersect before the cowl; interactions are not solved. ':'')+'Downstream colour denotes the entry state only.';
-  const geometryNote=result.automaticGeometry?'Ramp lengths and terminal-shock station are set automatically for the schematic.':'';
+  const geometryNote=result.automaticGeometry?'The schematic uses automatically sized ramp and wall geometry.':'';
   return {id,inputs:x,gas:workingGas,model:result.wallReflections?'Computed supersonic wall waves and regular reflections':'Sequential wall shocks/expansions + optional terminal normal shock',result,rows,shockDetails,chart,scene,checks,notice:[notice,geometryNote].filter(Boolean).join(' ')};
  }
  const wallMethod=id==='wall'&&hasWallMethodChoice(x)&&!isWallCornerReflection(x)?channelSolverName(x.channelSolver):'Shock–Expansion';

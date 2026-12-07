@@ -3,7 +3,7 @@ import {requireValue} from './numerics.js';
 
 // March actual wall corners and reflections; never insert a terminal normal shock.
 export function solveInletReflections(x,geometry){
- const {L,H,lower,wedgeLength,upperWall}=geometry;
+ const {H,lower,wedgeLength,upperWall}=geometry;
  const end=upperWall.b[0],tip=lower.at(-1).b; // Follow every wall encounter to the actual end of the upper wall.
  requireValue(end>0,'The upper-wall exit station must be positive.');
  // Keep the full final panel: the upper-wall endpoint already clips the tracker.
@@ -11,7 +11,7 @@ export function solveInletReflections(x,geometry){
  // segment that could fail normalization even though the physical geometry is valid.
  const segments=[];for(const p of lower){if(p.a[0]>=end-1e-10)break;segments.push({angle:p.theta*180/Math.PI,length:(p.b[0]-p.a[0])/Math.cos(p.theta)});}
  // After the finite wedge ends, use an open lower computational boundary, not a reflecting wall.
- if(end>tip[0]+1e-10)segments.push({angle:0,length:Math.max(end-tip[0],.01*L)});
+ if(end>tip[0]+1e-10)segments.push({angle:0,length:Math.max(end-tip[0],.01*wedgeLength)});
  // Solve in a normalized coordinate system so small dimensional lengths are valid.
  const total=segments.reduce((s,p)=>s+p.length,0),minScale=Math.max(H,...segments.map(p=>p.length),end)/99,maxScale=Math.min(H,end,...segments.map(p=>p.length))/.011;
  requireValue(minScale<=maxScale,'This wall corner is too close to the channel exit for the current wave-front resolution. Adjust the wall length slightly.');

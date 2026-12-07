@@ -1,4 +1,4 @@
-import {solveInletReflections} from './multi-ramp-reflection.js?v=20261117-inlet-contour-fit2';
+import {solveInletReflections} from './multi-ramp-reflection.js?v=20261207-inlet-dimensional-inputs';
 import {state,normalShock,obliqueShock,expansion,shockLimit,rad,deg} from './physics.js';
 import {requireValue} from './numerics.js';
 import {clipPolygon} from './wave-interaction.js';
@@ -6,37 +6,67 @@ import {cornerContourColor,cornerPalette} from './corner-graphics.js';
 import {regionLabelPosition,regionNumber} from './region-labels.js?v=20261120-region-numbers';
 export const multiRampMode='Ramjet inlet · multiple ramps';
 export const inletGeometryModes=['Automatic','Manual'];
-export const useAutomaticInletGeometry=x=>x.inletTerminal==='Normal shock'&&x.inletGeometryMode===inletGeometryModes[0];
+export const canSizeInletGeometry=x=>['Normal shock','Compression only'].includes(x.inletTerminal);
+export const useAutomaticInletGeometry=x=>canSizeInletGeometry(x)&&x.inletGeometryMode===inletGeometryModes[0];
+export const inletWallDimensions={
+ upper:['inletUpperWallDistance','inletUpperWallLength','inletUpperWallStart','inletUpperShockPosition'],
+ lower:['inletLowerWallDistance','inletLowerWallLength','inletLowerWallStart','inletLowerShockPosition'],
+};
+
 export const multiRampProblemPreset={wallShape:'Custom wall',customInteraction:multiRampMode,inletFlowSide:'Flow above wedge',inletLowerDefinition:'Mirror upper side',inletSolutionVersion:2,inletGeometryMode:inletGeometryModes[0],inletReference:1,inletHeightRatio:.3,inletCowlRatio:1,inletTerminal:'Normal shock',inletLowerSegments:[{angle:7,length:.5},{angle:15,length:.5}],inletUpperWallRatio:1,inletUpperStartRatio:0,M1:2.5,T1:216.65,p1:11.6,inletPressureType:'Static pressure',temperatureInput:'Static temperature',bookExample:'6–P1b'};
 export const multiRampPreset={...multiRampProblemPreset,inletTerminal:'Wall reflections',inletReference:2,inletHeightRatio:.5,M1:2,inletLowerSegments:[{angle:8,length:1}],p1:101.325,T1:300,bookExample:'6–9'};
-export function inletPanels(segments,L,start){
- requireValue(Array.isArray(segments)&&segments.length>0&&segments.length<=8,'Use 1–8 segments per inlet wall.');
- let a=start;
- return segments.map(s=>{requireValue(Number.isFinite(s.angle)&&Math.abs(s.angle)<75&&Number.isFinite(s.length)&&s.length>0&&s.length<=100,'Each wall segment requires a positive Lᵢ/Lref ≤ 100 and |θ| < 75°.');const theta=rad(s.angle),b=[a[0]+L*s.length*Math.cos(theta),a[1]+L*s.length*Math.sin(theta)],p={a,b,theta};a=b;return p;});
+export function inletDimensionsInMeters(x){
+ if(x.inletUpperWallLength!==undefined||x.inletLowerWallLength!==undefined)return x;
+ const {inletReference,inletHeightRatio,inletUpperWallRatio,inletUpperStartRatio,inletCowlRatio,
+  inletLowerHeightRatio,inletLowerWallLengthRatio,inletLowerStartRatio,inletLowerCowlRatio,...meters}=x;
+ const scale=(value,length)=>Number.isFinite(value)&&Number.isFinite(length)?value*length:NaN;
+ const reference=Number.isFinite(inletReference)&&inletReference>0?inletReference:NaN;
+ const scales=[
+  ['inletLowerSegments',inletWallDimensions.upper,inletHeightRatio,inletUpperWallRatio,inletUpperStartRatio,inletCowlRatio],
+  ['inletBottomSegments',inletWallDimensions.lower,inletLowerHeightRatio,inletLowerWallLengthRatio,inletLowerStartRatio,inletLowerCowlRatio],
+ ];
+ for(const [key,[wallDistance,wallLength,wallStart,shockPosition],height,length=1,start=0,shock=1] of scales){
+  const segments=Array.isArray(x[key])?x[key].map(segment=>({...segment,length:scale(segment.length,reference)})):x[key];
+  const wedgeLength=Array.isArray(segments)?segments.reduce((sum,segment)=>sum+segment.length,0):NaN;
+  Object.assign(meters,{[key]:segments,[wallDistance]:scale(height,reference),[wallLength]:scale(length,wedgeLength),
+   [wallStart]:scale(start,wedgeLength),[shockPosition]:scale(shock,reference)});
+ }
+ return meters;
 }
-function inletGeometry(L,H,cowl,lower,wedgeLength,upperStart,upperEnd){
+
+function inletPanels(segments){
+ requireValue(Array.isArray(segments)&&segments.length>0&&segments.length<=8,'Use 1–8 segments per inlet wall.');
+ let a=[0,0];
+ return segments.map(s=>{
+  requireValue(Number.isFinite(s.angle)&&Math.abs(s.angle)<75&&Number.isFinite(s.length)&&s.length>0,'Each ramp requires a positive length and |θ| < 75°.');
+  const theta=rad(s.angle),b=[a[0]+s.length*Math.cos(theta),a[1]+s.length*Math.sin(theta)],p={a,b,theta};
+  a=b;return p;
+ });
+}
+function inletGeometry(H,cowl,lower,wedgeLength,upperStart,upperEnd){
  const tip=lower.at(-1).b,upperWall={a:[upperStart,H],b:[upperEnd,H]};
  const end=Math.max(upperEnd,tip[0]+.15*wedgeLength);
  const ymax=H+.22*wedgeLength,start=-.18*wedgeLength;
  const domain=[[start,0],[0,0],...lower.map(p=>p.b),[end,tip[1]],[end,H],[upperStart,H],[upperStart,ymax],[start,ymax]];
- return {L,H,cowl,lower,upper:[{...upperWall,theta:0}],upperWall,wedgeLength,tip,start,end,ymax,domain,shockFoot:null};
+ return {H,cowl:cowl??end,lower,upper:[{...upperWall,theta:0}],upperWall,wedgeLength,tip,start,end,ymax,domain,shockFoot:null};
 }
 
-function manualInletGeometry(x,L,lower,wedgeLength,terminal){
- const H=L*x.inletHeightRatio,cowl=L*(terminal?x.inletCowlRatio:1);
- const lengthRatio=x.inletUpperWallRatio??1,startRatio=x.inletUpperStartRatio??0;
- requireValue(Number.isFinite(H)&&Number.isFinite(cowl)&&H>0&&cowl>0,'Require positive wall height and terminal shock position.');
- requireValue(Number.isFinite(lengthRatio)&&lengthRatio>0&&lengthRatio<=100&&Number.isFinite(startRatio)&&startRatio>=0&&startRatio<=100,'Upper-wall length must be positive; its start ratio must be between 0 and 100.');
+function manualInletGeometry(x,lower,wedgeLength,terminal){
+ const H=x.inletUpperWallDistance,cowl=terminal?x.inletUpperShockPosition:undefined;
+ const length=x.inletUpperWallLength,start=x.inletUpperWallStart;
+ requireValue(Number.isFinite(H)&&H>0,'Enter a positive wall distance from the wedge tip.');
+ requireValue(Number.isFinite(length)&&length>0&&Number.isFinite(start)&&start>=0,'Enter a positive wall length and a nonnegative wall start position.');
  if(terminal){
-  requireValue(cowl>=lower.at(-1).b[0]-1e-9,'Place the terminal shock at or beyond the wedge end. Increase its x/Lref or shorten the wedge segments.');
-  requireValue(H>Math.max(0,...lower.map(p=>p.b[1])),'The horizontal upper wall intersects the wedge. Increase channel height.');
+  requireValue(Number.isFinite(cowl)&&cowl>=lower.at(-1).b[0]-1e-9,'Place the terminal shock at or beyond the wedge end. Increase its axial position or shorten the ramps.');
+  requireValue(H>Math.max(0,...lower.map(p=>p.b[1])),'The horizontal upper wall intersects the wedge. Increase the wall distance.');
  }
- return inletGeometry(L,H,cowl,lower,wedgeLength,startRatio*wedgeLength,(startRatio+lengthRatio)*wedgeLength);
+ return inletGeometry(H,cowl,lower,wedgeLength,start,start+length);
 }
 
-function automaticInletGeometry(lower,wedgeLength,waves,theta){
+function automaticInletGeometry(lower,wedgeLength,waves,theta,terminal){
  const tip=lower.at(-1).b,margin=.1*wedgeLength;
  const H=Math.max(0,...lower.map(p=>p.b[1]))+margin;
+ if(!terminal)return inletGeometry(H,undefined,lower,wedgeLength,0,tip[0]+.35*wedgeLength);
  const footOffset=(H-tip[1])*Math.tan(theta);
  let station=tip[0]+Math.max(0,-footOffset);
  for(const wave of waves){
@@ -47,19 +77,20 @@ function automaticInletGeometry(lower,wedgeLength,waves,theta){
  }
  const cowl=station+margin;
  requireValue(Number.isFinite(cowl),'The automatic terminal shock position could not be resolved.');
- return inletGeometry(1,H,cowl,lower,wedgeLength,0,cowl+Math.max(0,footOffset)+.35*wedgeLength);
+ return inletGeometry(H,cowl,lower,wedgeLength,0,cowl+Math.max(0,footOffset)+.35*wedgeLength);
 }
 
 export function solveMultiRamp(x){
- if(x.inletFlowSide&&x.inletFlowSide!=='Flow above wedge')return solveInletSides(x);
  const automatic=useAutomaticInletGeometry(x);
- const L=automatic?1:x.inletReference,terminal=x.inletTerminal==='Normal shock',reflect=x.inletTerminal==='Wall reflections'||!x.inletTerminal,g=x.gamma??1.4,R=x.R??287;
- requireValue([L,x.M1,x.T1,x.p1].every(Number.isFinite)&&L>0&&x.M1>1&&x.T1>0&&x.p1>0,'Require positive reference length, pressure and temperature, and M > 1.');
+ if(!automatic)x=inletDimensionsInMeters(x);
+ if(x.inletFlowSide&&x.inletFlowSide!=='Flow above wedge')return solveInletSides(x);
+ const terminal=x.inletTerminal==='Normal shock',reflect=x.inletTerminal==='Wall reflections'||!x.inletTerminal,g=x.gamma??1.4,R=x.R??287;
+ requireValue([x.M1,x.T1,x.p1].every(Number.isFinite)&&x.M1>1&&x.T1>0&&x.p1>0,'Require positive inlet pressure and temperature, and M > 1.');
  const segments=automatic&&Array.isArray(x.inletLowerSegments)
   ?x.inletLowerSegments.map(({angle},_,all)=>({angle,length:1/all.length}))
   :x.inletLowerSegments;
- const lower=inletPanels(segments,L,[0,0]),wedgeLength=segments.reduce((sum,p)=>sum+p.length*L,0);
- const manual=automatic?null:manualInletGeometry(x,L,lower,wedgeLength,terminal);
+ const lower=inletPanels(segments),wedgeLength=segments.reduce((sum,p)=>sum+p.length,0);
+ const manual=automatic?null:manualInletGeometry(x,lower,wedgeLength,terminal);
  if(reflect)return solveInletReflections({...x,gamma:g,R},manual);
  const s1={...state(x.M1,x.T1,x.p1*1000,g,R),theta:0},regions={1:s1},waves=[];let before=s1;
  for(const [i,p] of lower.entries()){
@@ -71,7 +102,7 @@ export function solveMultiRamp(x){
  }
  const pre=before,terminalRegion=lower.length+2;
  requireValue(!terminal||pre.M>1,'The terminal normal shock needs a supersonic incoming stream.');
- const geometry=manual??automaticInletGeometry(lower,wedgeLength,waves,pre.theta);
+ const geometry=manual??automaticInletGeometry(lower,wedgeLength,waves,pre.theta,terminal);
  const {cowl,H,tip,end}=geometry;
  const n=terminal?normalShock(pre.M,g):null,final=terminal?{...state(n.M2,pre.T*n.T,pre.p*n.p,g,R),theta:pre.theta}:pre;
  if(terminal)regions[terminalRegion]=final;
@@ -163,7 +194,7 @@ export function multiRampDrawing(r,x,quantity='pressure',frame=null){
  walls+=line(g.tip,[g.tip[0],0],'#4c5964',1)+'</g>';
  for(const [i,p] of g.lower.entries()){const q=[(p.a[0]+p.b[0])/2,(p.a[1]+p.b[1])/2+.045*(g.hi-g.lo)];walls+=text(q,`θ${i+1} = ${((f.mirror?-1:1)*deg(p.theta)).toFixed(1)}°`);}
  const clip=f.prefix??'';
- const extent=r.automaticGeometry?`Illustrative geometry · x/Lref ≤ ${(g.end/g.L).toPrecision(4)}`:`Computed field: x ≤ ${g.end.toPrecision(4)} m`;
+ const extent=r.automaticGeometry?'Illustrative geometry':`Computed field: x ≤ ${g.end.toPrecision(4)} m`;
  const fitNote=inletDisplayNote(r,f.fitted);
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" data-custom-wall="inlet" viewBox="0 0 800 ${f.height}" data-display-end="${g.end}" data-scale-x="${f.scaleX}" data-scale-y="${f.scaleY}" role="img" aria-label="Custom multi-ramp ramjet inlet">${frame?'':inletUncomputedBackdrop(f,clip)}<defs><clipPath id="${clip}multiInletGas">${poly(g.domain,'white')}</clipPath></defs><g clip-path="url(#${clip}multiInletGas)">${content}</g>${walls}${frame?'':`<text x="35" y="24" fill="#24313c" font-size="16">M₁ = ${x.M1} · ${extent}</text><text x="35" y="${f.height-10}" fill="#24313c" font-size="14">${fitNote}</text>`}</svg>`;
  const note=[r.wallReflections?r.note:'Sequential compression estimate; wall interactions and diffuser evolution are not included.',r.reflectionField?.partial?'The view ends at the last accepted station; no downstream state is invented.':'',fitNote].filter(Boolean).join(' ')+' Hatched areas are outside the computed flow (including an unmatched trailing-edge wake); they have no reported contour value.';
@@ -175,7 +206,8 @@ export const inletLowerDefinitions=['Mirror upper side','Independent lower side'
 function inletSideInput(x){
  if(x.inletLowerDefinition!=='Independent lower side')return {...x,inletFlowSide:inletFlowSides[0]};
  requireValue(Array.isArray(x.inletBottomSegments)&&x.inletBottomSegments.length>0,'Enter at least one lower wedge segment. Lower-face angles are signed relative to horizontal.');
- return {...x,inletFlowSide:inletFlowSides[0],inletLowerSegments:x.inletBottomSegments.map(p=>({...p,angle:-p.angle})),inletHeightRatio:x.inletLowerHeightRatio,inletUpperWallRatio:x.inletLowerWallLengthRatio,inletUpperStartRatio:x.inletLowerStartRatio,inletCowlRatio:x.inletLowerCowlRatio??1};
+ const upperDimensions=Object.fromEntries(inletWallDimensions.upper.map((key,i)=>[key,x[inletWallDimensions.lower[i]]]));
+ return {...x,...upperDimensions,inletFlowSide:inletFlowSides[0],inletLowerSegments:x.inletBottomSegments.map(p=>({...p,angle:-p.angle}))};
 }
 function physicalInletSide(r,sign,prefix){
  const states=new Map(),state=s=>{if(!states.has(s))states.set(s,{...s,theta:sign*s.theta});return states.get(s);};
