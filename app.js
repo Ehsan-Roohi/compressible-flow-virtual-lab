@@ -2131,7 +2131,6 @@ function syncSweep(){
   const control=$('value-backRatio');
   if(control){control.min=plan.min;control.max=plan.max;}
  }
- $('pressureSlider').hidden=id!=='nozzle';
  for(const key of ['pressureScrub','pressureSlider']){
   const control=$(key);
   control.min=plan.min;

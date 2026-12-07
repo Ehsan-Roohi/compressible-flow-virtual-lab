@@ -58,3 +58,34 @@ test('A rejected live step hides all accepted results and clears their export st
  assert.equal(x.$('status').textContent,'Check inputs');
  assert.equal(x.$('notice').textContent,'Invalid state');
 });
+
+test('The shared pressure slider follows the active sweep in both nozzle and Fanno labs',()=>{
+ const template=readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ const sliderTag=template.match(/<input id="pressureSlider"[^>]*>/)?.[0];
+ assert.ok(sliderTag);
+ assert.doesNotMatch(sliderTag,/\bhidden\b/);
+ const sweep=source.slice(source.indexOf('function syncSweep()'),source.indexOf('function stopSweep()'));
+ for(const [id,inputs,plan] of [
+  ['nozzle',{nozzleSolve:'Specified back pressure',backRatio:.7},{enabled:true,min:.001,max:1}],
+  ['fanno',{ductProblem:'Nozzle + Fanno duct',fannoCondition:'Vary back pressure',backRatio:.6},{enabled:true,min:.4,max:.9}],
+  ['nozzle',{nozzleSolve:'Specified back pressure',backRatio:.8},{enabled:false,min:.001,max:1,canEnable:true}],
+ ]){
+  const elements=new Map(),$=key=>{
+   if(!elements.has(key))elements.set(key,{hidden:false,dataset:{},setAttribute(){}});
+   return elements.get(key);
+  };
+  const ctx=vm.createContext({$,id,inputs,current:null,fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],
+   nozzleSolveModes:['Specified back pressure'],nozzleUsesFlowRegime:()=>false,nozzleUsesInletMach:()=>false,
+   nozzleUsesAbsoluteBackPressure:()=>false,getSweepPlan:()=>({...plan,milestones:[],message:''}),fmt:String,
+   sweepPlaying:false,sweepFinished:false});
+  vm.runInContext(sweep+'\nsyncSweep();',ctx);
+  assert.equal($('nozzleSweep').hidden,false,id);
+  assert.equal($('pressureSlider').hidden,false,id);
+  for(const key of ['pressureSlider','pressureScrub']){
+   assert.equal($(key).value,inputs.backRatio);
+   assert.equal($(key).min,plan.min);
+   assert.equal($(key).max,plan.max);
+   assert.equal($(key).disabled,!plan.enabled);
+  }
+ }
+});
