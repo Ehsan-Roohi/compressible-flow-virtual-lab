@@ -10,7 +10,8 @@ import {tubeEndFields,tubeEndKeys,hasOpenEnd,beforeOpenEnd} from './tube-boundar
 import {valveExperiment,valveInfo,solveValveClosure} from './valve-closure.js';
 import {pistonExperiment,singlePistonExperiment,pistonFields,solvePistonShocks} from './piston-shocks.js?v=20261121-piston-menu';
 import {tubeFields,tubeModes,tubeShockSpeedMode,tubeGasDefaults,isShockTube,tubeGasFields,resolveTubeInputs,solveTube} from './tube-input.js?v=20261206-specified-shock-speed';
-import {multiRampMode,multiRampPreset,solveMultiRamp,multiRampPlot,inletFlowSides,inletLowerDefinitions,inletGeometryModes,useAutomaticInletGeometry,canSizeInletGeometry,inletWallDimensions} from './multi-ramp-inlet.js?v=20261207-inlet-dimensional-inputs';
+import {multiRampMode,multiRampPreset,solveMultiRamp,multiRampPlot,inletFlowSides,inletLowerDefinitions,inletGeometryModes,useAutomaticInletGeometry,canSizeInletGeometry,inletWallDimensions} from './multi-ramp-inlet.js?v=20261207-supercritical-spike';
+import {spikeInletGeometry,spikeInletMode} from './spike-inlet.js?v=20261207-supercritical-spike';
 import {airfoilRegionLabel} from './airfoil-region-labels.js';
 import {shockFanMode,shockFanPreset,solveShockFan} from './shock-fan-example.js?v=20261120-shock-fan-contours';
 import {ramjetMode,ramjetOrientations,solveRamjetInlet,ramjetPlots} from './ramjet-inlet.js?v=20261113-inlet-clearance';
@@ -308,11 +309,18 @@ function experimentInputs(id,x={}){
  if(id==='rayleigh'){const mode=x.rayleighInput??'Heat transfer';return [{key:'rayleighInput',label:'Solve from',value:'Heat transfer',options:['Heat transfer + Inlet Mach','Heat transfer + Outlet Mach','Outlet Mach','Outlet pressure','Sonic outlet']},...(mode==='Inlet Mach + outlet stagnation temperature'?[input('outletT0','Outlet stagnation temperature',400,1,100000,.1,'K')]:[]),...labs.rayleigh.inputs.filter(f=>(f.key!=='q'||mode==='Heat transfer')&&(!['M1','T1'].includes(f.key)||mode!=='Outlet Mach + stagnation temperatures')),...(['Outlet Mach','Outlet Mach + stagnation temperatures'].includes(mode)?[input('targetMach','Outlet Mach',.8,.00001,100,.01,'M₂')]:mode==='Outlet pressure'?[input('targetPressure','Outlet static pressure',80,.000001,1000000000,.1,'kPa')]:[])];}
 
  if(id==='wall'&&x.wallShape==='Custom wall'&&x.customInteraction===multiRampMode){
+  const solution={key:'inletTerminal',label:'Inlet solution',value:'Wall reflections',
+   options:['Wall reflections','Compression only','Normal shock',spikeInletMode],optionLabels:{'Normal shock':'Ramps + terminal shock'}};
+  if(x.inletTerminal===spikeInletMode)return [solution,
+   {...input('spikeHalfAngle','Spike half-angle',spikeInletGeometry.spikeHalfAngle,.01,45,.01,'°'),geometrySetting:true},
+   {...input('spikeCowlArea','Total cowl inlet area A₂',spikeInletGeometry.spikeCowlArea,.000001,10000,.001,'m²'),geometrySetting:true},
+   {...input('spikeShockArea','Total area at the shock A₃ = A₄',spikeInletGeometry.spikeShockArea,.000001,10000,.001,'m²'),geometrySetting:true},
+   M('M1',3),T,P,g];
   const flow=x.inletFlowSide??inletFlowSides[0],lower=flow!==inletFlowSides[0],independent=lower&&x.inletLowerDefinition===inletLowerDefinitions[1],reference=flow!=='Flow below wedge'||!independent;
   const terminal=x.inletTerminal==='Normal shock',automatic=useAutomaticInletGeometry(x);
   const fields=[
    {key:'inletFlowSide',label:'Flow side',value:inletFlowSides[0],options:inletFlowSides},
-   {key:'inletTerminal',label:'Inlet solution',value:'Wall reflections',options:['Wall reflections','Compression only','Normal shock'],optionLabels:{'Normal shock':'Ramps + terminal shock'}},
+   solution,
    ...(lower?[{key:'inletLowerDefinition',label:'Lower-side geometry',value:inletLowerDefinitions[0],options:inletLowerDefinitions}]:[]),
    ...(canSizeInletGeometry(x)?[{key:'inletGeometryMode',label:'Geometry sizing',value:inletGeometryModes[0],options:inletGeometryModes,geometrySetting:true}]:[]),
   ];
@@ -542,7 +550,7 @@ export function nozzleInfo(x){
  return {description:'Vary back pressure to find subsonic flow, choking, an internal normal shock and external pressure adjustment.',model:'Converging–diverging nozzle · reservoir inlet · isentropic sections with up to one normal shock',equation:base.equation,limitations:'The divergent area increases monotonically. Shock location Aₛ/Aₜ is calculated; x/L uses the displayed schematic area distribution. Use External waves for local lip adjustment. Full jets and flow separation are not resolved.'};
 }
 
-export function defaults(id){return {...(id==='wall'?{customInteraction:'',inletFlowSide:inletFlowSides[0],inletLowerDefinition:inletLowerDefinitions[0],inletLowerHeightRatio:.5,inletLowerWallLengthRatio:1,inletLowerStartRatio:0,inletLowerCowlRatio:1,inletBottomSegments:[{angle:-8,length:1}],inletSolutionVersion:2,inletGeometryMode:inletGeometryModes[0],inletReference:2,inletHeightRatio:.5,inletCowlRatio:1,inletTerminal:'Wall reflections',inletLowerSegments:multiRampPreset.inletLowerSegments.map(p=>({...p})),inletUpperWallRatio:1,inletUpperStartRatio:0}:{}),...(id==='wall'?{fanShockAngle:10,fanExpansionAngle:10}:{}),...(id==='wall'?{ramjetOrientation:ramjetOrientations[0]}:{}),...(['airfoil','fanno','wall','tube','cone','rayleigh'].includes(id)?{bookExample:''}:{}),...stateInputDefaults,...systemDefaults,...(id==='tube'?tubeGasDefaults:{}),...Object.fromEntries(labs[id].inputs.map(x=>[x.key,x.value])),...(id==='fanno'?{fannoTemperatureRatio:1.5,fannoPressureRatio:2}:{}),...(id==='rayleigh'?{rayleighInput:'Heat transfer + Inlet Mach',targetMach:.8,targetPressure:80}:{}),...(id==='balances'?controlVolumePreset():{}),inletT0:350,outletT0:400,inletBranch:'Subsonic',targetMach:.8,fannoInput:'Friction length',fluid:'Air',gamma:1.4,R:287,...(id==='nozzle-design'?{...nozzleMocExamples[0].inputs,bookExample:nozzleMocExamples[0].value}:{}),...(['oblique','expansion'].includes(id)?{cornerView:'Analytical contours',cornerColorVersion:1}:{})};}
+export function defaults(id){return {...(id==='wall'?{...spikeInletGeometry,customInteraction:'',inletFlowSide:inletFlowSides[0],inletLowerDefinition:inletLowerDefinitions[0],inletLowerHeightRatio:.5,inletLowerWallLengthRatio:1,inletLowerStartRatio:0,inletLowerCowlRatio:1,inletBottomSegments:[{angle:-8,length:1}],inletSolutionVersion:2,inletGeometryMode:inletGeometryModes[0],inletReference:2,inletHeightRatio:.5,inletCowlRatio:1,inletTerminal:'Wall reflections',inletLowerSegments:multiRampPreset.inletLowerSegments.map(p=>({...p})),inletUpperWallRatio:1,inletUpperStartRatio:0}:{}),...(id==='wall'?{fanShockAngle:10,fanExpansionAngle:10}:{}),...(id==='wall'?{ramjetOrientation:ramjetOrientations[0]}:{}),...(['airfoil','fanno','wall','tube','cone','rayleigh'].includes(id)?{bookExample:''}:{}),...stateInputDefaults,...systemDefaults,...(id==='tube'?tubeGasDefaults:{}),...Object.fromEntries(labs[id].inputs.map(x=>[x.key,x.value])),...(id==='fanno'?{fannoTemperatureRatio:1.5,fannoPressureRatio:2}:{}),...(id==='rayleigh'?{rayleighInput:'Heat transfer + Inlet Mach',targetMach:.8,targetPressure:80}:{}),...(id==='balances'?controlVolumePreset():{}),inletT0:350,outletT0:400,inletBranch:'Subsonic',targetMach:.8,fannoInput:'Friction length',fluid:'Air',gamma:1.4,R:287,...(id==='nozzle-design'?{...nozzleMocExamples[0].inputs,bookExample:nozzleMocExamples[0].value}:{}),...(['oblique','expansion'].includes(id)?{cornerView:'Analytical contours',cornerColorVersion:1}:{})};}
 export function calculate(id,x,publishedPressure){
  if(id==='nozzle-design'){
   const method=x.nozzleMocMethod??nozzleMocMethods.point;
@@ -680,6 +688,22 @@ export function calculate(id,x,publishedPressure){
  if(['rayleigh','fanno'].includes(id)&&(x.ductProblem??'Single duct')!=='Single duct')return solveDuctSystem(id,x);if(['rayleigh','fanno'].includes(id)){x={...x};const gas=gasInfo(x),g=gas.gamma,R=gas.R,cp=g*R/(g-1);const inverseFanno=id==='fanno'&&Object.values(fannoInletMachModes).includes(x.fannoInput);if(!inverseFanno&&x.velocityInput==='Flow speed'){if(x.temperatureInput==='Stagnation temperature')x.T1=x.inletT0-x.inletSpeed*x.inletSpeed/(2*cp);if(!(x.T1>0))throw Error('Inlet speed exceeds the available stagnation enthalpy.');x.M1=x.inletSpeed/Math.sqrt(g*R*x.T1);}else if(!inverseFanno&&x.temperatureInput==='Stagnation temperature')x.T1=x.inletT0/(1+(g-1)*x.M1*x.M1/2);if(id==='fanno'&&['Friction length',fannoInletMachModes.friction,undefined].includes(x.fannoInput)&&x.frictionInput==='Length and friction factor'){const D=x.ductSection==='Rectangular'?2*x.ductWidth*x.ductHeight/(x.ductWidth+x.ductHeight):x.hydraulicDiameter;x.lambda=x.frictionFactor*(x.frictionConvention==='Fanning'?4:1)*x.ductLength/D;}x=ductInputs(id,x);if(x.inletPressureType==='Stagnation pressure')x.p1/=p.isentropic(x.M1,g).p0p;}const workingGas=gasInfo(x);validateMachInputs(id==='wall'&&x.wallShape==='Expansion corner'?'expansion':id,x);let g=workingGas.gamma,R=workingGas.R,result,rows=[],chart,scene,checks={},notice=null,shockDetails=[];const bodyInlet=id==='cone'?p.state(x.M,x.T1??300,(x.p1??101)*1000,g,R):null;
  if(id==='wall'&&x.wallShape==='Custom wall'&&x.customInteraction===multiRampMode){
   result=solveMultiRamp({...x,gamma:g,R});scene={kind:'multiRampInlet',...result};chart=multiRampPlot(result);checks=result.checks;
+  if(result.spikeInlet){
+   const {waves:[incident],pre,final,s1,normal,areaRatio,massFlow}=result;
+   rows.push(row('Mass flow rate',massFlow,'kg/s'),row('Shock-to-cowl area ratio',areaRatio,'A₃/A₂'),
+    row('Mach before the normal shock M₃',pre.M),row('Mach after the normal shock M₄',final.M),
+    row('Normal-shock stagnation-pressure recovery',normal.p0,'p₀,₄/p₀,₃'),
+    row('Overall stagnation-pressure recovery',final.p0/s1.p0,'p₀,₄/p₀,₁'));
+   shockDetails=[
+    {...shockStateSection({kind:'oblique',title:'Spike oblique shock · 1 → 2',location:'Spike leading edge',
+     before:s1,after:incident.after,gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(incident.beta),unit:'°'}]}),
+     upstreamRegion:1,downstreamRegion:2},
+    {...shockStateSection({kind:'normal',title:'Terminal normal shock · 3 → 4',location:'Inside the diverging passage',
+     before:pre,after:final,gamma:g,R}),upstreamRegion:3,downstreamRegion:4},
+   ];
+   return {id,inputs:x,gas:workingGas,model:'Symmetric spike inlet · inviscid area change and shocks',
+    result,rows,shockDetails,chart,scene,checks};
+  }
   const sideParts=result.inletSides?Object.entries(result.sides).map(([name,p])=>[name==='upper'?'Upper':'Lower',p.physical]):[['',result]];
   for(const [side,r] of sideParts){const label=t=>side?side+' · '+t:t,wall=side==='Lower'?'lower':'upper';
    const recovery=r.final.p0/r.s1.p0;

@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {multiRampPreset,multiRampProblemPreset,solveMultiRamp,multiRampDrawing,inletDimensionsInMeters,inletWallDimensions} from './multi-ramp-inlet.js';
+import {multiRampMode,multiRampPreset,multiRampProblemPreset,solveMultiRamp,multiRampDrawing,inletDimensionsInMeters,inletWallDimensions} from './multi-ramp-inlet.js';
 import {defaults,calculate,inputDefinitions} from './labs.js';
 import {plotOptions} from './plot-options.js';
+import {sceneSVG} from './graphics.js';
+import {chapter6GeometryExample,supercriticalSpikeExample} from './chapter6-book.js';
 const x=()=>({...defaults('wall'),...multiRampProblemPreset,inletGeometryMode:'Manual'});
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-7,`${a} vs ${b}`);
 test('Problem 6–1 inlet sequences use absolute wall angles and normal shock conservation',()=>{
@@ -164,4 +166,31 @@ test('compression-only geometry can be generated from angles or specified in met
  const fields=inputDefinitions('wall',automatic).map(field=>field.key);
  assert.ok(fields.includes('inletGeometryMode')&&fields.includes('inletLowerSegments'));
  assert.ok(!inletWallDimensions.upper.some(key=>fields.includes(key)));
+});
+
+test('supercritical spike example is the geometry default and solves the area change before the shock',()=>{
+ const example=chapter6GeometryExample(multiRampMode);
+ assert.equal(example,supercriticalSpikeExample);
+ const x={...defaults('wall'),...example.inputs},d=calculate('wall',x),r=d.result;
+ assert.deepEqual(Object.keys(r.regions),['1','2','3','4']);
+ near(r.regions[2].M,2.5050006821);near(r.pre.M,2.6986259662);near(r.final.M,.4957412721);
+ near(r.pre.p0,r.regions[2].p0);near(r.final.T0,r.s1.T0);
+ near(r.massFlow,100.02517321);near(r.normal.p0,.4240760000);near(r.final.p0/r.s1.p0,.4084205512);
+ assert.ok(r.checks.mass<1e-8);
+ assert.deepEqual(d.shockDetails.map(({upstreamRegion,downstreamRegion})=>[upstreamRegion,downstreamRegion]),[[1,2],[3,4]]);
+ assert.deepEqual(plotOptions(d)[0].chart.markers.map(m=>m.name),['1','2','3','4']);
+ const fields=inputDefinitions('wall',x).map(f=>f.key);
+ for(const key of ['spikeHalfAngle','spikeCowlArea','spikeShockArea'])assert.ok(fields.includes(key));
+ for(const key of ['inletLowerSegments','inletFlowSide','inletUpperShockPosition'])assert.ok(!fields.includes(key));
+ const svg=multiRampDrawing(r,x,'mach').svg;
+ assert.match(svg,/A₃ = A₄/);
+ assert.equal((svg.match(/data-terminal-normal-shock="true"/g)||[]).length,2);
+ assert.doesNotMatch(svg,/NaN|undefined|Infinity/);
+ const schlieren=sceneSVG(d.scene,x,0,'schlieren').svg;
+ assert.match(schlieren,/data-schlieren-outline/);
+ assert.equal((schlieren.match(/data-terminal-normal-shock="true"/g)||[]).length,2);
+ const scaled=solveMultiRamp({...x,spikeCowlArea:.2,spikeShockArea:.24});
+ near(scaled.massFlow,2*r.massFlow);near(scaled.pre.M,r.pre.M);
+ assert.throws(()=>solveMultiRamp({...x,spikeShockArea:.08}),/larger area/);
+ assert.throws(()=>solveMultiRamp({...x,spikeHalfAngle:40}),/Detached geometry/);
 });

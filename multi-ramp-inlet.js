@@ -1,3 +1,4 @@
+import {solveSupercriticalSpike, spikeInletMode, supercriticalSpikeDrawing} from './spike-inlet.js?v=20261207-supercritical-spike';
 import {solveInletReflections} from './multi-ramp-reflection.js?v=20261207-inlet-dimensional-inputs';
 import {state,normalShock,obliqueShock,expansion,shockLimit,rad,deg} from './physics.js';
 import {requireValue} from './numerics.js';
@@ -81,6 +82,7 @@ function automaticInletGeometry(lower,wedgeLength,waves,theta,terminal){
 }
 
 export function solveMultiRamp(x){
+ if(x.inletTerminal===spikeInletMode)return solveSupercriticalSpike(x);
  const automatic=useAutomaticInletGeometry(x);
  if(!automatic)x=inletDimensionsInMeters(x);
  if(x.inletFlowSide&&x.inletFlowSide!=='Flow above wedge')return solveInletSides(x);
@@ -119,6 +121,7 @@ export function multiRampPlot(r){
  if(r.inletSides){const charts=Object.entries(r.sides).map(([name,p])=>({name,p,chart:multiRampPlot(p.canonical)}));return {...charts[0].chart,series:charts.flatMap(({name,p,chart})=>chart.series.map(s=>({...s,name:name+' · '+s.name,points:s.points.map(([a,b])=>[p.sign*a,b])}))),markers:charts.flatMap(({p,chart})=>chart.markers.map(m=>({...m,name:p.prefix+m.name,x:p.sign*m.x})))};}
  const series=[],markers=[{name:'1',x:0,y:1}];
  for(const w of r.waves){if(w.kind==='No wave'){markers.push({name:String(w.id),x:deg(w.after.theta),y:w.after.p/r.s1.p});continue;}const sign=Math.sign(w.turn),max=w.kind==='Oblique shock'?shockLimit(w.before.M,r.gamma).theta:Math.abs(w.turn),points=Array.from({length:81},(_,i)=>{const a=max*i/80,n=w.kind==='Oblique shock'?obliqueShock(w.before.M,a,r.gamma):expansion(w.before.M,a,r.gamma);return [deg(w.before.theta+sign*a),w.before.p*n.p/r.s1.p];});series.push({name:`${w.id-1} → ${w.id} · ${w.kind}`,points});markers.push({name:String(w.id),x:deg(w.after.theta),y:w.after.p/r.s1.p});}
+ if(r.spikeInlet)markers.push({name:'3',x:deg(r.pre.theta),y:r.pre.p/r.s1.p});
  if(r.normal)markers.push({name:String(r.terminalRegion),x:deg(r.final.theta),y:r.final.p/r.s1.p});
  series.push({name:'Selected region states',points:Object.values(r.regions).map(s=>[deg(s.theta),s.p/r.s1.p])});
  return {title:'Pressure–deflection diagram',xlabel:'Flow direction θ to horizontal (°)',ylabel:'p/p₁',zeroBaseline:false,series,markers};
@@ -145,6 +148,7 @@ function inletUncomputedBackdrop(frame,id){
  return `<defs><pattern id="${id}inletUncomputed" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#eef1f2"/><path d="M-3,3L3,-3M0,12L12,0M9,15L15,9" stroke="#d3dadd" stroke-width=".7"/></pattern></defs><rect data-uncomputed-background="true" x="35" y="40" width="730" height="${frame.height-80}" fill="url(#${id}inletUncomputed)"/>`;
 }
 export function multiRampDrawing(r,x,quantity='pressure',frame=null){
+ if(r.spikeInlet)return supercriticalSpikeDrawing(r,quantity);
  if(r.inletSides)return inletSidesDrawing(r,x,quantity);
  const q={pressure:['Static pressure','kPa',s=>s.p/1000],mach:['Mach number','M',s=>s.M],temperature:['Static temperature','K',s=>s.T],density:['Density','kg/m³',s=>s.rho],speed:['Flow speed','m/s',s=>s.u]},key=q[quantity]?quantity:'pressure',[label,units,read]=q[key],vals=Object.values(r.regions).map(read),min=frame?.min??Math.min(...vals),max=frame?.max??Math.max(...vals),g=inletDisplayGeometry(r),f=frame??inletFrame([{display:g,sign:1}]),V=p=>[f.ox+p[0]*f.scaleX,f.oy+(f.mirror?1:-1)*p[1]*f.scaleY],color=s=>cornerContourColor((read(s)-min)/(max-min||1));
  const path=p=>p.length<3?'':`M${p.map(V).map(p=>p.map(v=>+v.toFixed(6)).join(',')).join('L')}Z`,poly=(p,fill)=>`<path d="${path(p)}" fill="${fill}"/>`,line=(a,b,c='#101820',width=2)=>`<path d="M${V(a).join(',')} L${V(b).join(',')}" fill="none" stroke="${c}" stroke-width="${width}"/>`,text=(p,t)=>`<text x="${V(p)[0]}" y="${V(p)[1]}" fill="white" font-size="18" font-weight="600" text-anchor="middle">${t}</text>`;

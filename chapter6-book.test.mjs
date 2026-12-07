@@ -6,7 +6,7 @@ import {plotOptions} from './plot-options.js';
 import {opposingShockSlipAngle} from './pressure-turning.js';
 import {fittedShockFanSlipLayer} from './channel-moc-shocks.js';
 import {deg,rad} from './physics.js';
-import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6GeometryExample,chapter6ResetExample,chapter6BookResult,regularObliqueReflectionExamples} from './chapter6-book.js';
+import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6GeometryExample,chapter6ResetExample,chapter6BookResult,regularObliqueReflectionExamples,supercriticalSpikeExample} from './chapter6-book.js';
 
 const run=(number,patch={})=>{
  const {lab,inputs}=getChapter6BookExample(`6-${number}`);
@@ -85,7 +85,7 @@ test('Geometry defaults select the corresponding textbook example and Reset keep
   assert.equal(activeChapter6WallGeometry({...example.inputs,bookExample:`6-${number}`}),name);
   assert.equal(activeChapter6WallGeometry({...example.inputs,bookExample:''}),'Custom wall');
  }
- const inlet=chapter6WallGeometries.find(g=>g.example==='6–P1b');
+ const inlet=chapter6WallGeometries.find(g=>g.example===supercriticalSpikeExample.value);
  assert.equal(activeChapter6WallGeometry({wallShape:'Custom wall',customInteraction:inlet.name}),inlet.name);
  assert.equal(chapter6ResetExample('wall',{wallShape:'Custom wall'}),undefined);
  for(const [shape,number] of [['Diamond',10],['Flat plate',12],['Asymmetric double wedge',14],['Connected flat plates',15]])

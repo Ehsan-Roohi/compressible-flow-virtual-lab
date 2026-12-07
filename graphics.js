@@ -4,7 +4,7 @@ import {contourColor as rasterColor,contourRamp as ramp,contourRasterURL} from '
 import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=report-images';
 import {valveClosureDrawing} from './valve-closure.js?v=20261128-wave-direction';
 import {pistonShocksDrawing} from './piston-shocks.js?v=20261121-piston-menu';
-import {multiRampDrawing} from './multi-ramp-inlet.js?v=20261207-inlet-dimensional-inputs';
+import {multiRampDrawing} from './multi-ramp-inlet.js?v=20261207-supercritical-spike';
 import {shockFanDrawing} from './shock-fan-example.js?v=20261120-example-sequence';
 import {wedgeWallDrawing} from './wedge-wall.js?v=20261114-region-markers';
 import {ramjetInletDrawing} from './ramjet-inlet-graphics.js?v=20261120-region-numbers';

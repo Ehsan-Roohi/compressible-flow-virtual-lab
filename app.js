@@ -10,7 +10,8 @@ import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} fr
 import {endSelection,hasOpenEnd,tubeEndField,tubeEndKeys} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
 import {tubeDriverGas,tubeShockSpeedMode} from './tube-input.js?v=20261206-specified-shock-speed';
 import {valveExperiment} from './valve-closure.js';
-import {multiRampMode,multiRampProblemPreset,inletGeometryModes,useAutomaticInletGeometry,inletWallDimensions,inletDimensionsInMeters} from './multi-ramp-inlet.js?v=20261207-inlet-dimensional-inputs';
+import {multiRampMode,multiRampProblemPreset,inletGeometryModes,useAutomaticInletGeometry,inletWallDimensions,inletDimensionsInMeters} from './multi-ramp-inlet.js?v=20261207-supercritical-spike';
+import {spikeInletMode} from './spike-inlet.js?v=20261207-supercritical-spike';
 import {probeAirfoilField} from './airfoil-field.js?v=20261121-airfoil-local-field';
 import {shockFanMode} from './shock-fan-example.js?v=20261118-wave-density';
 import {hasWallMethodChoice} from './wall-methods.js?v=20261120-wall-methods';
@@ -41,14 +42,14 @@ import {isWallCornerReflection,wallCornerReflectionExample,wallCornerReflectionM
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261205-wall-corner-reflection';
 import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingCoordinate,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261205-wall-corner-reflection';
 import {probeTracking} from './wave-tracker-graphics.js?v=20261207-inlet-auto-normal-shock';
-import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult,regularObliqueReflectionExamples} from './chapter6-book.js?v=20261207-regular-oblique-reflection';
+import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult,regularObliqueReflectionExamples,supercriticalSpikeExample} from './chapter6-book.js?v=20261207-supercritical-spike';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
 import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261205-airfoil-wave-ratios';
 import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261207-wedge-region-numbers';
+import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261207-supercritical-spike';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-outlet';
@@ -59,8 +60,8 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-wedge-region-numbers';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-inlet-dimensional-inputs';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-supercritical-spike';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-supercritical-spike';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -327,7 +328,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261207-wedge-region-numbers',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261207-supercritical-spike',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -352,7 +353,8 @@ const chapter9Triangle={...chapter9TriangleGeometry,geometryInput:'Angles & leng
  lowerSegments:chapter9TriangleSegments.lower,airfoilMethod:'Linearized theory',M:2,alpha:0,bookExample:'9-7'};
 function chapter6WallDefaults(selection){
  if(isWallCornerReflection(selection))return wallCornerReflectionPreset;
- if(selection.customInteraction===multiRampMode)return multiRampProblemPreset;
+ if(selection.customInteraction===multiRampMode)return !selection.inletTerminal||selection.inletTerminal===spikeInletMode
+  ?supercriticalSpikeExample.inputs:multiRampProblemPreset;
  if(selection.wallShape==='Custom wall'){
   if(selection.bookExample==='expansion')return expansionChannelPreset;
   if(trackedChannelExamples.some(example=>example.value===selection.bookExample))return {...trackingPreset(selection.bookExample),bookExample:selection.bookExample};
@@ -628,7 +630,7 @@ function arrangeGeometryInputs(fields,{editorsOpen,settingsOpen}){
  panel.hidden=!active;panel.classList.toggle('collision-setup',id==='collision'||id==='wall'&&inputs.customInteraction===multiRampMode);if(!active)return;
  panel.innerHTML=`<div class="card-head"><h2>${['wall','airfoil'].includes(id)?'Geometry & solution':'Geometry'}</h2></div><div id="wallSetupControls" class="wall-setup-grid"></div><div class="wall-setup-details"><details id="wallEditors" ${editorsOpen?'open':''}><summary>${id==='airfoil'?'Edit surface geometry':'Edit wall segments'}</summary><div id="wallEditorControls" class="wall-editor-grid"></div></details><details id="wallSolverSettings" ${settingsOpen?'open':''}><summary>Solver settings</summary><div id="wallSolverControls" class="wall-setup-grid"></div></details></div>`;
  $('wallSetupControls').append(...groups);
- if(id==='wall'&&inputs.customInteraction===multiRampMode){
+ if(id==='wall'&&inputs.customInteraction===multiRampMode&&inputs.inletTerminal!==spikeInletMode){
   const angles=document.createElement('div');angles.className='inlet-ramp-angles';
   for(const key of ['inletLowerSegments','inletBottomSegments']){
    const editor=$('editor-'+key);if(!editor)continue;
@@ -949,6 +951,11 @@ if(id==='nozzle'&&x.key==='areaRatio')n.addEventListener('input',()=>{
  if(shockSection)shockSection.max=n.value;
 });
 n.oninput=()=>{
+if(id==='wall'&&x.key==='inletTerminal'&&n.value===spikeInletMode){
+ request++;
+ inputs=defaults('wall',{...inputs,inletTerminal:spikeInletMode});
+ renderInputs();$('value-inletTerminal')?.focus({preventScroll:true});schedule();return;
+}
 if(id==='wall'&&x.key==='channelHeightInput'){
  if(n.value===wallCornerReflectionMode)inputs=defaults('wall',wallCornerReflectionPreset);
  else{
@@ -1523,7 +1530,7 @@ function renderRegionTable(d){
  const properties=[['Mach number','M','',z=>z.M],['Static pressure','p','kPa',z=>z.p/1000],['Static temperature','T','K',z=>z.T],['Density','ρ','kg/m³',z=>z.rho],['Flow speed','u','m/s',z=>z.u],['Flow angle','θ','°',z=>z.theta*180/Math.PI],['Stagnation pressure','p₀','kPa',z=>z.p0/1000],['Stagnation temperature','T₀','K',z=>z.T0]];
  if(d.result.cornerKind==='oblique')properties.splice(1,0,['Mach normal to shock','Mₙ','',z=>z.normalMach]);
  if(d.result.interaction||d.result.tracking)properties.push(['Entropy rise from inlet','Δs','J/(kg·K)',z=>-(d.result.R??d.inputs.R??287)*Math.log(z.p0/d.result.s1.p0)]);
- $('regionTable').innerHTML=`<div class="region-table-scroll" tabindex="0" role="region" aria-label="Flow properties for all regions; scroll horizontally on smaller screens"><table class="region-table"${d.inspectTrackingEvent?' aria-label="Flow properties by region"':''}>${d.inspectTrackingEvent?'':`<caption>${d.result.finalStreamMatch?'Final-stream matching reference':d.result.tracking?(d.result.status==='partial'?'Last accepted states · incomplete field':'Final accepted states'):d.result.moc&&!d.result.moc.slip?'Inlet and outlet samples':'Analytical states · '+regions.length+' regions'}</caption>`}<thead><tr><th scope="col">Property</th>${regions.map(([n])=>`<th scope="col">${d.result.moc&&!d.result.moc.slip||d.result.tracking?n:'Region '+(d.result.regionLabels?.[n]??n)}</th>`).join('')}</tr></thead><tbody>${properties.map(([name,symbol,unit,get])=>`<tr><th scope="row">${name} <span>${symbol}${unit?` · ${unitView.label(unit)}`:''}</span></th>${regions.map(([,z])=>`<td>${displayValue(get(z),unit,6)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+ $('regionTable').innerHTML=`<div class="region-table-scroll" tabindex="0" role="region" aria-label="Flow properties for all regions; scroll horizontally on smaller screens"><table class="region-table"${d.inspectTrackingEvent?' aria-label="Flow properties by region"':''}>${d.inspectTrackingEvent?'':`<caption>${d.result.finalStreamMatch?'Final-stream matching reference':d.result.tracking?(d.result.status==='partial'?'Last accepted states · incomplete field':'Final accepted states'):d.result.moc&&!d.result.moc.slip?'Inlet and outlet samples':'Analytical states · '+regions.length+' regions'}</caption>`}<thead><tr><th scope="col">Property</th>${regions.map(([n])=>`<th scope="col">${d.result.moc&&!d.result.moc.slip||d.result.tracking||d.result.spikeInlet?n:'Region '+(d.result.regionLabels?.[n]??n)}</th>`).join('')}</tr></thead><tbody>${properties.map(([name,symbol,unit,get])=>`<tr><th scope="row">${name} <span>${symbol}${unit?` · ${unitView.label(unit)}`:''}</span></th>${regions.map(([,z])=>`<td>${displayValue(get(z),unit,6)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function renderFlowRelations(d){
  const box=$('flowRelationsPanel'),t=d.result.fannoRelations??(d.result.ductSystem||d.result.twoStagePiston||d.result.valveClosure?null:d.result.referenceTable);box.hidden=!t;
@@ -2440,6 +2447,7 @@ function renderExamples(){
   entries=cases;
  }
  if(id==='wall'){
+  entries.push(supercriticalSpikeExample);
   for(const [code,label,segments] of [['6–P1a','Single 15° inlet ramp',[{angle:15,length:1}]],['6–P1b','Two inlet ramps · 7° + 8° turns',[{angle:7,length:.5},{angle:15,length:.5}]]])entries.push({value:code,label,note:'M₁ = 2.5, p₁ = 11.6 kPa, T₁ = 216.65 K. Lengths and cowl clearance are illustrative; angles are absolute to horizontal. Sequential oblique shocks followed by a normal shock.',inputs:{...multiRampProblemPreset,inletLowerSegments:segments}});
   entries.push({value:'expansion',label:'Expanding channel',inputs:expansionChannelPreset});
   entries.push(...trackedChannelExamples.map(example=>({...example,inputs:trackingPreset(example.value)})));

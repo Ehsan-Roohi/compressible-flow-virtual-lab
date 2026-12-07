@@ -2,7 +2,8 @@ import {deg,rad} from './physics.js';
 import {chapter6Example} from './regular-channel.js?v=20261109-wedge-cone';
 import {ramjetMode,ramjetPreset} from './ramjet-inlet.js?v=20261114-restored-inlet-text';
 import {shockFanMode,shockFanPreset} from './shock-fan-example.js?v=20261118-wave-density';
-import {multiRampMode} from './multi-ramp-inlet.js?v=20261207-inlet-dimensional-inputs';
+import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=20261207-supercritical-spike';
+import {spikeInletGeometry,spikeInletMode} from './spike-inlet.js?v=20261207-supercritical-spike';
 
 const air={fluid:'Air',gamma:1.4,R:287,p1:101.325,T1:300,inletPressureType:'Static pressure',temperatureInput:'Static temperature'};
 const compression={wallShape:'Compression ramp',boundaryMode:'Single wall',wallSide:'Gas above wall',branch:'weak'};
@@ -14,6 +15,13 @@ function entry(number,title,note,preset,lab='wall'){
  const value=`6–${number}`;
  return {number,value,lab,label:title,note,inputs:{...air,...preset,bookExample:value}};
 }
+
+export const supercriticalSpikeExample={
+ value:'supercritical-spike-inlet',lab:'wall',label:'Supercritical spike inlet',
+ note:'Air at Mach 3, 50 kPa and 260 K enters a symmetric 10° spike inlet. The total cowl area is 0.10 m² and the total area at the internal normal shock is 0.12 m². Find the mass flow and the stagnation-pressure ratio across the normal shock.',
+ inputs:{...multiRampProblemPreset,...air,...spikeInletGeometry,inletTerminal:spikeInletMode,
+  M1:3,p1:50,T1:260,bookExample:'supercritical-spike-inlet'},
+};
 
 export const chapter6BookExamples=[
  entry(1,'Weak oblique shock','Find the weak shock angle for a 25° flow turn. Pressure and temperature are reference values.',{...compression,M1:2.5,theta:25}),
@@ -55,6 +63,7 @@ export const regularObliqueReflectionExamples={
 
 export function getChapter6BookExample(value){
  if(value===wallReflectionId)return regularObliqueReflectionExamples.wall;
+ if(value===supercriticalSpikeExample.value)return supercriticalSpikeExample;
  const bookNumber=/^6[-–](\d+)$/.exec(value??'');
  if(!bookNumber)return undefined;
  const number=Number(bookNumber[1]);
@@ -68,7 +77,7 @@ export const chapter6WallGeometries=[
  {name:'Same-direction shocks',example:'6–5'},
  {name:shockFanMode,example:'6–7'},
  {name:ramjetMode,example:'6–9'},
- {name:multiRampMode,example:'6–P1b'},
+ {name:multiRampMode,example:supercriticalSpikeExample.value},
  {name:'Custom wall'}
 ];
 
