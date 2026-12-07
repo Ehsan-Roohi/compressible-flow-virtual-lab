@@ -115,7 +115,8 @@ test('Every operating condition reports duct relations and physical lengths at t
  assert.equal(shocked.shockPart,'duct');
  assert.match(shocked.fannoRelations.note,/outlet branch/);
  near(shocked.ductLengths[2].value,fannoRatios(shocked.s2.M,base.gamma).F*.03/.02);
- assert.ok(shocked.referenceTable.highlights.some(r=>r.label==='Shock position in duct'));
+ assert.deepEqual(shocked.referenceTable.columns,['Reservoir','Nozzle inlet','Throat','Duct inlet','Duct outlet']);
+ assert.ok(!shocked.referenceTable.highlights.some(r=>r.label.includes('Shock position')));
  const {result:idle}=run({...x,fannoCondition:fannoConditions[0],backRatio:1});
  assert.deepEqual(idle.fannoRelations.rows[0].values,[0,0]);
  assert.deepEqual(idle.ductLengths.map(r=>r.label),['Duct length']);
@@ -131,7 +132,8 @@ test('Every condition exposes Solve for with only the supported unknowns and sec
  for(const condition of fannoConditions){
   const x=migrateFannoInputs({...base,fannoCondition:condition}),fields=inputDefinitions('fanno',x),solve=fields.find(f=>f.key==='fannoUnknown');assert.ok(solve,condition);
   assert.deepEqual(solve.options,condition===fannoConditions[0]?['Shock location / flow regime']:condition===fannoConditions[5]?['Back pressure','Reservoir pressure']:['Back pressure','Reservoir pressure','Friction parameter']);
-  for(const key of ['nozzleLength','nozzleContraction'])assert.equal(fields.find(f=>f.key===key).geometrySetting,true);
+  assert.equal(fields.find(f=>f.key==='nozzleContraction').geometrySetting,true);
+  assert.ok(!fields.some(f=>f.key==='nozzleLength'));
   assert.equal(fields.find(f=>f.key==='systemAreaRatio').geometrySetting,undefined);
   if(condition===fannoConditions[0])assert.equal(x.fannoUnknown,'Shock location / flow regime');
  }
@@ -175,4 +177,25 @@ test('Cross-section dimensions determine mass flow and rectangular hydraulic fri
  near(larger.result.massFlow,4*circular.result.massFlow);near(larger.result.backPressure,circular.result.backPressure);
  const rectangular=run({ductSection:'Rectangular',ductWidth:.04,ductHeight:.08,ductLength:1,frictionInput:'Length and friction factor',frictionFactor:.002,frictionConvention:'Darcy'});
  near(rectangular.result.lambda,.002/(2*.04*.08/(.04+.08)));assert.ok(rectangular.checks.mass<1e-7);
+});
+
+test('Fanno shock states appear separately from station rows and the figure labels only Mach values',()=>{
+ const x=migrateFannoInputs({...base,fannoCondition:fannoConditions[4]});
+ const d=calculate('fanno',x),r=d.result;
+ assert.deepEqual(r.referenceTable.columns,['Reservoir','Nozzle inlet','Throat','Duct inlet','Duct outlet']);
+ assert.ok(r.referenceTable.rows.every(row=>row.values.length===r.referenceTable.columns.length));
+ assert.equal(d.shockDetails.length,1);
+ const [details]=d.shockDetails;
+ assert.equal(details.location,'Duct exit');
+ const pressure=details.rows.find(row=>row.label==='Static pressure p');
+ near(pressure.before,r.shock.before.p/1000);
+ near(pressure.after,r.shock.after.p/1000);
+ near(pressure.ratio,normalShock(r.shock.before.M,base.gamma).p);
+ assert.ok(details.extra.some(row=>row.label==='Shock position in duct'&&row.value===1));
+ const {svg}=sceneSVG(d.scene,d.inputs);
+ assert.match(svg,/M = 0/);
+ assert.match(svg,/M₁ = /);
+ assert.match(svg,/M₂ = /);
+ assert.doesNotMatch(svg,/[pT][₀₁₂] = |x = | kPa| K<\//);
+ assert.equal(calculate('fanno',{...x,fannoCondition:fannoConditions[1]}).shockDetails.length,0);
 });

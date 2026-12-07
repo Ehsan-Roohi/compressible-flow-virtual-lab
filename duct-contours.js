@@ -14,7 +14,7 @@ export const ductProperties={pressure:{label:'Static pressure',symbol:'p',units:
 const fmt=v=>Number(v.toPrecision(5)).toString();
 export const ductPalette=['#2536c7','#0879f5','#00c8dc','#16bf59','#efe51b','#ff9718','#ee2727'];
 function color(t){const a=Math.max(0,Math.min(1,t))*(ductPalette.length-1),i=Math.min(ductPalette.length-2,Math.floor(a)),f=a-i;const rgb=h=>h.match(/[a-f\d]{2}/gi).map(x=>parseInt(x,16)),p=rgb(ductPalette[i]),q=rgb(ductPalette[i+1]);return '#'+p.map((v,k)=>Math.round(v+(q[k]-v)*f).toString(16).padStart(2,'0')).join('');}
-export function ductStationText({x,y,state,index,anchor,background,station=index==='₁'?'inlet':'outlet'}){
+export function ductStationText({x,y,state,index,anchor,background,station=index==='₁'?'inlet':'outlet',machOnly=false}){
  const luminance=background?.match(/[0-9a-f]{2}/gi).reduce((sum,hex,i)=>{
   const v=parseInt(hex,16)/255;
   return sum+[.2126,.7152,.0722][i]*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
@@ -22,7 +22,9 @@ export function ductStationText({x,y,state,index,anchor,background,station=index
  const dark=(luminance??1)<.179;
  const fill=dark?'#fff':'#111';
  const line=(baseline,value)=>`<text x="${x}" y="${baseline}" text-anchor="${anchor}" font-size="16" fill="${fill}">${value}</text>`;
- return `<g data-duct-station="${station}">${line(y,`M${index} = ${fmt(state.M)}`)}${line(y+17,`p${index} = ${fmt(state.p/1000)} kPa`)}${line(y+34,`T${index} = ${fmt(state.T)} K`)}</g>`;
+ const mach=line(y,`M${index} = ${fmt(state.M)}`);
+ const staticProperties=machOnly?'':line(y+17,`p${index} = ${fmt(state.p/1000)} kPa`)+line(y+34,`T${index} = ${fmt(state.T)} K`);
+ return `<g data-duct-station="${station}">${mach}${staticProperties}</g>`;
 }
 export function ductContourDrawing(s,inputs,quantity='pressure'){
  if(!['rayleigh','fanno'].includes(s.process))return null;

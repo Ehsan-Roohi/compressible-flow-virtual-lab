@@ -23,9 +23,9 @@ import {probeInlet} from './ramjet-inlet-graphics.js?v=20261207-inlet-auto-norma
 import {fannoExamples} from './fanno-examples.js?v=20261128-normal-shock-labels';
 import {fannoRayleighMode,fannoRayleighPreset,fannoRayleighExample,fannoRayleighInfo,rayleighFannoPreset,rayleighFannoExample,stagedDuctDefaults,changeDuctStageOrder,changeDuctStageData,stagedRayleighCoolingChoice} from './fanno-rayleigh.js?v=20261124-duct-known-data';
 import {heatedFrictionMode,heatedFrictionExample,heatedFrictionPreset,heatedFrictionInfo,changeHeatedDuctInput} from './heated-friction-duct.js?v=20261124-heated-example-label';
-import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=20261124-fanno-inverse-ratios';
+import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=20261207-fanno-shock-table';
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
-import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs} from './fanno-system.js?v=20261119-fanno-system-relations';
+import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs} from './fanno-system.js?v=20261207-fanno-shock-table';
 import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
 import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} from './diagram-typography.js?v=20261128-coefficients';
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
@@ -60,8 +60,8 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-supercritical-spike';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-supercritical-spike';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-fanno-shock-table';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-fanno-shock-table';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -328,7 +328,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261207-supercritical-spike',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261207-fanno-shock-table',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1318,26 +1318,26 @@ worker.onmessage=({data})=>{
  continueSweep();
 };
 worker.onerror=()=>showSolveFailure('Worker error','The calculation worker could not start. Serve this folder over HTTP(S) with module support.');
-function shockDetailTable(group,ratiosOnly){
- const headings=ratiosOnly?['Property','After / before']:['Parameter','Before','After','After / before'];
+function shockDetailTable(group,{ratiosOnly,statesOnly}){
+ const headings=ratiosOnly?['Property','After / before']:['Parameter','Before','After',...(statesOnly?[]:['After / before'])];
  const {upstreamRegion='up',downstreamRegion='down'}=group;
  const rows=group.rows.map(r=>{
-  if(!ratiosOnly)return `<tr><th scope="row">${propertyLabelHTML(r.label,r.unit)}</th><td>${measure(r.before,r.unit)}</td><td>${measure(r.after,r.unit)}</td><td>${fmt(r.ratio)}</td></tr>`;
+  if(!ratiosOnly)return `<tr><th scope="row">${propertyLabelHTML(r.label,r.unit)}</th><td>${measure(r.before,r.unit)}</td><td>${measure(r.after,r.unit)}</td>${statesOnly?'':`<td>${fmt(r.ratio)}</td>`}</tr>`;
   const split=r.label.lastIndexOf(' '),name=r.label.slice(0,split),symbol=r.label.slice(split+1);
   const at=side=>symbol.endsWith('₀')?`${symbol.slice(0,-1)}<sub>0,${side}</sub>`:`${symbol}<sub>${side}</sub>`;
   return `<tr><th scope="row">${propertyLabelHTML(name)} <span class="shock-ratio-symbol">(${at(downstreamRegion)}/${at(upstreamRegion)})</span></th><td>${fmt(r.ratio)}</td></tr>`;
  });
- return `<div class="shock-table-wrap"><table${ratiosOnly?' class="shock-ratio-table"':''}><thead><tr>${headings.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+ return `<div class="shock-table-wrap"><table${ratiosOnly?' class="shock-ratio-table"':statesOnly?' class="shock-values-table"':''}><thead><tr>${headings.map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 
-function renderShockDetails(groups=[],{ratiosOnly=false}={}){
+function renderShockDetails(groups=[],{ratiosOnly=false,statesOnly=false}={}){
  const box=$('shockResults');
  if(!groups.length){box.hidden=true;box.innerHTML='';return;}
  const compact=id==='collision';
  const heading=compact?'WAVE ANGLES & ENTROPY':ratiosOnly?'SHOCK RATIOS':'SHOCK STATES · ONE-SIDED VALUES';
  box.hidden=false;
  box.innerHTML=`<h3>${heading}</h3>${groups.map(g=>`<section class="shock-state"><h4>${g.title}</h4>
-  ${compact?'':`<p>${g.location}</p>${shockDetailTable(g,ratiosOnly)}`}
+  ${compact?'':`<p>${g.location}</p>${shockDetailTable(g,{ratiosOnly,statesOnly})}`}
   <dl>${g.extra.map(e=>`<div><dt>${propertyLabelHTML(e.label,e.unit)}</dt><dd>${measure(e.value,e.unit)}</dd></div>`).join('')}</dl></section>`).join('')}`;
  addDataExport(box,'shocks',()=>({
   shocks:groups.flatMap(g=>[
@@ -1659,7 +1659,7 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
  else {
   const hasRampSummary=d.result.cornerKind==='oblique';
   renderShockDetails(hasRampSummary||d.result.tracking||coefficientsOnly||!$('airfoilWavePanel').hidden?[]:d.shockDetails,
-   {ratiosOnly:d.result.multiRamp===true||d.id==='cone'&&d.inputs.bodyGeometry==='Wedge'});
+   {ratiosOnly:d.result.multiRamp===true||d.id==='cone'&&d.inputs.bodyGeometry==='Wedge',statesOnly:d.result.fullSystem===true});
  }
  renderBalanceDetails();displayMeasuredTable($('trackingEventPanel'));displayMeasuredTable($('regionTable'));displayMeasuredTable($('airfoilPanel'));displayMeasuredTable($('airfoilWavePanel'));displayMeasurements($('notice'),$('trackingEventPanel'),$('regionTable'),$('flowRelationsPanel'),$('airfoilPanel'),$('airfoilWavePanel'),$('shockResults'));renderOutputExports();setCurrentResultActions(d);if(d.scene)renderScene();updatePlotChoices();renderCompare();}
 function renderWaveKey(result){
@@ -2577,7 +2577,7 @@ function updateDuctImageNote(){
  image.textContent=r.heatedFriction?r.profileNote
   :r.inletAdjustment?`Profile from the adjusted subsonic inlet to the sonic outlet. ${rayleighDistributionNote}`
   :r.fannoRayleigh?`${r.stageNames[0]} flow from section 1 to 2, followed by ${r.stageNames[1]} flow from section 2 to 3.`
-  :r.fullSystem?'Isentropic nozzle flow except at shocks. Constant duct friction factor and hydraulic diameter.'
+  :r.fullSystem?'The nozzle length sets the drawing scale. Nozzle flow is isentropic except at shocks. Duct friction and hydraulic diameter are constant.'
   :current.id==='rayleigh'?rayleighDistributionNote:fannoDistributionNote;
 }
 

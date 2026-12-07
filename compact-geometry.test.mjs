@@ -43,7 +43,7 @@ test('nozzle and duct geometry follows the chosen design and dimensional input o
   }
   assert.deepEqual(visibleGeometry('fanno', {
     ductProblem:fannoSystemMode, ductSection:'Rectangular', frictionInput:'Length and friction factor',
-  }), ['systemAreaRatio', 'ductSection', 'ductWidth', 'ductHeight', 'ductLength', 'nozzleContraction', 'nozzleLength']);
+  }), ['systemAreaRatio', 'ductSection', 'ductWidth', 'ductHeight', 'ductLength', 'nozzleContraction']);
 });
 
 test('tube lengths follow the experiment while gas and simulation inputs stay out of geometry', () => {

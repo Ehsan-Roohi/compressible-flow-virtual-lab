@@ -114,12 +114,12 @@ export function migrateFannoInputs(raw){
 export function fannoSystemFields(raw){
  const x=migrateFannoInputs(raw);
  const solve=x.fannoSystemSolve??fannoSolves[0],condition=x.fannoCondition??fannoConditions[4];
- const ranges={reservoirP0:[1,1500],reservoirT0:[100,2000],systemAreaRatio:[1.01,10],nozzleContraction:[1.01,10],nozzleLength:[.1,10],ductLength:[.01,10],ductWidth:[.001,.5],ductHeight:[.001,.5],lambda:[0,1.5],hydraulicDiameter:[.001,.5],frictionFactor:[0,.05],backPressure:[1,1500]};
+ const ranges={reservoirP0:[1,1500],reservoirT0:[100,2000],systemAreaRatio:[1.01,10],nozzleContraction:[1.01,10],ductLength:[.01,10],ductWidth:[.001,.5],ductHeight:[.001,.5],lambda:[0,1.5],hydraulicDiameter:[.001,.5],frictionFactor:[0,.05],backPressure:[1,1500]};
  const n=(key,label,value,min,max,unit='',step=.01)=>({key,label,value,min,max,unit,step,...(ranges[key]?{sliderMin:ranges[key][0],sliderMax:ranges[key][1]}:{})}),select=(key,label,value,options)=>({key,label,value,options});
  const fields=[select('ductProblem','Problem type',fannoSystemMode,['Single duct',fannoSystemMode]),select('fannoCondition','Operating condition',fannoConditions[4],fannoConditions)];
  fields.push(select('fannoUnknown','Solve for',fannoUnknowns[0],fannoSolveOptions(condition)));
  if(solve!==fannoSolves[1])fields.push(n('reservoirP0','Reservoir pressure',500,.00001,1e9,'kPa'));
- fields.push(n('reservoirT0','Reservoir temperature',400,1,1e5,'K'),n('systemAreaRatio','Nozzle exit / throat area',2,1.000001,1000,'Aₑ/Aₜ'),n('nozzleContraction','Nozzle inlet / throat area',3,1.000001,1000,'Aᵢ/Aₜ'),n('nozzleLength','Nozzle length',1,.000001,1e6,'m'));
+ fields.push(n('reservoirT0','Reservoir temperature',400,1,1e5,'K'),n('systemAreaRatio','Nozzle exit / throat area',2,1.000001,1000,'Aₑ/Aₜ'),n('nozzleContraction','Nozzle inlet / throat area',3,1.000001,1000,'Aᵢ/Aₜ'));
  const frictionKnown=x.fannoUnknown!==fannoUnknowns[2]&&condition!==fannoConditions[5];
  const dimensional=frictionKnown&&x.frictionInput==='Length and friction factor';
  if(frictionKnown){
@@ -132,7 +132,7 @@ export function fannoSystemFields(raw){
   n('frictionFactor','Friction factor',.005,dimensional?0:.000001,1),select('frictionConvention','Friction convention','Fanning',['Fanning','Darcy']));
  if(condition===fannoConditions[0])fields.push(n('backRatio','Back / reservoir pressure',.5,.000001,1,'pᵦ/p₀',.001));
  else if(x.fannoUnknown!==fannoUnknowns[0])fields.push(n('backPressure',condition===fannoConditions[5]?'Sonic duct exit pressure':'Duct exit / back pressure',100,.00001,1e9,'kPa'));
- return fields.map(f=>['nozzleLength','nozzleContraction'].includes(f.key)?{...f,geometrySetting:true}:f);
+ return fields.map(f=>f.key==='nozzleContraction'?{...f,geometrySetting:true}:f);
 }
 function fixedCondition(m,condition){
  if(condition===fannoConditions[1])return {valid:m.L<=F(m.sup.M,m.g)+1e-10,outlet:m.L<=F(m.sup.M,m.g)+1e-10?m.advance(m.sup,m.L):null};
@@ -141,7 +141,7 @@ function fixedCondition(m,condition){
  if(condition===fannoConditions[4])return m.at(2);
  throw Error('Choose a fixed operating condition for this inverse calculation.');
 }
-const operatingHighlights=(rows,unknown)=>rows.filter(r=>[unknown,'Shock position from nozzle inlet','Shock position in duct'].includes(r.label));
+const operatingHighlights=(rows,unknown)=>rows.filter(r=>r.label===unknown);
 function solveFannoInverse(x){
  requireValue(Number.isFinite(x.backPressure)&&x.backPressure>0,'Duct exit / back pressure must be finite and positive.');
  const targetPressure=x.backPressure;
@@ -254,9 +254,11 @@ export function solveFannoSystem(raw){
  // At an exit shock, the nozzle endpoint must contain only the two exact jump states.
  if(finiteShock&&Math.abs(shockY-1)<1e-8){for(let i=nozzlePoints.length-1;i>=0;i--)if(Math.abs(nozzlePoints[i].position-N)<1e-9)nozzlePoints.splice(i,1);addNozzle(N,scale(chosen.pre));addNozzle(N,scale(chosen.post));}
  const fullProfile=[...nozzlePoints,...ductPoints.filter(z=>z.x>1e-10).map(z=>({...z,x:z.position/total}))];
- const stations=[{name:'Reservoir',state:reservoir,x:-.2},{name:'Nozzle inlet',state:nozzlePoints[0].state,x:0},{name:'Throat',state:nozzleState(xt),x:xt/total}];
- if(finiteShock){stations.push({name:'Before shock',state:scale(chosen.pre),x:shockX/total},{name:'After shock',state:scale(chosen.post),x:shockX/total});}
- stations.push({name:'Duct inlet',state:inlet,x:N/total},{name:'Duct outlet',state:outlet,x:1});stations.sort((a,b)=>a.x-b.x);
+ const fixedStations=[{name:'Reservoir',state:reservoir,x:-.2},{name:'Nozzle inlet',state:nozzlePoints[0].state,x:0},
+  {name:'Throat',state:nozzleState(xt),x:xt/total},{name:'Duct inlet',state:inlet,x:N/total},{name:'Duct outlet',state:outlet,x:1}];
+ const shock=finiteShock?{before:scale(chosen.pre),after:scale(chosen.post)}:null;
+ const stations=shock?[...fixedStations,{name:'Before shock',state:shock.before,x:shockX/total},
+  {name:'After shock',state:shock.after,x:shockX/total}].sort((a,b)=>a.x-b.x):fixedStations;
  const properties=[['Mach number','',s=>s.M],['Static pressure','kPa',s=>s.p/1000],['Static temperature','K',s=>s.T],['Density','kg/m³',s=>s.rho],['Flow speed','m/s',s=>s.u],['Stagnation pressure','kPa',s=>s.p0/1000],['Stagnation temperature','K',s=>s.T0]];
  const plots=properties.map(([label,unit,get])=>({key:'fanno-full-'+label,label:label+' along nozzle + duct',note:'Isentropic nozzle; adiabatic constant-area Fanno duct. Normal-shock jumps are retained.',chart:{title:label+' along nozzle and duct',xlabel:'Position x (m)',ylabel:label+(unit?' ('+unit+')':''),zeroBaseline:false,markers:[{name:'Throat',x:xt,y:get(nozzleState(xt))},{name:'Duct inlet',x:N,y:get(inlet)},{name:'Duct outlet',x:total,y:get(outlet),anchor:'end'}],series:[{name:label,points:fullProfile.map(z=>[z.position,get(z.state)])}]}}));
  const thresholds={throat:b.long?null:b.onset,nozzleExit:b.nozzleExit?.outlet.p??null,ductExit:b.ductExit?.outlet.p??null,noShock:b.noShock?.outlet.p??null,sonicExit:b.low};
@@ -267,7 +269,7 @@ export function solveFannoSystem(raw){
  for(const [key,label]of [['throat','Throat limit back pressure'],['nozzleExit','Nozzle-exit shock back pressure'],['ductExit','Duct-exit shock back pressure'],['noShock','Matched no-shock back pressure']])if(thresholds[key]!==null)row(label,thresholds[key]*P,'kPa');
  rows.push(...ductLengths);
  const massFlow=inlet.rho*inlet.u*area,massResidual=Math.max(...fullProfile.map(z=>Math.abs(z.state.rho*z.state.u*z.area-massFlow)/Math.max(1e-12,massFlow))),energyResidual=Math.max(...fullProfile.map(z=>Math.abs(z.state.T0-T0)/T0));
- const result={fullSystem:true,ductSystem:true,regime,status:Math.abs(outlet.M-1)<1e-7?'sonic-limit':'ok',s1:inlet,s2:outlet,reservoir,stations,points:fullProfile,fullProfile,longitudinal:ductPoints,nozzlePoints,plots,shockAt:finiteShock&&shockY>1?shockY-1:null,shockX,shockY:finiteShock?shockY:null,shockPart:finiteShock?chosen.shockPart:null,throatLimit:shockY===0||shockY!==undefined&&shockY<1e-7,backRatio:ratio,backPressure:ratio*P*1000,supplyPressure:P*1000,lambda:L,thresholds,geometry:{nozzleLength:N,ductLength:D,throat:xt,ductStart:N,totalLength:total,area,areaRatio:A,contraction:C},massFlow,referenceTable:{title:'System station properties',columns:stations.map(z=>z.name),rows:properties.map(([label,unit,get])=>({label:label+(unit?' ('+unit+')':''),values:stations.map(z=>get(z.state))})),note:'The reservoir is at rest. The nozzle is isentropic except at a normal shock; friction acts only in the duct.'}};
+ const result={fullSystem:true,ductSystem:true,regime,status:Math.abs(outlet.M-1)<1e-7?'sonic-limit':'ok',s1:inlet,s2:outlet,reservoir,stations,points:fullProfile,fullProfile,longitudinal:ductPoints,nozzlePoints,plots,shockAt:finiteShock&&shockY>1?shockY-1:null,shockX,shockY:finiteShock?shockY:null,shockPart:finiteShock?chosen.shockPart:null,shock,throatLimit:shockY===0||shockY!==undefined&&shockY<1e-7,backRatio:ratio,backPressure:ratio*P*1000,supplyPressure:P*1000,lambda:L,thresholds,geometry:{nozzleLength:N,ductLength:D,throat:xt,ductStart:N,totalLength:total,area,areaRatio:A,contraction:C},massFlow,referenceTable:{title:'System station properties',columns:fixedStations.map(z=>z.name),rows:properties.map(([label,unit,get])=>({label:label+(unit?' ('+unit+')':''),values:fixedStations.map(z=>get(z.state))})),note:'The reservoir is at rest. The nozzle is isentropic except at a normal shock; friction acts only in the duct.'}};
  result.fannoRelations=flowing?ductReferenceTable('fanno',result,g):{
   title:'Fanno Flow Relations',columns:['Inlet','Outlet'],rows:[{label:'Mach number M',values:[0,0]}],
   note:'Sonic-reference ratios require a flowing state.',

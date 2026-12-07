@@ -17,7 +17,7 @@ import {shockFanMode,shockFanPreset,solveShockFan} from './shock-fan-example.js?
 import {ramjetMode,ramjetOrientations,solveRamjetInlet,ramjetPlots} from './ramjet-inlet.js?v=20261113-inlet-clearance';
 import {ductProfile} from './duct-contours.js?v=20261128-duct-station-labels';
 import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-inputs.js?v=20261206-converging-inlet-mach';
-import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261130-rayleigh-inlet-mach-label';
+import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261207-fanno-shock-table';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {rayleighHeatFromInput,solveRayleighInlet} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {solveBodyLab,bodyPlots,dimensionalWedgeState,resolveWedgeInput,wedgeKnownInputs,wedgeShockFaces,wedgePressureSolutions,wedgeBaseModels,wedgeBaseExpansionEnabled} from './wedge-cone.js?v=20261207-wedge-region-numbers';
@@ -685,7 +685,19 @@ export function calculate(id,x,publishedPressure){
   for(const r of result.referenceTable.rows)r.values.forEach((v,i)=>rows.push({...row(`${result.referenceTable.columns[i]} · ${r.label}`,v),panel:'reference'}));
   return {id,inputs:x,gas:gasInfo(x),model:'Two successive piston-generated shocks · constant heat capacities · before catch-up',result,rows,chart:result.chart,scene:{kind:'pistonShocks',...result},checks:result.checks,shockDetails:[],notice:'Both shock speeds are in the laboratory frame. Shock 2 propagates through the moving, heated gas behind shock 1. The model ends at catch-up; post-interaction waves and end-wall reflections are not solved.',version:'0.1.0'};
  }
- if(['rayleigh','fanno'].includes(id)&&(x.ductProblem??'Single duct')!=='Single duct')return solveDuctSystem(id,x);if(['rayleigh','fanno'].includes(id)){x={...x};const gas=gasInfo(x),g=gas.gamma,R=gas.R,cp=g*R/(g-1);const inverseFanno=id==='fanno'&&Object.values(fannoInletMachModes).includes(x.fannoInput);if(!inverseFanno&&x.velocityInput==='Flow speed'){if(x.temperatureInput==='Stagnation temperature')x.T1=x.inletT0-x.inletSpeed*x.inletSpeed/(2*cp);if(!(x.T1>0))throw Error('Inlet speed exceeds the available stagnation enthalpy.');x.M1=x.inletSpeed/Math.sqrt(g*R*x.T1);}else if(!inverseFanno&&x.temperatureInput==='Stagnation temperature')x.T1=x.inletT0/(1+(g-1)*x.M1*x.M1/2);if(id==='fanno'&&['Friction length',fannoInletMachModes.friction,undefined].includes(x.fannoInput)&&x.frictionInput==='Length and friction factor'){const D=x.ductSection==='Rectangular'?2*x.ductWidth*x.ductHeight/(x.ductWidth+x.ductHeight):x.hydraulicDiameter;x.lambda=x.frictionFactor*(x.frictionConvention==='Fanning'?4:1)*x.ductLength/D;}x=ductInputs(id,x);if(x.inletPressureType==='Stagnation pressure')x.p1/=p.isentropic(x.M1,g).p0p;}const workingGas=gasInfo(x);validateMachInputs(id==='wall'&&x.wallShape==='Expansion corner'?'expansion':id,x);let g=workingGas.gamma,R=workingGas.R,result,rows=[],chart,scene,checks={},notice=null,shockDetails=[];const bodyInlet=id==='cone'?p.state(x.M,x.T1??300,(x.p1??101)*1000,g,R):null;
+ if(['rayleigh','fanno'].includes(id)&&(x.ductProblem??'Single duct')!=='Single duct'){
+  const solved=solveDuctSystem(id,x);
+  if(!solved.result.fullSystem)return solved;
+  const {shock,shockY}=solved.result;
+  if(!shock)return {...solved,shockDetails:[]};
+  const location=Math.abs(shockY-1)<1e-7?'Nozzle exit · duct inlet':Math.abs(shockY-2)<1e-7?'Duct exit':
+   shockY<1?'Inside the diverging nozzle':'Inside the duct';
+  const positionLabels=['Shock position from nozzle inlet','Shock position in duct','Shock area / throat area'];
+  const details=shockStateSection({kind:'normal',title:'Normal shock',location,...shock,gamma:solved.gas.gamma,R:solved.gas.R,
+   extra:solved.rows.filter(({label})=>positionLabels.includes(label))});
+  return {...solved,shockDetails:[details]};
+ }
+ if(['rayleigh','fanno'].includes(id)){x={...x};const gas=gasInfo(x),g=gas.gamma,R=gas.R,cp=g*R/(g-1);const inverseFanno=id==='fanno'&&Object.values(fannoInletMachModes).includes(x.fannoInput);if(!inverseFanno&&x.velocityInput==='Flow speed'){if(x.temperatureInput==='Stagnation temperature')x.T1=x.inletT0-x.inletSpeed*x.inletSpeed/(2*cp);if(!(x.T1>0))throw Error('Inlet speed exceeds the available stagnation enthalpy.');x.M1=x.inletSpeed/Math.sqrt(g*R*x.T1);}else if(!inverseFanno&&x.temperatureInput==='Stagnation temperature')x.T1=x.inletT0/(1+(g-1)*x.M1*x.M1/2);if(id==='fanno'&&['Friction length',fannoInletMachModes.friction,undefined].includes(x.fannoInput)&&x.frictionInput==='Length and friction factor'){const D=x.ductSection==='Rectangular'?2*x.ductWidth*x.ductHeight/(x.ductWidth+x.ductHeight):x.hydraulicDiameter;x.lambda=x.frictionFactor*(x.frictionConvention==='Fanning'?4:1)*x.ductLength/D;}x=ductInputs(id,x);if(x.inletPressureType==='Stagnation pressure')x.p1/=p.isentropic(x.M1,g).p0p;}const workingGas=gasInfo(x);validateMachInputs(id==='wall'&&x.wallShape==='Expansion corner'?'expansion':id,x);let g=workingGas.gamma,R=workingGas.R,result,rows=[],chart,scene,checks={},notice=null,shockDetails=[];const bodyInlet=id==='cone'?p.state(x.M,x.T1??300,(x.p1??101)*1000,g,R):null;
  if(id==='wall'&&x.wallShape==='Custom wall'&&x.customInteraction===multiRampMode){
   result=solveMultiRamp({...x,gamma:g,R});scene={kind:'multiRampInlet',...result};chart=multiRampPlot(result);checks=result.checks;
   if(result.spikeInlet){
