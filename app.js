@@ -945,6 +945,11 @@ if(id==='rayleigh'){const heatInput=$('value-q');if(heatInput)heatInput.closest(
  };
  continue;
 }
+if(id==='fanno'&&x.key==='backRatio'&&inputs.ductProblem===fannoSystemMode){
+ n.type='text';
+ bindBackPressureNumber(n);
+ continue;
+}
 const commitOutletMach=id==='rayleigh'&&x.key==='targetMach';
 if(id==='nozzle'&&x.key==='areaRatio')n.addEventListener('input',()=>{
  const shockSection=$('value-nozzleShockAreaRatio');
@@ -1258,8 +1263,7 @@ function showSolveFailure(status,message){
 function solve({stream=false}={}){
  if(id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0]&&Number.isFinite(inputs.backRatio)){
   inputs.backRatio=Math.max(0,Math.min(1,inputs.backRatio));
-  const control=$('value-backRatio');
-  if(control)control.value=inputs.backRatio;
+  syncBackPressureValue($('value-backRatio'),inputs.backRatio);
  }
  updateExampleSelection?.();
  // Keep the accepted view mounted while a pressure-sweep frame is calculated.
@@ -2129,17 +2133,22 @@ function getSweepPlan(){
 function sweepInputRange(plan){
  return id==='fanno'?{min:0,max:1,enabled:true}:plan;
 }
+function syncBackPressureValue(control,value){
+ if(control&&!control.dataset.pressureDraft&&control.value!==String(value))control.value=value;
+}
 function syncSweep(){
  const active=id==='nozzle'&&inputs.nozzleSolve===nozzleSolveModes[0]&&!nozzleUsesFlowRegime(inputs)&&!nozzleUsesInletMach(inputs)||
   id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0];
  const box=$('nozzleSweep');box.hidden=!active;$('animate').hidden=id!=='tube'&&(id!=='nozzle'||!active);if(!active)return;
  const plan=getSweepPlan(),ratio=id==='fanno'&&current?.result.fullSystem&&(inputs.fannoCondition!==fannoConditions[0]||inputs.fannoSystemSolve!==fannoSolves[0])?current.result.backRatio:inputs.backRatio,position=Number.isFinite(ratio)?ratio:plan.min;
  const range=sweepInputRange(plan);
+ const number=$('pressureScrub'),numberType=id==='fanno'?'text':'number';
+ if(number.type!==numberType)number.type=numberType;
  for(const key of ['pressureScrub','pressureSlider']){
   const control=$(key);
   control.min=range.min;
   control.max=range.max;
-  control.value=position;
+  syncBackPressureValue(control,position);
   control.disabled=!range.enabled;
  }
  $('sweepMin').textContent=fmt(range.min,5);$('sweepMax').textContent=fmt(range.max,6);
@@ -2171,8 +2180,7 @@ function setSweepPressure(value){
   inputs.fannoCondition=fannoConditions[0];
   renderInputs();
  }
- const control=$('value-backRatio');
- if(control)control.value=value;
+ syncBackPressureValue($('value-backRatio'),value);
  syncSweep();
 }
 function requestSweepFrame(){
@@ -2202,15 +2210,46 @@ function toggleSweep(){
 }
 $('sweepPlay').onclick=toggleSweep;
 $('sweepRestart').onclick=()=>{stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;const p=getSweepPlan();if(p.enabled){setSweepPressure(Number($('sweepDirection').value)===1?p.min:p.max);solve({stream:true});}};
-$('pressureSlider').onfocus=$('pressureScrub').onfocus=()=>{if(sweepPlaying)stopSweep();};
-$('pressureSlider').oninput=$('pressureScrub').onchange=event=>{
- const value=event.target.valueAsNumber;
- if(!Number.isFinite(value)){syncSweep();return;}
+function pauseSweepForPressureEdit(){
+ if(sweepPlaying)stopSweep();
+}
+function parseBackPressureRatio(text){
+ const decimal=text.trim()
+  .replace(/[۰-۹]/g,digit=>String(digit.charCodeAt(0)-0x06f0))
+  .replace(/[٠-٩]/g,digit=>String(digit.charCodeAt(0)-0x0660))
+  .replace(/[,٫]/g,'.');
+ return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(decimal)?Number(decimal):NaN;
+}
+function commitBackPressureRatio(value){
+ if(!Number.isFinite(value)){
+  syncBackPressureValue($('value-backRatio'),inputs.backRatio);
+  syncSweep();
+  return;
+ }
  stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;request++;
  const {min,max}=sweepInputRange(getSweepPlan());
  setSweepPressure(Math.max(min,Math.min(max,value)));
  schedule(true);
-};
+}
+function bindBackPressureNumber(control){
+ control.onfocus=pauseSweepForPressureEdit;
+ control.oninput=()=>{if(control.type==='text')control.dataset.pressureDraft='true';};
+ control.onchange=()=>{if(control.type==='number')commitBackPressureRatio(control.valueAsNumber);};
+ control.onblur=()=>{
+  if(!control.dataset.pressureDraft)return;
+  delete control.dataset.pressureDraft;
+  commitBackPressureRatio(parseBackPressureRatio(control.value));
+ };
+ control.onkeydown=event=>{
+  if(control.type==='text'&&event.key==='Enter'&&!event.isComposing){
+   event.preventDefault();
+   control.blur();
+  }
+ };
+}
+bindBackPressureNumber($('pressureScrub'));
+$('pressureSlider').onfocus=pauseSweepForPressureEdit;
+$('pressureSlider').oninput=event=>commitBackPressureRatio(event.target.valueAsNumber);
 $('sweepJump').onchange=()=>{if($('sweepJump').value==='')return;const target=Number($('sweepJump').value);stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;setSweepPressure(target);solve({stream:true});};
 $('sweepDirection').onchange=()=>{if(sweepPlaying){sweepAtEnd=false;clearTimeout(sweepTimer);if(!solvePending)sweepTimer=setTimeout(requestSweepFrame,100);}};
 $('sweepSpeed').onchange=()=>{if(sweepPlaying&&!solvePending){clearTimeout(sweepTimer);sweepTimer=setTimeout(requestSweepFrame,100);}};

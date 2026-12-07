@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
 const solve=source.slice(source.indexOf('function setCurrentResultActions('),source.indexOf('function renderShockDetails('));
+const pressureValueSync=source.slice(source.indexOf('function syncBackPressureValue('),source.indexOf('function syncSweep()'));
 class Element{
  constructor(key){
   Object.assign(this,{hidden:false,disabled:false,innerHTML:'accepted '+key,textContent:'accepted '+key,className:'status',dataset:{}});
@@ -23,7 +24,7 @@ function setup(current={id:'fanno'}){
   fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],getSweepPlan(){return {enabled:true,min:.4,max:.9};},
   id:'fanno',request:4,solvePending:false,updateExampleSelection:undefined,inputs:{backRatio:.6},stopAnimation(){},stopSweep(){},syncSweep(){},
   pendingAirfoilScene(){return 'pending illustration';},worker:{postMessage(message){posted.push(message);}}});
- vm.runInContext(solve,context);return {elements,$,context,posted,solve:options=>context.solve(options)};
+ vm.runInContext(solve+pressureValueSync,context);return {elements,$,context,posted,solve:options=>context.solve(options)};
 }
 test('A live pressure step preserves accepted scene, panels and status until the worker replies',()=>{
  const x=setup(),before=structuredClone([...x.elements]);
@@ -88,4 +89,32 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
    assert.equal($(key).disabled,id!=='fanno'&&!plan.enabled);
   }
  }
+});
+
+test('Decimal pressure drafts survive result refreshes and accept localized numbers on commit',()=>{
+ const handlers=source.slice(source.indexOf('function pauseSweepForPressureEdit('),source.indexOf("bindBackPressureNumber($('pressureScrub'))"));
+ const committed=[];
+ const control={type:'text',dataset:{},value:'',blur(){this.onblur();}};
+ const context=vm.createContext({control,sweepPlaying:false,committed});
+ vm.runInContext(pressureValueSync+handlers+
+  'commitBackPressureRatio=value=>committed.push(value);bindBackPressureNumber(control);',context);
+ for(const draft of ['0','0.','0.3']){
+  control.value=draft;
+  control.oninput();
+  context.syncBackPressureValue(control,.8);
+  assert.equal(control.value,draft);
+  assert.equal(committed.length,0);
+ }
+ control.value='0.36';
+ control.onkeydown({key:'Enter',preventDefault(){}});
+ assert.deepEqual(committed,[.36]);
+ for(const [text,expected] of [['0,45',.45],['۰٫۳۶',.36],['٠٫٣٦',.36],['.2',.2],['0',0],['1',1],['',NaN],['0,3.6',NaN]]){
+  control.value=text;
+  control.oninput();
+  control.onblur();
+  assert.equal(committed.at(-1),expected,text);
+  assert.equal(control.dataset.pressureDraft,undefined,text);
+ }
+ control.type='number';control.valueAsNumber=.42;control.onchange();
+ assert.equal(committed.at(-1),.42);
 });
