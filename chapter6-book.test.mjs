@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calculate,defaults,inputDefinitions} from './labs.js';
+import {calculate,defaults,inputDefinitions,trackingShockDetails} from './labs.js';
 import {sceneSVG} from './graphics.js';
 import {plotOptions} from './plot-options.js';
 import {opposingShockSlipAngle} from './pressure-turning.js';
 import {fittedShockFanSlipLayer} from './channel-moc-shocks.js';
 import {deg,rad} from './physics.js';
-import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6GeometryExample,chapter6ResetExample,chapter6BookResult,multiRampDiffuserExample} from './chapter6-book.js';
+import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6GeometryExample,chapter6ResetExample,chapter6BookResult,regularObliqueReflectionExamples} from './chapter6-book.js';
 
 const run=(number,patch={})=>{
  const {lab,inputs}=getChapter6BookExample(`6-${number}`);
@@ -85,9 +85,7 @@ test('Geometry defaults select the corresponding textbook example and Reset keep
   assert.equal(activeChapter6WallGeometry({...example.inputs,bookExample:`6-${number}`}),name);
   assert.equal(activeChapter6WallGeometry({...example.inputs,bookExample:''}),'Custom wall');
  }
- const inlet=chapter6WallGeometries.find(g=>g.example===multiRampDiffuserExample.value);
- assert.equal(chapter6GeometryExample(inlet.name),multiRampDiffuserExample);
- assert.equal(chapter6ResetExample('wall',{customInteraction:inlet.name,bookExample:'6–P1b'}),multiRampDiffuserExample);
+ const inlet=chapter6WallGeometries.find(g=>g.example==='6–P1b');
  assert.equal(activeChapter6WallGeometry({wallShape:'Custom wall',customInteraction:inlet.name}),inlet.name);
  assert.equal(chapter6ResetExample('wall',{wallShape:'Custom wall'}),undefined);
  for(const [shape,number] of [['Diamond',10],['Flat plate',12],['Asymmetric double wedge',14],['Connected flat plates',15]])
@@ -199,30 +197,31 @@ test('Example 5 solves its first regular interaction on a single physical wall',
  assert.ok(!short.rows.some(r=>r.label.includes('slip-line')));
 });
 
-test('Mach 3 diffuser preset models two weak ramp shocks and one terminal normal shock per side',()=>{
- const example=multiRampDiffuserExample,inputs={...defaults('wall'),...example.inputs};
- const d=calculate('wall',inputs);
- assert.equal(getChapter6BookExample(example.value),example);
- assert.equal(d.result.automaticGeometry,true);
- const solutions=inputDefinitions('wall',inputs).find(field=>field.key==='inletTerminal');
- assert.equal(solutions.optionLabels[inputs.inletTerminal],'Ramps + terminal shock');
- for(const [key,sign] of [['upper',1],['lower',-1]]){
-  const r=d.result.sides[key].physical;
-  assert.equal(r.waves.length,2);
-  for(const w of r.waves){
-   assert.equal(w.kind,'Oblique shock');
-   near(deg(w.turn),8*sign,1e-10);
-  }
-  assert.ok(r.pre.M>1&&r.final.M<1);
-  near(r.final.M,.539354,1e-6);
-  near(r.final.p0/r.s1.p0,.580797,1e-6);
- }
- assert.equal(d.shockDetails.length,6);
- for(const side of ['Upper','Lower']){
-  const loss=d.rows.find(row=>row.label===side+' · Total-pressure loss');
-  near(loss.value,41.92027,1e-4);
-  assert.equal(loss.unit,'%');
- }
- const {svg}=sceneSVG(d.scene,d.inputs);
- assert.equal((svg.match(/data-terminal-normal-shock="true"/g)??[]).length,2);
+test('Mach 2 regular reflection agrees in the wedge and custom-wall examples',()=>{
+ const {cone,wall}=regularObliqueReflectionExamples;
+ assert.equal(getChapter6BookExample(wall.value),wall);
+ assert.equal(getChapter6BookExample('mach-3-two-ramp-diffuser'),undefined);
+ assert.equal(activeChapter6WallGeometry(wall.inputs),'Custom wall');
+ const wedge=calculate('cone',{...defaults('cone'),...cone.inputs});
+ const channel=calculate('wall',{...defaults('wall'),...wall.inputs});
+ const q=wedge.result.wallReflection;
+ const events=channel.result.tracking.events;
+ const [incident,reflection]=events;
+ assert.equal(events.length,2);
+ assert.equal(incident.side,'upper');
+ assert.equal(reflection.side,'lower');
+ assert.equal(reflection.type,'Wall reflection');
+ assert.equal(channel.result.selectedTrackingEvent,reflection.index);
+ near(deg(q.face.beta),40,.005);
+ near(deg(q.shock.beta),51.37384,1e-5);
+ near(q.regions[2].M,1.617428,1e-6);
+ near(q.regions[3].M,1.233311,1e-6);
+ near(reflection.x,q.hit,1e-9);
+ near(reflection.waves[0].beta,q.shock.beta,1e-9);
+ near(channel.result.regions['Region 2'].M,q.regions[2].M,1e-9);
+ near(channel.result.regions['Region 3'].M,q.regions[3].M,1e-9);
+ near(channel.result.regions['Region 3'].p/channel.result.regions['Region 1'].p,q.regions[3].p,1e-9);
+ const reflected=trackingShockDetails(channel.result,{all:true}).find(group=>group.title.startsWith('Reflected shock'));
+ near(reflected.extra.find(row=>row.label==='Reflected shock angle Φ to wall').value,deg(Math.atan(q.mr)),1e-9);
+ for(const d of [wedge,channel])assert.doesNotMatch(sceneSVG(d.scene,d.inputs).svg,/NaN|undefined|Infinity/);
 });

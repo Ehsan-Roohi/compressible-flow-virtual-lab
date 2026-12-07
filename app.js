@@ -41,14 +41,14 @@ import {isWallCornerReflection,wallCornerReflectionExample,wallCornerReflectionM
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261205-wall-corner-reflection';
 import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingCoordinate,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261205-wall-corner-reflection';
 import {probeTracking} from './wave-tracker-graphics.js?v=20261207-inlet-auto-normal-shock';
-import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult,multiRampDiffuserExample} from './chapter6-book.js?v=20261207-mach-three-diffuser';
+import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult,regularObliqueReflectionExamples} from './chapter6-book.js?v=20261207-regular-oblique-reflection';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
 import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261205-airfoil-wave-ratios';
 import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261206-reflected-temperature';
+import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261207-regular-oblique-reflection';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-outlet';
@@ -352,7 +352,7 @@ const chapter9Triangle={...chapter9TriangleGeometry,geometryInput:'Angles & leng
  lowerSegments:chapter9TriangleSegments.lower,airfoilMethod:'Linearized theory',M:2,alpha:0,bookExample:'9-7'};
 function chapter6WallDefaults(selection){
  if(isWallCornerReflection(selection))return wallCornerReflectionPreset;
- if(selection.customInteraction===multiRampMode)return chapter6ResetExample('wall',selection).inputs;
+ if(selection.customInteraction===multiRampMode)return multiRampProblemPreset;
  if(selection.wallShape==='Custom wall'){
   if(selection.bookExample==='expansion')return expansionChannelPreset;
   if(trackedChannelExamples.some(example=>example.value===selection.bookExample))return {...trackingPreset(selection.bookExample),bookExample:selection.bookExample};
@@ -383,7 +383,7 @@ function openLab(){
  const params=new URLSearchParams(query);
  const caseToken=params.get('case'),shared=readCaseLink(caseToken);
  const requestedExample=shared?null:canonicalExample(params.get('example'));
- let example=requestedExample;
+ let example=next==='wall'&&requestedExample==='mach-3-two-ramp-diffuser'?'6-P1b':requestedExample;
  if(next==='tube'){
   if(requestedExample==='7-12')example='7-1';
   if(requestedExample==='sinusoidal-ten-cycles')example='7-10';
@@ -2440,9 +2440,9 @@ function renderExamples(){
  }
  if(id==='wall'){
   for(const [code,label,segments] of [['6–P1a','Single 15° inlet ramp',[{angle:15,length:1}]],['6–P1b','Two inlet ramps · 7° + 8° turns',[{angle:7,length:.5},{angle:15,length:.5}]]])entries.push({value:code,label,note:'M₁ = 2.5, p₁ = 11.6 kPa, T₁ = 216.65 K. Lengths and cowl clearance are illustrative; angles are absolute to horizontal. Sequential oblique shocks followed by a normal shock.',inputs:{...multiRampProblemPreset,inletLowerSegments:segments}});
-  entries.push(multiRampDiffuserExample);
   entries.push({value:'expansion',label:'Expanding channel',inputs:expansionChannelPreset});
   entries.push(...trackedChannelExamples.map(example=>({...example,inputs:trackingPreset(example.value)})));
+  entries.push(regularObliqueReflectionExamples.wall);
   entries.push({value:wallCornerReflectionExample,label:wallCornerReflectionMode,inputs:wallCornerReflectionPreset,
    note:'Air at Mach 3, 101.325 kPa and 300 K encounters a 14° lower ramp. The upper wall turns down 10° at the incident shock impact. Find the flow properties behind the reflected shock.'});
  }
@@ -2460,7 +2460,7 @@ function renderExamples(){
   value:wedgeBasePreset.bookExample,label:'Wedge with base-corner expansions',
   note:'A symmetric 15° half-angle wedge at Mach 3 has separated streamlines angled 15° toward the centerline. Use the mean of freestream pressure and pressure after expansion for the base.',
   inputs:wedgeBasePreset,
- }];
+ },regularObliqueReflectionExamples.cone];
  if(id==='balances')entries=[['nozzle','Balanced nozzle'],['shock','Normal shock']].map(([value,label])=>({value,label,inputs:{...controlVolumePreset(value,{gamma:inputs.gamma,R:inputs.R}),fluid:inputs.fluid,gamma:inputs.gamma,R:inputs.R}}));
  if(id==='balances')entries.push({value:'perturb',label:'Increase outlet pressure 10%',apply:()=>{inputs={...inputs,p2:inputs.p2*1.1,bookExample:'perturb'};}});
  box.hidden=!entries.length;box.onclick=null;
@@ -2499,7 +2499,8 @@ function renderExamples(){
   else inputs=structuredClone(entry.preset);
   if(id==='tube')setTubeExampleView(entry.value);
   if(id==='rayleigh'&&entry.value==='4–1')plotSelection.rayleigh='rayleigh-axial-pressure';
-  if(id==='wall'&&[4,5,7].includes(entry.number))plotSelection.wall='pressure-turning';
+  if(id==='wall'&&([4,5,7].includes(entry.number)||entry.value===regularObliqueReflectionExamples.wall.value))plotSelection.wall='pressure-turning';
+  if(id==='cone'&&entry.value===regularObliqueReflectionExamples.cone.value)plotSelection.cone='wedge-wall-p-theta';
   if(id==='wall'&&entry.number===9)plotSelection.wall='inlet-p-theta';
   renderInputs();solve();
  };
@@ -2514,7 +2515,7 @@ function exampleInputs(entry){
  const example={...base,...preset,bookExample:value};
  if(id==='rayleigh'&&preset.rayleighInput==='Outlet Mach + stagnation temperatures')example.rayleighInput=base.rayleighInput;
  if(id==='wall'){
-  example.channelSolver=channelSolverName([regularReflectionExample,wallCornerReflectionExample].includes(value)?preset.channelSolver:inputs.channelSolver);
+  example.channelSolver=channelSolverName([regularReflectionExample,wallCornerReflectionExample,regularObliqueReflectionExamples.wall.value].includes(value)?preset.channelSolver:inputs.channelSolver);
   if(example.wallShape!=='Custom wall')example.boundaryMode='Single wall';
   if(example.customInteraction===multiRampMode)return inletDimensionsInMeters(example);
  }

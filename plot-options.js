@@ -17,7 +17,7 @@ import {regularChannelPlots} from './regular-channel.js?v=20261120-moc-slip-angl
 import {mocProfilePlots} from './channel-moc.js?v=20261120-wall-methods';
 import {channelPlots} from './wave-channel.js?v=20261109-wedge-cone';
 import {wallPlots} from './wave-wall.js?v=20261109-wedge-cone';
-import {activeChapter6WallGeometry} from './chapter6-book.js?v=20261128-normal-shock-labels';
+import {activeChapter6WallGeometry} from './chapter6-book.js?v=20261207-regular-oblique-reflection';
 import {airfoilPlots} from './airfoil.js?v=20261128-lab-axes';
 import {sonicRelations} from './reference-relations.js?v=20261109-wedge-cone';
 import {linspace,deg,rad,isentropic,isentropicRelations,state,normalShock,obliqueShock,expansion,rayleighRatios,fannoRatios,linearAirfoil} from './physics.js';
