@@ -1,5 +1,5 @@
 import {solveWedgeWall,wedgeWallPlots} from './wedge-wall.js?v=20261114-pressure-turning';
-import {normalShock,obliqueShock,expansion,shockLimit,isentropic,rad,deg} from './physics.js';
+import {normalShock,obliqueShock,expansion,shockLimit,isentropic,rad,deg,state} from './physics.js';
 import {requireValue,finite,PhysicsError} from './numerics.js';
 import {cone} from './cone.js';
 import {coneLimits} from './cone-limits.js';
@@ -110,12 +110,28 @@ function solveWedgeBase(wedge,separationAngle){
 }
 const bodyProperties=[['M','Mach number','',s=>s.M],['p','Pressure ratio','p/p∞',s=>s.p],['T','Temperature ratio','T/T∞',s=>s.T],['rho','Density ratio','ρ/ρ∞',s=>s.rho],['p0','Stagnation-pressure recovery','p₀/p₀∞',s=>s.p0],['u','Speed ratio','u/u∞',s=>s.u]];
 
-function bodyFlowTable(columns,directionLabel,gamma){
+const dimensionalBodyProperties=[
+ ['Mach number','',s=>s.M],
+ ['Static pressure','kPa',s=>s.p/1000],
+ ['Static temperature','K',s=>s.T],
+ ['Density','kg/m³',s=>s.rho],
+ ['Flow speed','m/s',s=>s.u],
+ ['Stagnation pressure','kPa',s=>s.p0/1000],
+ ['Stagnation temperature','K',s=>s.T0],
+];
+
+export function dimensionalWedgeState(relative,freestream,gamma,R){
+ return state(relative.M,relative.T*freestream.T,relative.p*freestream.p,gamma,R);
+}
+
+function bodyFlowTable(columns,directionLabel,gamma,freestream,R){
  const normalMach=columns.map(({beta,upstreamMach})=>{
   if(beta==null)return null;
   const before=Math.max(1,upstreamMach*Math.sin(beta));
   return {before,after:normalShock(before,gamma).M2};
  });
+ const states=columns.map(({state:z})=>z&&freestream?dimensionalWedgeState(z,freestream,gamma,R):z);
+ const properties=freestream?dimensionalBodyProperties:bodyProperties.map(([,label,unit,get])=>[label,unit,get]);
  return {
   columns:columns.map(c=>c.name),
   rows:[
@@ -123,13 +139,16 @@ function bodyFlowTable(columns,directionLabel,gamma){
    {label:directionLabel,unit:'°',values:columns.map(c=>c.turn==null?null:deg(c.turn))},
    {label:'Normal Mach before shock M₁ₙ',unit:'',values:normalMach.map(m=>m?.before??null)},
    {label:'Normal Mach after shock M₂ₙ',unit:'',values:normalMach.map(m=>m?.after??null)},
-   ...bodyProperties.map(([,label,unit,get])=>({label,unit,values:columns.map(c=>c.state?get(c.state):null)})),
+   ...properties.map(([label,unit,get])=>({label,unit,values:states.map(z=>z?get(z):null)})),
   ],
  };
 }
-export function solveBodyLab(x,shock){
+export function solveBodyLab(x,shock,bodyInlet){
  const mode=x.bodyGeometry??'Cone',withBase=wedgeBaseExpansionEnabled(x);
  const wedge=mode==='Cone'?null:solveWedge(withBase?{...x,wedgeAlpha:0}:x,shock);
+ const R=x.R??287;
+ const freestream=mode==='Wedge'?(bodyInlet??state(wedge.M,x.T1??300,(x.p1??101.325)*1000,wedge.gamma,R)):null;
+ const table=(columns,label)=>bodyFlowTable(columns,label,wedge.gamma,freestream,R);
  if(withBase)wedge.baseExpansion=solveWedgeBase(wedge,x.wedgeWakeAngle??15);
  let c=null,reason='';
  if(mode==='Compare both'){
@@ -157,23 +176,21 @@ export function solveBodyLab(x,shock){
   r.wallReflection=solveWedgeWall(x,wedge);
   const q=r.wallReflection,z=q.regions;
   const regions=[
-   {name:'Region 1 · freestream',state:z[1]},
    {name:'Region 2 · wall-side shock',state:z[2],beta:q.face.beta,upstreamMach:z[1].M},
    {name:'Region 3 · reflected shock',state:z[3],beta:q.shock.beta,upstreamMach:z[2].M},
    {name:'Region 4 · opposite-side shock',state:z[4],beta:q.other.beta,upstreamMach:z[1].M},
   ];
   if(q.both)regions.push({name:'Region 5 · upper reflection',state:z[5],beta:q.upperReflection.shock.beta,upstreamMach:z[4].M});
-  r.bodyTable=bodyFlowTable(regions.map(region=>({...region,turn:region.state.theta})),'Flow direction',wedge.gamma);
+  r.bodyTable=table(regions.map(region=>({...region,turn:region.state.theta})),'Flow direction');
  }else if(withBase){
   const face=wedge.faces[0];
   const regions=[
-   {name:'Region 1 · freestream',state:{M:wedge.M,p:1,T:1,rho:1,u:1,p0:1},turn:0},
    {name:'Region 2 · after shock',state:face.surface,beta:face.beta,upstreamMach:wedge.M,turn:face.wall},
    {name:'Region 3 · after expansion',state:wedge.baseExpansion.after,turn:wedge.baseExpansion.after?.theta},
   ];
-  r.bodyTable=bodyFlowTable(regions,'Flow direction · upper side',wedge.gamma);
+  r.bodyTable=table(regions,'Flow direction · upper side');
  }else{
-  r.bodyTable=bodyFlowTable(columns,'Signed flow turn from inlet',wedge.gamma);
+  r.bodyTable=table(columns,'Signed flow turn from inlet');
  }
  return r;
 }

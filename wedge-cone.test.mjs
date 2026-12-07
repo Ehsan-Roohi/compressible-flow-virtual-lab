@@ -58,7 +58,7 @@ test('At incidence exceeding half-angle, a face expands; at equality it has no w
 test('Detached face is omitted while the other face remains valid',()=>{const a=solveWedge({M:2,thetaCone:20,wedgeAlpha:10});assert.equal(a.status,'partial');assert.equal(a.faces[1].status,'detached');assert.equal(a.faces[1].surface,undefined);assert.ok(a.faces[0].surface);});
 test('Wedge table identifies each wave and reports normal Mach on both sides of each resolved shock',()=>{
  const x={...defaults('cone'),bodyGeometry:'Wedge',M:5,thetaCone:15,wedgeAlpha:0,nearbyWall:'None',p1:7,T1:217};
- const {bodyTable,wedge}=calculate('cone',x).result;
+ const {result:{bodyTable,wedge},shockDetails}=calculate('cone',x);
  const values=(table,label)=>table.rows.find(row=>row.label===label).values;
  const before='Normal Mach before shock M₁ₙ',after='Normal Mach after shock M₂ₙ';
  assert.deepEqual(bodyTable.columns,['Upper · Oblique shock','Lower · Oblique shock']);
@@ -67,6 +67,7 @@ test('Wedge table identifies each wave and reports normal Mach on both sides of 
   near(values(bodyTable,before)[i],x.M*Math.sin(f.beta));
   near(values(bodyTable,after)[i],f.surface.M*Math.sin(f.beta-Math.abs(f.turn)));
   near(values(bodyTable,'Static pressure')[i],7*f.surface.p);
+  near(shockDetails[i].rows.find(r=>r.label==='Static pressure p').ratio,f.surface.p);
  }
  for(const [args,kind,column] of [[{M:3,thetaCone:5,wedgeAlpha:8},'Expansion fan',0],
    [{M:3,thetaCone:5,wedgeAlpha:5},'No wave',0],[{M:2,thetaCone:20,wedgeAlpha:10},'Detached shock',1]]){

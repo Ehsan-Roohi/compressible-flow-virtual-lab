@@ -3,7 +3,7 @@ import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,ca
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,coneFreestreamAxis,coneAngleAxis,obliqueMachAxis} from './calculator-plot-axes.js?v=20261128-shock-cone-axes';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
 import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js?v=20261205-ratio-labels';
-import {changeWedgeInput,wedgeKnownInputs,wedgeBaseModels} from './wedge-cone.js?v=20261205-wedge-base-expansion';
+import {changeWedgeInput,wedgeKnownInputs,wedgeBaseModels} from './wedge-cone.js?v=20261207-wedge-dimensional-regions';
 import {groupTubeResults} from './tube-result-groups.js?v=20261206-expansion-fan-speeds';
 import {tubeComparisonNote} from './linearized-tube.js?v=20261206-stagnation-enthalpy';
 import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261206-expansion-fan-speeds';
@@ -48,7 +48,7 @@ import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261207-regular-oblique-reflection';
+import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261207-wedge-dimensional-regions';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-outlet';
@@ -59,7 +59,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-mach-three-diffuser';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261207-wedge-dimensional-regions';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-inlet-dimensional-inputs';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -327,7 +327,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261207-mach-three-diffuser',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261207-wedge-dimensional-regions',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1512,7 +1512,7 @@ function renderRegionTable(d){
   table.innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th scope="col">Property</th><th scope="col">Nonlinear</th><th scope="col">Linearized</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${r.label} <span>${unitView.label(r.unit)}</span></th><td>${displayValue(r.nonlinear,r.unit,6)}</td><td>${displayValue(r.linear,r.unit,6)}</td></tr>`).join('')}</tbody></table></div><p class="control-hint">${note??tubeComparisonNote}</p>`;
   addDataExport(table,'method-comparison',()=>({comparison:rows}));return;
  }
- if(d.result.bodyTable){const t=d.result.bodyTable;$('regionTablePanel').hidden=false;$('regionTableTitle').textContent='Flow properties · freestream reference';$('regionTable').innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th>${t.columns.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr><th>${r.label} ${unitView.label(r.unit)}</th>${r.values.map(v=>`<td>${displayValue(v,r.unit,6)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;return;}
+ if(d.result.bodyTable){const t=d.result.bodyTable;$('regionTablePanel').hidden=false;$('regionTableTitle').textContent=d.inputs.bodyGeometry==='Wedge'?'Flow properties by region':'Flow properties · freestream reference';$('regionTable').innerHTML=`<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th>${t.columns.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr><th>${r.label} ${unitView.label(r.unit)}</th>${r.values.map(v=>`<td>${displayValue(v,r.unit,6)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;return;}
 
  if(d.result.comparison){$('regionTablePanel').hidden=false;$('regionTableTitle').textContent='Method comparison';$('regionTable').innerHTML=comparisonHTML(d.result,inputs.comparisonStation,fmt);return;}
  const panel=$('regionTablePanel');panel.hidden=!['collision','wall'].includes(d.id)||!d.result.regions;
@@ -1651,7 +1651,7 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
  else {
   const hasRampSummary=d.result.cornerKind==='oblique';
   renderShockDetails(hasRampSummary||d.result.tracking||coefficientsOnly||!$('airfoilWavePanel').hidden?[]:d.shockDetails,
-   {ratiosOnly:d.result.multiRamp===true});
+   {ratiosOnly:d.result.multiRamp===true||d.id==='cone'&&d.inputs.bodyGeometry==='Wedge'});
  }
  renderBalanceDetails();displayMeasuredTable($('trackingEventPanel'));displayMeasuredTable($('regionTable'));displayMeasuredTable($('airfoilPanel'));displayMeasuredTable($('airfoilWavePanel'));displayMeasurements($('notice'),$('trackingEventPanel'),$('regionTable'),$('flowRelationsPanel'),$('airfoilPanel'),$('airfoilWavePanel'),$('shockResults'));renderOutputExports();setCurrentResultActions(d);if(d.scene)renderScene();updatePlotChoices();renderCompare();}
 function renderWaveKey(result){

@@ -19,7 +19,7 @@ import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-
 import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261130-rayleigh-inlet-mach-label';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {rayleighHeatFromInput,solveRayleighInlet} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
-import {solveBodyLab,bodyPlots,resolveWedgeInput,wedgeKnownInputs,wedgeShockFaces,wedgePressureSolutions,wedgeBaseModels,wedgeBaseExpansionEnabled} from './wedge-cone.js?v=20261205-wedge-base-expansion';
+import {solveBodyLab,bodyPlots,dimensionalWedgeState,resolveWedgeInput,wedgeKnownInputs,wedgeShockFaces,wedgePressureSolutions,wedgeBaseModels,wedgeBaseExpansionEnabled} from './wedge-cone.js?v=20261207-wedge-dimensional-regions';
 import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './channel-comparison.js?v=20261120-wall-methods';
 import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261205-wall-corner-reflection';
 import {isWallCornerReflection,solveWallCornerReflection,wallCornerReflectionMode} from './wall-corner-reflection.js?v=20261205-wall-corner-reflection';
@@ -1012,7 +1012,7 @@ export function calculate(id,x,publishedPressure){
  else if(id==='linear'){result=p.linearAirfoil(x);notice=result.warning;rows=[row('Lift coefficient',result.CL,'Cᴸ'),row('Wave-drag coefficient',result.CD,'Cᴰ,wave'),row('Upper front Cp',result.CpUF),row('Upper rear Cp',result.CpUR),row('Lower front Cp',result.CpLF),row('Lower rear Cp',result.CpLR)];scene={kind:'linear',...result,...x};chart={title:'Piecewise surface pressure',xlabel:'Chord position x/c',ylabel:'Pressure coefficient Cp',series:[{name:'Upper surface',points:[[0,result.CpUF],[.5,result.CpUF],[.5,result.CpUR],[1,result.CpUR]]},{name:'Lower surface',points:[[0,result.CpLF],[.5,result.CpLF],[.5,result.CpLR],[1,result.CpLR]]}]};}
 
  else if(id==='cone'&&['Wedge','Compare both'].includes(x.bodyGeometry)){
-  result=solveBodyLab({...x,gamma:g},wedgeShock);notice=result.reason;rows=result.bodyTable.rows.flatMap(r=>r.values.map((v,i)=>({...row(`${result.bodyTable.columns[i]} · ${r.label}`,v,r.unit),panel:'body'})));
+  result=solveBodyLab({...x,gamma:g,R},wedgeShock,bodyInlet);notice=result.reason;rows=result.bodyTable.rows.flatMap(r=>r.values.map((v,i)=>({...row(`${result.bodyTable.columns[i]} · ${r.label}`,v,r.unit),panel:'body'})));
   if(wedgeShock)rows.unshift(row('Recovered freestream Mach number M∞',wedgeShock.M));
   const aero=result.wedge.aerodynamics;
   const base=result.wedge.baseExpansion;
@@ -1024,7 +1024,38 @@ export function calculate(id,x,publishedPressure){
    row('Base-corner expansion turn',base.turn==null?null:p.deg(base.turn),'°')
   );
   else rows.push(row('Wedge pressure-drag coefficient C_D',aero.CD),row('Wedge lift coefficient C_L',aero.CL),row('Wedge upper C_p',aero.Cpu),row('Wedge lower C_p',aero.Cpl));
-  rows.push(row('Maximum attached wedge turn',p.deg(result.wedge.thetaMax),'°'),row('Maximum wedge half-angle at this incidence',Math.max(0,p.deg(result.wedge.thetaMax)-Math.abs(x.wedgeAlpha??0)),'°'));if(result.cone?.limits)rows.push(row('Maximum attached cone half-angle',result.cone.limits.thetaMaxDeg,'°'),row('Minimum cone Mach for attached shock',result.cone.limits.critical.M,'Mcrit'));if(result.wallReflection){const q=result.wallReflection;rows.push(row('Reflected shock angle β',p.deg(q.shock.beta),'°'),row('Reflection location x',q.hit,'m'),row('Reflected pressure ratio',q.shock.p,'p₃/p₂'));const free=bodyInlet,dim=z=>p.state(z.M,free.T*z.T,free.p*z.p,g,R);for(const [title,z,beta]of [['Wall-side incident shock · 1 → 2',q.regions[2],q.face.beta],['Opposite-face incident shock · 1 → 4',q.regions[4],q.other.beta]])shockDetails.push(shockStateSection({kind:'oblique',title,location:'Wedge leading edge',before:dim(q.regions[1]),after:dim(z),gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(beta),unit:'°'}]}));shockDetails.push(shockStateSection({kind:'oblique',title:'Reflected shock · 2 → 3',location:x.nearbyWall,before:dim(q.regions[2]),after:dim(q.regions[3]),gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(q.shock.beta),unit:'°'}]}));if(q.both){const u=q.upperReflection;rows.push(row('Upper reflected shock angle β',p.deg(u.shock.beta),'°'),row('Upper reflection location x',u.hit,'m'));shockDetails.push(shockStateSection({kind:'oblique',title:'Upper reflected shock · 4 → 5',location:'Upper wall',before:dim(q.regions[4]),after:dim(q.regions[5]),gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(u.shock.beta),unit:'°'}]}));}}scene={kind:result.bodyComparison?'bodyCompare':'wedge',...result};chart=bodyPlots(result)[0]?.chart??{title:'No accepted flow states',xlabel:'η',ylabel:'M',series:[]};
+  rows.push(row('Maximum attached wedge turn',p.deg(result.wedge.thetaMax),'°'),
+   row('Maximum wedge half-angle at this incidence',Math.max(0,p.deg(result.wedge.thetaMax)-Math.abs(x.wedgeAlpha??0)),'°'));
+  if(result.cone?.limits)rows.push(row('Maximum attached cone half-angle',result.cone.limits.thetaMaxDeg,'°'),
+   row('Minimum cone Mach for attached shock',result.cone.limits.critical.M,'Mcrit'));
+
+  if(x.bodyGeometry==='Wedge'){
+   const dim=z=>dimensionalWedgeState(z,bodyInlet,g,R);
+   const reportShock=(title,location,before,after,beta)=>shockDetails.push(shockStateSection({
+    kind:'oblique',title,location,before,after,gamma:g,R,extra:[{label:'Shock angle β',value:p.deg(beta),unit:'°'}],
+   }));
+   if(result.wallReflection){
+    const q=result.wallReflection,z=q.regions;
+    rows.push(row('Reflected shock angle β',p.deg(q.shock.beta),'°'),row('Reflection location x',q.hit,'m'),
+     row('Reflected pressure ratio',q.shock.p,'p₃/p₂'));
+    reportShock('Wall-side incident shock · 1 → 2','Wedge leading edge',bodyInlet,dim(z[2]),q.face.beta);
+    reportShock('Opposite-face incident shock · 1 → 4','Wedge leading edge',bodyInlet,dim(z[4]),q.other.beta);
+    reportShock('Reflected shock · 2 → 3',x.nearbyWall,dim(z[2]),dim(z[3]),q.shock.beta);
+    if(q.both){
+     const u=q.upperReflection;
+     rows.push(row('Upper reflected shock angle β',p.deg(u.shock.beta),'°'),row('Upper reflection location x',u.hit,'m'));
+     reportShock('Upper reflected shock · 4 → 5','Upper wall',dim(z[4]),dim(z[5]),u.shock.beta);
+    }
+   }else{
+    const faces=base?result.wedge.faces.slice(0,1):result.wedge.faces;
+    for(const face of faces)if(face.status==='ok'&&face.kind==='Oblique shock'){
+     const title=base?'Leading-edge shock · 1 → 2':face.side+' · Oblique shock';
+     reportShock(title,'Wedge leading edge',bodyInlet,dim(face.surface),face.beta);
+    }
+   }
+  }
+  scene={kind:result.bodyComparison?'bodyCompare':'wedge',...result};
+  chart=bodyPlots(result)[0]?.chart??{title:'No accepted flow states',xlabel:'η',ylabel:'M',series:[]};
  }
  else if(id==='cone'){
   if(!Number.isFinite(x.alpha??0)||Math.abs(x.alpha??0)>1e-12)throw new p.PhysicsError('unsupported-incidence','Taylor–Maccoll requires zero angle of attack.');
@@ -1040,7 +1071,7 @@ export function calculate(id,x,publishedPressure){
  }
 
  else throw new Error('Unknown laboratory.');
- if(id==='cone'){result.freestream=bodyInlet;scene.freestream=bodyInlet;if(result.surface)result.surfaceDimensional=p.state(result.surface.M,bodyInlet.T*result.surface.T,bodyInlet.p*result.surface.p,g,R);if(result.bodyTable){for(const [label,source,unit,factor]of [['Static pressure','Pressure ratio','kPa',bodyInlet.p/1000],['Static temperature','Temperature ratio','K',bodyInlet.T]]){const values=result.bodyTable.rows.find(r=>r.label===source).values.map(v=>v==null?null:v*factor);result.bodyTable.rows.push({label,unit,values});rows.push(...values.map((v,i)=>({...row(`${result.bodyTable.columns[i]} · ${label}`,v,unit),panel:'body'})));}}}
+ if(id==='cone'){result.freestream=bodyInlet;scene.freestream=bodyInlet;if(result.surface)result.surfaceDimensional=p.state(result.surface.M,bodyInlet.T*result.surface.T,bodyInlet.p*result.surface.p,g,R);if(result.bodyComparison){for(const [label,source,unit,factor]of [['Static pressure','Pressure ratio','kPa',bodyInlet.p/1000],['Static temperature','Temperature ratio','K',bodyInlet.T]]){const values=result.bodyTable.rows.find(r=>r.label===source).values.map(v=>v==null?null:v*factor);result.bodyTable.rows.push({label,unit,values});rows.push(...values.map((v,i)=>({...row(`${result.bodyTable.columns[i]} · ${label}`,v,unit),panel:'body'})));}}}
  if(id==='rayleigh'||id==='fanno')result.referenceTable=ductReferenceTable(id,result,g);
  if(id==='cone'&&!result.bodyLab&&result.status==='ok'){result.relations=conicalRelations(result,x.M,g);result.referenceTable=coneReferenceTable(result.relations);result.referenceTable.rows.splice(1,0,{label:'Surface static pressure (kPa)',values:[result.surfaceDimensional.p/1000]},{label:'Surface static temperature (K)',values:[result.surfaceDimensional.T]});}
  if(result.referenceTable)for(const r of result.referenceTable.rows)r.values.forEach((v,i)=>rows.push({...row(`${result.referenceTable.title} · ${r.label} · ${result.referenceTable.columns[i]}`,v),panel:'reference'}));
