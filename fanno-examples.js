@@ -1,6 +1,6 @@
 import {fannoSystemMode,fannoConditions} from './fanno-system.js?v=20261119-fanno-system-relations';
+import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 
-// Chapter 5, Examples 5-1 through 5-6. The book uses Fanning f.
 const system={ductProblem:fannoSystemMode,fannoInterfaceVersion:2,frictionInput:'Dimensionless',fannoUnknown:'Back pressure'};
 export const fannoExamples=[
  {number:1,title:'Duct outlet state',inputs:{ductProblem:'Single duct',fannoInput:'Friction length',M1:.6,p1:150,T1:300,frictionInput:'Length and friction factor',hydraulicDiameter:.03,ductLength:.45,frictionFactor:.005,frictionConvention:'Fanning'},note:'Compute the outlet Mach number, pressure, and temperature from the specified inlet state, duct dimensions, and Fanning friction factor.'},
@@ -8,6 +8,10 @@ export const fannoExamples=[
  {number:3,title:'Minimum reservoir pressure',inputs:{...system,fannoCondition:fannoConditions[1],fannoUnknown:'Reservoir pressure',systemAreaRatio:5.42,backPressure:101.35,ductLength:2.44,ductSection:'Rectangular',ductWidth:1.22,ductHeight:2.44,hydraulicDiameter:2*1.22*2.44/(1.22+2.44),lambda:.02*2.44/(2*1.22*2.44/(1.22+2.44)),reservoirT0:300},note:'Minimum supply pressure for the specified supersonic duct flow. The reference reservoir temperature does not affect the pressure solution.'},
  {number:4,title:'Friction for exit shock',inputs:{...system,fannoCondition:fannoConditions[4],fannoUnknown:'Friction parameter',reservoirP0:800,reservoirT0:300,systemAreaRatio:2.4,backPressure:300},note:'Find the duct friction parameter fᴅL/D for a normal shock at the duct exit, using the specified reservoir conditions, nozzle area ratio, and back pressure.'},
  {number:5,title:'Back pressure by shock location',inputs:{...system,fannoCondition:fannoConditions[2],reservoirP0:1034.2,reservoirT0:305.56,systemAreaRatio:3.33,lambda:.3,ductLength:.6,hydraulicDiameter:.05,frictionConvention:'Fanning',frictionFactor:.00625},note:'Choose the sonic throat limit, nozzle exit, or duct exit to find the corresponding back pressure.'},
- {number:6,title:'Shock location in duct',inputs:{...system,fannoCondition:fannoConditions[0],fannoUnknown:'Shock location / flow regime',reservoirP0:304,reservoirT0:840,systemAreaRatio:4.23456790123457,lambda:.6,backRatio:50.66/304,backPressure:50.66,ductLength:3,hydraulicDiameter:.05,frictionFactor:.0025},note:'The nozzle supplies the specified duct inlet: M = 3, T = 300 K, p₀ = 304 kPa. L/D = 60; divide the reported shock distance by D = 0.05 m to obtain x/D.'}
+ {number:6,title:'Shock location in duct',inputs:{...system,fannoCondition:fannoConditions[0],fannoUnknown:'Shock location / flow regime',reservoirP0:304,reservoirT0:840,systemAreaRatio:4.23456790123457,lambda:.6,backRatio:50.66/304,backPressure:50.66,ductLength:3,hydraulicDiameter:.05,frictionFactor:.0025},note:'The nozzle supplies the specified duct inlet: M = 3, T = 300 K, p₀ = 304 kPa. L/D = 60; divide the reported shock distance by D = 0.05 m to obtain x/D.'},
+ {number:7,title:'Inlet Mach from temperature ratio',inputs:{ductProblem:'Single duct',
+  fannoInput:fannoInletMachModes.temperature,targetMach:.94,inverseTemperatureType:'Static temperature',
+  inletT0:400,fannoTemperatureRatio:350/400},
+  note:'Air leaves at Mach 0.94. The static temperatures are 400 K at the inlet and 350 K at the outlet. Find the inlet Mach number and the static pressure ratio. The inlet pressure entered in the lab is a reference value.'},
 ];
 export function fannoExample(number){return fannoExamples.find(x=>x.number===Number(number));}

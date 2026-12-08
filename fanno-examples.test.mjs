@@ -7,9 +7,9 @@ import {plotOptions} from './plot-options.js';
 const solve=(n,extra={})=>calculate('fanno',migrateFannoInputs({...defaults('fanno'),...fannoExample(n).inputs,...extra}));
 const near=(a,b,t=.001)=>assert.ok(Math.abs(a-b)<=t,`${a} != ${b}`);
 const value=(d,name)=>d.rows.find(r=>r.label===name).value;
-test('All six book examples load valid distinct problems',()=>{
- assert.deepEqual(fannoExamples.map(x=>x.number),[1,2,3,4,5,6]);
- for(let n=1;n<=6;n++)assert.ok(solve(n).result.s2.M>0);
+test('All seven book examples load valid distinct problems',()=>{
+ assert.deepEqual(fannoExamples.map(x=>x.number),[1,2,3,4,5,6,7]);
+ for(const {number} of fannoExamples)assert.ok(solve(number).result.s2.M>0);
  near(solve(1).result.s2.M,.709257);
  near(solve(1).result.s2.p/1000,125.2332);
  near(value(solve(2),'Required friction parameter'),.295926472,.00001);
@@ -18,6 +18,11 @@ test('All six book examples load valid distinct problems',()=>{
  near(value(solve(2),'Maximum duct length'),.269985431,1e-8);
  near(solve(3).result.supplyPressure/1000,4871.6966,.01);
  near(solve(4).result.lambda,.172343,.00001);
+ const temperatureExample=solve(7);
+ near(temperatureExample.result.s1.M,.384902585,1e-8);
+ near(temperatureExample.result.s2.M,.94,1e-8);
+ near(temperatureExample.result.s2.T,350,1e-8);
+ near(value(temperatureExample,'Static-pressure ratio'),.383024894,1e-8);
 });
 test('Known outlet Mach uses cross section and friction data to solve for physical length',()=>{
  const extra={ductSection:'Rectangular',ductWidth:.06,ductHeight:.02,frictionConvention:'Darcy',frictionFactor:.04};

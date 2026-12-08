@@ -49,6 +49,18 @@ test('Fanno defaults reuse book inputs and recover the relevant book results',()
  for(const unknown of [0,1])near(calculate('fanno',preset(system(5,unknown))).result.s2.M,1);
 });
 
+test('Entering the temperature-ratio and matched supersonic exit modes selects their corresponding examples',()=>{
+ const single=preset(fannoModeSelection(preset(),'fannoInput','Outlet Mach + temperature ratio'));
+ assert.equal(single.bookExample,'5–7');
+ for(const [key,value] of Object.entries(fannoExample(7).inputs))assert.equal(single[key],value,key);
+ const nozzle=preset(fannoModeSelection(preset(system(4,0)),'fannoCondition',fannoConditions[1]));
+ assert.equal(nozzle.bookExample,'5–3');
+ for(const [key,value] of Object.entries(fannoExample(3).inputs))assert.equal(nozzle[key],value,key);
+ const forward=preset(fannoModeSelection(nozzle,'fannoUnknown','Back pressure'));
+ assert.equal(forward.fannoUnknown,'Back pressure');
+ assert.equal(forward.bookExample,'');
+});
+
 test('Changing Fanno modes discards incompatible inputs and keeps Example 5 across its cases',()=>{
  const previous={...preset(system(2,0)),bookExample:'5–5',lambda:9};
  const next=preset(fannoModeSelection(previous,'fannoCondition',fannoConditions[3]));
@@ -75,7 +87,7 @@ test('Inverse pressure and temperature ratios recover the Fanno inlet on both br
   const start=preset({fannoInput});
   assert.ok(Object.hasOwn(base,key),'Saved ratios must be discoverable when opening the lab.');
   const result=calculate('fanno',start).result;
-  near(result.s1.M,2.5);
+  near(result.s1.M,property==='T'?.384902585:2.5);
   const fields=inputDefinitions('fanno',start).map(f=>f.key);
   assert.ok(fields.includes('targetMach')&&fields.includes(key));
   assert.ok(!fields.includes('M1')&&!fields.includes('lambda')&&!fields.includes('frictionFactor'));

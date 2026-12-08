@@ -1,4 +1,4 @@
-import {fannoExample} from './fanno-examples.js?v=20261120-fanno-plot-menu';
+import {fannoExample} from './fanno-examples.js?v=20261208-fanno-textbook-defaults';
 import {fannoConditions,fannoSolveOptions,fannoSystemMode,fannoUnknowns,solveFannoSystem} from './fanno-system.js?v=20261207-fanno-vacuum';
 import {fannoRatios,isentropic} from './physics.js';
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
@@ -16,6 +16,7 @@ function frictionData(inputs,selection){
 
 function singleDuctDefaults(base,selection){
  const fannoInput=selection.fannoInput??'Friction length';
+ if(fannoInput===fannoInletMachModes.temperature)return {...base,...fannoExample(7).inputs,bookExample:'5–7'};
  const hasFriction=fannoInput==='Friction length';
  const x={...base,...fannoExample(hasFriction?1:2).inputs};
  const {M1,targetMach,T1,gamma,R,ductLength,hydraulicDiameter,frictionFactor}=x;
@@ -36,13 +37,15 @@ export function fannoModeDefaults(base,selection={}){
  if(selection.ductProblem!==fannoSystemMode)return singleDuctDefaults(base,selection);
  const fannoCondition=selection.fannoCondition??ductExitShock;
  const options=fannoSolveOptions(fannoCondition);
- const fannoUnknown=options.includes(selection.fannoUnknown)?selection.fannoUnknown:options[0];
+ const fannoUnknown=options.includes(selection.fannoUnknown)?selection.fannoUnknown:
+  fannoCondition===matchedExit?reservoirPressure:options[0];
  const example=fannoCondition===varyPressure?6:fannoCondition===matchedExit?3:
   fannoCondition===ductExitShock&&fannoUnknown===frictionParameter?4:fannoCondition===sonicExit?null:5;
  const preset=example?fannoExample(example).inputs:{};
  const x=frictionData({...base,...preset,ductProblem:fannoSystemMode,fannoInterfaceVersion:2,
   fannoCondition,fannoUnknown,
-  bookExample:example===5&&fannoUnknown===backPressure&&selection.bookExample==='5–5'?'5–5':''},selection);
+  bookExample:example===3&&fannoUnknown===reservoirPressure?'5–3':
+   example===5&&fannoUnknown===backPressure&&selection.bookExample==='5–5'?'5–5':''},selection);
  if(fannoUnknown===flowRegime||example===4)return x;
  if(fannoCondition===matchedExit){
   if(fannoUnknown!==reservoirPressure){
@@ -60,6 +63,8 @@ export function fannoModeSelection(previous,key,value){
  if(key==='ductProblem')return {ductProblem:value};
  const selection={ductProblem:previous.ductProblem,fannoCondition:previous.fannoCondition,
   fannoUnknown:previous.fannoUnknown,[key]:value};
+ if(key==='fannoCondition'&&value===matchedExit&&previous.fannoCondition!==matchedExit)
+  selection.fannoUnknown=reservoirPressure;
  if(previous.bookExample==='5–5'&&selection.fannoUnknown===backPressure&&
     [throatLimit,nozzleExitShock,ductExitShock].includes(selection.fannoCondition))selection.bookExample=previous.bookExample;
  return selection;
