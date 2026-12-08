@@ -18,11 +18,12 @@ test('View fits elevated or descending chains and invalid panel data is rejected
 });
 test('Chain editor has editable length fields and appends rather than rescaling panels',()=>{
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8'),elements=new Map(),button={},input={dataset:{index:'1',property:'length'},value:'1.2',readOnly:false};
- const box={querySelector(s){if(s==='.segment-add')return button;if(!elements.has(s))elements.set(s,{});return elements.get(s);},querySelectorAll(s){return s==='input'?[input]:[];}};
+ const box={querySelector(s){if(s==='.segment-add')return button;if(!elements.has(s))elements.set(s,{});return elements.get(s);},querySelectorAll(s){return s==='input:not([readonly])'?[input]:[];}};
  const context=vm.createContext({unitView:createUnitView(),displayValue:value=>String(value),inputs:structuredClone(preset),$:()=>box,fmt:String,connectedSurface,automaticSurface,constrainedSurface,segmentSurface,migrateAirfoilGeometry,airfoilGeometry,request:0,schedule(){},renderInputs(){}});
- vm.runInContext(source.slice(source.indexOf('function segmentEditor('),source.indexOf('function changeAirfoilGeometry(')),context);
+ vm.runInContext(source.slice(source.indexOf('function parseDecimalInput('),source.indexOf('function bindBackPressureNumber('))+
+  source.slice(source.indexOf('function segmentEditor('),source.indexOf('function changeAirfoilGeometry(')),context);
  const html=context.segmentEditor({key:'upperSegments'});assert.ok(!html.includes('readonly'));assert.match(html,/Length \(m\)/);assert.ok(!html.includes('Target L/c'));
- context.bindSegmentEditor({key:'upperSegments'});input.oninput();assert.equal(context.inputs.upperSegments[1].length,1.2);assert.match(elements.get('[data-closure-message]').textContent,/No automatic closure/);
+ context.bindSegmentEditor({key:'upperSegments'});input.oninput();assert.notEqual(context.inputs.upperSegments[1].length,1.2);input.onblur();assert.equal(context.inputs.upperSegments[1].length,1.2);assert.match(elements.get('[data-closure-message]').textContent,/No automatic closure/);
  button.onclick();assert.equal(context.inputs.upperSegments.length,4);assert.equal(context.inputs.upperSegments[1].length,1.2);assert.equal(context.inputs.upperSegments[3].length,.7);
 });
 

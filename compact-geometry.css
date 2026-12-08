@@ -48,7 +48,7 @@
     align-items: baseline;
   }
   #wallSetupPanel[data-compact-geometry] #wallSetupControls select,
-  #wallSetupPanel[data-compact-geometry] #wallSetupControls input[type="number"] {
+  #wallSetupPanel[data-compact-geometry] #wallSetupControls input:is([type="number"],[data-decimal-input]) {
     min-width: 0;
     min-height: 30px;
     padding: 3px 7px;
@@ -105,7 +105,7 @@
 #wallSetupPanel[data-compact-geometry="airfoil"] .segment-editor td {
   padding-block: 2px;
 }
-#wallSetupPanel[data-compact-geometry="airfoil"] .segment-editor input[type="number"] {
+#wallSetupPanel[data-compact-geometry="airfoil"] .segment-editor input:is([type="number"],[data-decimal-input]) {
   padding-block: 4px;
 }
 #wallSetupPanel[data-compact-geometry="airfoil"] .segment-editor .segment-add {

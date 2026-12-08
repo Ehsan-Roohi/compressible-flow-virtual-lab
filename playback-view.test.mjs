@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
 const solve=source.slice(source.indexOf('function setCurrentResultActions('),source.indexOf('function renderShockDetails('));
-const pressureValueSync=source.slice(source.indexOf('function syncBackPressureValue('),source.indexOf('function syncSweep()'));
+const pressureValueSync=source.slice(source.indexOf('function syncDecimalValue('),source.indexOf('function syncSweep()'));
 const decimalInputHandlers=source.slice(source.indexOf('function pauseSweepForPressureEdit('),source.indexOf("bindBackPressureNumber($('pressureScrub'))"));
 class Element{
  constructor(key){
@@ -101,7 +101,7 @@ test('Decimal pressure drafts survive result refreshes and accept localized numb
  for(const draft of ['0','0.','0.3']){
   control.value=draft;
   control.oninput();
-  context.syncBackPressureValue(control,.8);
+  context.syncDecimalValue(control,.8);
   assert.equal(control.value,draft);
   assert.equal(committed.length,0);
  }
@@ -115,8 +115,8 @@ test('Decimal pressure drafts survive result refreshes and accept localized numb
   assert.equal(committed.at(-1),expected,text);
   assert.equal(control.dataset.decimalDraft,undefined,text);
  }
- control.type='number';control.valueAsNumber=.42;control.onchange();
- assert.equal(committed.at(-1),.42);
+ assert.equal(control.type,'text');
+ assert.equal(control.inputMode,'decimal');
 });
 
 test('Fanno outlet Mach keeps the decimal draft and updates the sonic branch only on commit',()=>{

@@ -138,7 +138,7 @@
 }
 
 [data-font-preview="readable"] :is(
-  .result-value, .isentropic-grid dd, .tube-plot-values dd, table td, input[type="number"], .field-scale
+  .result-value, .isentropic-grid dd, .tube-plot-values dd, table td, input:is([type="number"],[data-decimal-input]), .field-scale
 ) {
   font-variant-numeric: lining-nums tabular-nums;
 }

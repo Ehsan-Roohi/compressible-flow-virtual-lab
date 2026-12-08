@@ -104,7 +104,7 @@ h1{font-weight:650;letter-spacing:-.7px}h2{font-size:16px;font-weight:650}h3{fon
 
 .input-group textarea{width:100%;resize:vertical;border:1px solid #cbd8dc;border-radius:5px;background:#f8fbfa;color:#17212b;padding:10px;font:14px/1.6 ui-monospace,monospace}.airfoil-panel[hidden]{display:none}.airfoil-scroll{overflow-x:auto;padding:0 12px 12px}.airfoil-scroll table{width:100%;border-collapse:collapse;font-size:13px;color:#17212b}.airfoil-scroll th,.airfoil-scroll td{padding:10px 12px;text-align:right;white-space:nowrap;border-bottom:1px solid #e1e8ec;font-variant-numeric:tabular-nums}.airfoil-scroll th{background:#f0f5f7;font-weight:600}.airfoil-scroll td:first-child,.airfoil-scroll th:first-child{text-align:left}.airfoil-scroll tr:nth-child(even){background:#f7fafb}.potential-equations{padding:14px 16px;border-top:1px solid #dce4e8;color:#263c4d}.potential-equations summary{cursor:pointer;font-weight:600}.potential-equations p{font:15px Georgia,serif}
 
-.segment-editor table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;color:#17212b}.segment-editor th,.segment-editor td{padding:5px 2px;text-align:center}.segment-editor th:first-child{width:34px}.segment-editor th:last-child{width:23px}.segment-editor input{width:100%;min-width:0;padding:8px 3px;border:1px solid #c7d5dc;border-radius:4px;background:#fff;color:#17212b;font-size:13px;font-variant-numeric:tabular-nums}.segment-editor button{border:1px solid #c7d5dc;border-radius:4px;background:#fff;color:#245b60;padding:3px 6px}.segment-editor .segment-auto{background:#eef4f6;font-variant-numeric:tabular-nums}.segment-editor .segment-auto td{font-size:11px;overflow-wrap:anywhere}.segment-editor .segment-add{margin-top:7px;padding:6px 9px;font-size:12px}.segment-editor input::-webkit-inner-spin-button{appearance:none}.segment-editor input[type=number]{appearance:textfield}
+.segment-editor table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px;color:#17212b}.segment-editor th,.segment-editor td{padding:5px 2px;text-align:center}.segment-editor th:first-child{width:34px}.segment-editor th:last-child{width:23px}.segment-editor input{width:100%;min-width:0;padding:8px 3px;border:1px solid #c7d5dc;border-radius:4px;background:#fff;color:#17212b;font-size:13px;font-variant-numeric:tabular-nums}.segment-editor button{border:1px solid #c7d5dc;border-radius:4px;background:#fff;color:#245b60;padding:3px 6px}.segment-editor .segment-auto{background:#eef4f6;font-variant-numeric:tabular-nums}.segment-editor .segment-auto td{font-size:11px;overflow-wrap:anywhere}.segment-editor .segment-add{margin-top:7px;padding:6px 9px;font-size:12px}.segment-editor input::-webkit-inner-spin-button{appearance:none}.segment-editor input:is([type="number"],[data-decimal-input]){appearance:textfield}
 
 .airfoil-panel{display:grid;gap:20px}.airfoil-empty{padding:0 16px 16px;color:#465463;font-size:13px}.airfoil-scroll tbody th{font-weight:500;text-align:left}
 
@@ -123,13 +123,13 @@ h1{font-weight:650;letter-spacing:-.7px}h2{font-size:16px;font-weight:650}h3{fon
 .tracking-caption,.tracking-refinement{font-size:14px;line-height:1.65;color:#36516a}
 
 /* Custom-wall controls stay compact above the field. */
-.wall-setup-panel[hidden]{display:none}.wall-setup-panel{margin-bottom:20px;min-width:0}.wall-setup-panel .card-head{padding-bottom:10px}.wall-setup-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 22px;padding:0 20px 16px}.wall-setup-panel .input-group{padding:0;margin:0;border:0;min-width:0}.wall-setup-panel select{width:100%}.wall-setup-details{display:flex;flex-wrap:wrap;gap:12px 24px;padding:0 20px 16px}.wall-setup-details details{flex:1;min-width:260px}.wall-setup-details summary{cursor:pointer;color:#176f70;font-size:14px;font-weight:600;padding:8px 0}.wall-setup-details details[open]{flex-basis:100%}.wall-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-height:260px;overflow:auto;padding:10px 2px}.wall-setup-details .wall-setup-grid{grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 0 0}.wall-setup-panel input[type=number]{width:100%}.wall-setup-panel .input-top{margin-bottom:6px}.wall-setup-panel .number-wrap input{padding:8px 10px}@media(max-width:800px){.wall-setup-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wall-editor-grid{grid-template-columns:1fr}.wall-setup-details details{min-width:0;flex-basis:100%}}@media(max-width:480px){.wall-setup-grid{grid-template-columns:1fr}}
+.wall-setup-panel[hidden]{display:none}.wall-setup-panel{margin-bottom:20px;min-width:0}.wall-setup-panel .card-head{padding-bottom:10px}.wall-setup-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px 22px;padding:0 20px 16px}.wall-setup-panel .input-group{padding:0;margin:0;border:0;min-width:0}.wall-setup-panel select{width:100%}.wall-setup-details{display:flex;flex-wrap:wrap;gap:12px 24px;padding:0 20px 16px}.wall-setup-details details{flex:1;min-width:260px}.wall-setup-details summary{cursor:pointer;color:#176f70;font-size:14px;font-weight:600;padding:8px 0}.wall-setup-details details[open]{flex-basis:100%}.wall-editor-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-height:260px;overflow:auto;padding:10px 2px}.wall-setup-details .wall-setup-grid{grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 0 0}.wall-setup-panel input:is([type="number"],[data-decimal-input]){width:100%}.wall-setup-panel .input-top{margin-bottom:6px}.wall-setup-panel .number-wrap input{padding:8px 10px}@media(max-width:800px){.wall-setup-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.wall-editor-grid{grid-template-columns:1fr}.wall-setup-details details{min-width:0;flex-basis:100%}}@media(max-width:480px){.wall-setup-grid{grid-template-columns:1fr}}
 
 @media(max-width:1100px){.wall-setup-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:800px){.wall-setup-grid,.wall-setup-details .wall-setup-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:480px){.wall-setup-grid,.wall-setup-details .wall-setup-grid{grid-template-columns:1fr}}
 
 .wall-setup-details[hidden],.wall-setup-details details[hidden],.profile-station-controls[hidden]{display:none}.control-hint{font-size:13px;line-height:1.55;color:#40576a;margin:8px 0 0}
 #ductImageNote{margin-inline:var(--card-inset)}
-.profile-station-controls{margin:0 20px 16px;padding:14px 16px;background:#f5f9fa;border:1px solid #dce5e8;border-radius:6px}.profile-station-controls .input-group{margin:0;padding:0;border:0}.profile-station-controls .input-top{display:flex;justify-content:space-between;margin-bottom:8px}.profile-station-controls .number-wrap{max-width:160px}.profile-station-controls input[type=number]{width:100%;padding:8px 10px}.wall-setup-panel .control-hint{font-weight:400}
+.profile-station-controls{margin:0 20px 16px;padding:14px 16px;background:#f5f9fa;border:1px solid #dce5e8;border-radius:6px}.profile-station-controls .input-group{margin:0;padding:0;border:0}.profile-station-controls .input-top{display:flex;justify-content:space-between;margin-bottom:8px}.profile-station-controls .number-wrap{max-width:160px}.profile-station-controls input:is([type="number"],[data-decimal-input]){width:100%;padding:8px 10px}.wall-setup-panel .control-hint{font-weight:400}
 
 /* One compact header is shared by all laboratories. */
 .lab-header{padding:20px 0 16px}.lab-heading-row{display:flex;align-items:center;justify-content:space-between;gap:16px}.lab-header h1{font-size:clamp(28px,2.5vw,38px);line-height:1.2;margin:0;letter-spacing:-.7px;font-weight:650}.lab-header .top-actions{display:flex;flex-shrink:0;gap:12px;align-items:center}.lab-header .icon-btn{display:inline-block;white-space:nowrap;font-size:13px}.lab-header .model-pill{white-space:nowrap}.lab-header p{font-size:16px;line-height:1.55;color:#405364;margin:10px 0 0;max-width:none}.lab-header .tabs[hidden]{display:none}.lab-header .tabs{margin-top:12px}@media(max-width:800px){.lab-header{padding:16px 0}.lab-heading-row{flex-wrap:wrap;gap:10px}.lab-header h1{font-size:28px}.lab-header .top-actions{flex-wrap:wrap;gap:10px}.lab-header p{font-size:14px}} 
@@ -156,7 +156,7 @@ h1{font-weight:650;letter-spacing:-.7px}h2{font-size:16px;font-weight:650}h3{fon
 
 .typed-input-group .typed-value{margin-top:10px}.typed-value .number-wrap{position:relative}.typed-value .typed-value-unit{position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:13px;color:#40576a}.typed-value .number-wrap:has(.typed-value-unit) input{padding-right:68px}
 
-@media(min-width:1101px){.collision-setup .wall-setup-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px 14px}.collision-setup .input-top label{font-size:13px;line-height:1.3}.collision-setup select,.collision-setup input[type=number]{font-size:14px;padding:8px}.collision-setup .input-top{min-height:34px;align-items:flex-start}}
+@media(min-width:1101px){.collision-setup .wall-setup-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px 14px}.collision-setup .input-top label{font-size:13px;line-height:1.3}.collision-setup select,.collision-setup input:is([type="number"],[data-decimal-input]){font-size:14px;padding:8px}.collision-setup .input-top{min-height:34px;align-items:flex-start}}
 
 .collision-file-actions{margin-top:18px;padding:16px;display:flex;gap:8px}.scene+#notice{margin:12px 20px;font-size:14px;line-height:1.6}
 
@@ -287,7 +287,7 @@ body{font-family:Georgia,"Times New Roman",serif}
  padding:0;
 }
 .cone-setup #wallSetupControls select,
-.cone-setup #wallSetupControls input[type=number]{min-height:0;padding:6px 9px}
+.cone-setup #wallSetupControls input:is([type="number"],[data-decimal-input]){min-height:0;padding:6px 9px}
 
 @media(max-width:380px){
  .cone-setup #wallSetupControls{grid-template-columns:1fr}
@@ -601,8 +601,8 @@ body:is([data-lab="rayleigh"],[data-lab="fanno"],[data-lab="normal"]) .region-ta
 .scene[data-kind="nozzleMocComparison"] > svg { height: auto; }
 
 /* Use one numeral font in input controls, value readouts, and result tables. */
-input[type="number"],
-.number-wrap input:is([type="number"],[inputmode="numeric"]),
+input:is([type="number"],[data-decimal-input]),
+.number-wrap input:is([type="number"],[data-decimal-input],[inputmode="numeric"]),
 .field-scale > span,
 .sweep-endpoints,
 .gas-number,

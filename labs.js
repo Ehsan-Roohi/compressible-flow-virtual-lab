@@ -428,7 +428,7 @@ function experimentInputs(id,x={}){
   if(f.key==='contractionRatio')return type==='Converging';
   if(f.key==='outletCondition')return type==='Diverging'||type==='Converging';
   if(f.key==='MIn')return type==='Diverging'||byMach;
-  if(f.key==='sonicBranch')return type==='Diverging'&&x.MIn===1;
+  if(f.key==='sonicBranch')return type==='Diverging';
   return true;
  }).map(f=>{
   if(f.key==='outletCondition'&&type==='Converging')
