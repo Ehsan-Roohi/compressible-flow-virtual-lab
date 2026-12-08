@@ -60,7 +60,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261208-expansion-pressure-input';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,nozzleInfo,trackingShockDetails} from './labs.js?v=20261208-fanno-outlet-mach-decimal';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261207-fanno-shock-table';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -328,7 +328,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261208-expansion-pressure-input',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261208-fanno-outlet-mach-decimal',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -950,6 +950,11 @@ if(id==='fanno'&&x.key==='backRatio'&&inputs.ductProblem===fannoSystemMode){
  bindBackPressureNumber(n);
  continue;
 }
+if(id==='fanno'&&x.key==='targetMach'){
+ n.type='text';
+ bindDecimalEdit(n,value=>commitFannoOutletMach(n,value));
+ continue;
+}
 const commitOutletMach=id==='rayleigh'&&x.key==='targetMach';
 if(id==='nozzle'&&x.key==='areaRatio')n.addEventListener('input',()=>{
  const shockSection=$('value-nozzleShockAreaRatio');
@@ -1161,7 +1166,7 @@ if(id==='rayleigh'&&x.key==='ductProblem'){
 }if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(id==='foundations')syncCalculatorMachBranch();if(id==='tube'&&['tubeInput','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
  if(x.key==='tubeSolutionMethod')plotSelection.tube=n.value==='Nonlinear'?undefined:'tube-method-waves';
  stopAnimation();renderInputs();$('value-'+x.key)?.focus();
-}if(id==='critical-mach'&&x.key==='criticalPressureSource')renderInputs();if(id==='critical-mach'&&x.key==='criticalNacaCode')showCriticalMachDataAngles();if(x.key==='fluid'){inputs=selectGas(inputs,n.value);renderInputs();$('value-fluid').focus();}if(id==='nozzle'&&(x.key==='nozzleView'||x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch')))){renderInputs();$('value-'+x.key)?.focus();}if(['temperatureInput','inletPressureType','nozzlePressureType','nozzleTemperatureType','driverPressureType','driverTemperatureType','supplyTemperatureType','reservoirPressureType','inverseTemperatureType','outletTemperatureType','outletPressureType'].includes(x.key))renderInputs();if(!commitOutletMach&&['rayleigh','fanno'].includes(id)&&['rayleighInput','fannoInput','targetMach','ductProblem','ductSolve','shockCase','fannoSystemSolve','fannoCondition','fannoUnknown','systemInletType','referenceTemperatureType','referencePressureType','reservoirPressureType','inletPressureType','velocityInput','temperatureInput','frictionInput','ductSection','frictionConvention'].includes(x.key)){renderInputs();}if(id==='cone'&&['bodyGeometry','nearbyWall'].includes(x.key)){renderInputs();$('value-bodyGeometry')?.focus();}if(id==='wall'&&['inletTerminal','inletFlowSide','inletLowerDefinition','inletGeometryMode'].includes(x.key)){renderInputs();}if(id==='wall'&&['channelSolver','branch','expansionCornerInput'].includes(x.key)){renderInputs();$('value-'+x.key)?.focus();}if(id==='wall'&&x.key==='boundaryMode'){if(inputs.boundaryMode==='Channel')inputs.wallShape='Custom wall';renderInputs();}if(id==='wall'&&x.key==='wallSide'){renderInputs();}if(id==='balances'&&x.key==='balanceMode'||id==='collision'&&['interactionType','geometryMode','thetaUpper'].includes(x.key)||id==='airfoil'&&['airfoilShape','airfoilMethod'].includes(x.key))renderInputs();syncRayleighHeat();schedule(x.key==='backRatio'||commitOutletMach||(id==='rayleigh'&&x.key==='q'));};
+}if(id==='critical-mach'&&x.key==='criticalPressureSource')renderInputs();if(id==='critical-mach'&&x.key==='criticalNacaCode')showCriticalMachDataAngles();if(x.key==='fluid'){inputs=selectGas(inputs,n.value);renderInputs();$('value-fluid').focus();}if(id==='nozzle'&&(x.key==='nozzleView'||x.key==='MIn'&&(inputs.MIn===1||!!$('value-sonicBranch')))){renderInputs();$('value-'+x.key)?.focus();}if(['temperatureInput','inletPressureType','nozzlePressureType','nozzleTemperatureType','driverPressureType','driverTemperatureType','supplyTemperatureType','reservoirPressureType','inverseTemperatureType','outletTemperatureType','outletPressureType'].includes(x.key))renderInputs();if(!commitOutletMach&&['rayleigh','fanno'].includes(id)&&['rayleighInput','fannoInput','ductProblem','ductSolve','shockCase','fannoSystemSolve','fannoCondition','fannoUnknown','systemInletType','referenceTemperatureType','referencePressureType','reservoirPressureType','inletPressureType','velocityInput','temperatureInput','frictionInput','ductSection','frictionConvention'].includes(x.key)){renderInputs();}if(id==='cone'&&['bodyGeometry','nearbyWall'].includes(x.key)){renderInputs();$('value-bodyGeometry')?.focus();}if(id==='wall'&&['inletTerminal','inletFlowSide','inletLowerDefinition','inletGeometryMode'].includes(x.key)){renderInputs();}if(id==='wall'&&['channelSolver','branch','expansionCornerInput'].includes(x.key)){renderInputs();$('value-'+x.key)?.focus();}if(id==='wall'&&x.key==='boundaryMode'){if(inputs.boundaryMode==='Channel')inputs.wallShape='Custom wall';renderInputs();}if(id==='wall'&&x.key==='wallSide'){renderInputs();}if(id==='balances'&&x.key==='balanceMode'||id==='collision'&&['interactionType','geometryMode','thetaUpper'].includes(x.key)||id==='airfoil'&&['airfoilShape','airfoilMethod'].includes(x.key))renderInputs();syncRayleighHeat();schedule(x.key==='backRatio'||commitOutletMach||(id==='rayleigh'&&x.key==='q'));};
 if(commitOutletMach){
  n.onchange=n.oninput;
  n.oninput=null;
@@ -2134,7 +2139,7 @@ function sweepInputRange(plan){
  return id==='fanno'?{min:0,max:1,enabled:true}:plan;
 }
 function syncBackPressureValue(control,value){
- if(control&&!control.dataset.pressureDraft&&control.value!==String(value))control.value=value;
+ if(control&&!control.dataset.decimalDraft&&control.value!==String(value))control.value=value;
 }
 function syncSweep(){
  const active=id==='nozzle'&&inputs.nozzleSolve===nozzleSolveModes[0]&&!nozzleUsesFlowRegime(inputs)&&!nozzleUsesInletMach(inputs)||
@@ -2213,7 +2218,7 @@ $('sweepRestart').onclick=()=>{stopSweep();clearTimeout(timer);sweepPositioned=t
 function pauseSweepForPressureEdit(){
  if(sweepPlaying)stopSweep();
 }
-function parseBackPressureRatio(text){
+function parseDecimalInput(text){
  const decimal=text.trim()
   .replace(/[۰-۹]/g,digit=>String(digit.charCodeAt(0)-0x06f0))
   .replace(/[٠-٩]/g,digit=>String(digit.charCodeAt(0)-0x0660))
@@ -2231,14 +2236,12 @@ function commitBackPressureRatio(value){
  setSweepPressure(Math.max(min,Math.min(max,value)));
  schedule(true);
 }
-function bindBackPressureNumber(control){
- control.onfocus=pauseSweepForPressureEdit;
- control.oninput=()=>{if(control.type==='text')control.dataset.pressureDraft='true';};
- control.onchange=()=>{if(control.type==='number')commitBackPressureRatio(control.valueAsNumber);};
+function bindDecimalEdit(control,commit){
+ control.oninput=()=>{if(control.type==='text')control.dataset.decimalDraft='true';};
  control.onblur=()=>{
-  if(!control.dataset.pressureDraft)return;
-  delete control.dataset.pressureDraft;
-  commitBackPressureRatio(parseBackPressureRatio(control.value));
+  if(!control.dataset.decimalDraft)return;
+  delete control.dataset.decimalDraft;
+  commit(parseDecimalInput(control.value));
  };
  control.onkeydown=event=>{
   if(control.type==='text'&&event.key==='Enter'&&!event.isComposing){
@@ -2246,6 +2249,21 @@ function bindBackPressureNumber(control){
    control.blur();
   }
  };
+}
+function commitFannoOutletMach(control,value){
+ if(!Number.isFinite(value))value=inputs.targetMach;
+ control.value=Number.isFinite(value)?String(value):'';
+ if(Object.is(value,inputs.targetMach))return;
+ inputs.targetMach=value;
+ request++;
+ const inletBranch=$('value-inletBranch');
+ if(inletBranch)inletBranch.closest('.input-group').hidden=value!==1;
+ schedule(true);
+}
+function bindBackPressureNumber(control){
+ control.onfocus=pauseSweepForPressureEdit;
+ bindDecimalEdit(control,commitBackPressureRatio);
+ control.onchange=()=>{if(control.type==='number')commitBackPressureRatio(control.valueAsNumber);};
 }
 bindBackPressureNumber($('pressureScrub'));
 $('pressureSlider').onfocus=pauseSweepForPressureEdit;

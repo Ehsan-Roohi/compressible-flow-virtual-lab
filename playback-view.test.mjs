@@ -5,6 +5,7 @@ import vm from 'node:vm';
 const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
 const solve=source.slice(source.indexOf('function setCurrentResultActions('),source.indexOf('function renderShockDetails('));
 const pressureValueSync=source.slice(source.indexOf('function syncBackPressureValue('),source.indexOf('function syncSweep()'));
+const decimalInputHandlers=source.slice(source.indexOf('function pauseSweepForPressureEdit('),source.indexOf("bindBackPressureNumber($('pressureScrub'))"));
 class Element{
  constructor(key){
   Object.assign(this,{hidden:false,disabled:false,innerHTML:'accepted '+key,textContent:'accepted '+key,className:'status',dataset:{}});
@@ -92,11 +93,10 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
 });
 
 test('Decimal pressure drafts survive result refreshes and accept localized numbers on commit',()=>{
- const handlers=source.slice(source.indexOf('function pauseSweepForPressureEdit('),source.indexOf("bindBackPressureNumber($('pressureScrub'))"));
  const committed=[];
  const control={type:'text',dataset:{},value:'',blur(){this.onblur();}};
  const context=vm.createContext({control,sweepPlaying:false,committed});
- vm.runInContext(pressureValueSync+handlers+
+ vm.runInContext(pressureValueSync+decimalInputHandlers+
   'commitBackPressureRatio=value=>committed.push(value);bindBackPressureNumber(control);',context);
  for(const draft of ['0','0.','0.3']){
   control.value=draft;
@@ -113,8 +113,38 @@ test('Decimal pressure drafts survive result refreshes and accept localized numb
   control.oninput();
   control.onblur();
   assert.equal(committed.at(-1),expected,text);
-  assert.equal(control.dataset.pressureDraft,undefined,text);
+  assert.equal(control.dataset.decimalDraft,undefined,text);
  }
  control.type='number';control.valueAsNumber=.42;control.onchange();
  assert.equal(committed.at(-1),.42);
+});
+
+test('Fanno outlet Mach keeps the decimal draft and updates the sonic branch only on commit',()=>{
+ const control={type:'text',dataset:{},value:'1.5',blur(){this.onblur();}};
+ const branch=new Element('inletBranch');
+ branch.hidden=true;
+ const inputs={targetMach:1.5},scheduled=[];
+ const context=vm.createContext({control,inputs,request:0,$:key=>key==='value-inletBranch'?branch:null,
+  schedule:stream=>scheduled.push(stream)});
+ vm.runInContext(decimalInputHandlers+'bindDecimalEdit(control,value=>commitFannoOutletMach(control,value));',context);
+ for(const draft of ['0','0.','0.9','0.94']){
+  control.value=draft;
+  control.oninput();
+  assert.equal(control.value,draft);
+  assert.equal(inputs.targetMach,1.5);
+  assert.equal(scheduled.length,0);
+ }
+ control.onkeydown({key:'Enter',preventDefault(){}});
+ assert.equal(inputs.targetMach,.94);
+ assert.deepEqual(scheduled,[true]);
+ assert.equal(branch.hidden,true);
+ for(const [text,expected] of [['۱',1],['۰٫۹۴',.94],['0,95',.95],['.',.95]]){
+  control.value=text;
+  control.oninput();
+  control.onblur();
+  assert.equal(inputs.targetMach,expected);
+  assert.equal(control.value,String(expected));
+  assert.equal(branch.hidden,expected!==1);
+ }
+ assert.deepEqual(scheduled,[true,true,true,true]);
 });

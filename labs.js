@@ -295,7 +295,6 @@ function experimentInputs(id,x={}){
    .filter(f=>!Object.hasOwn(knownFields,f.key)||knownFields[f.key]===knownInput);
  }
  if(['rayleigh','fanno'].includes(id)&&(x.ductProblem??'Single duct')!=='Single duct')return systemFields(id,x); 
- const inverseFields=[input('inletT0','Inlet stagnation temperature',350,1,100000,.1,'K'),...(id==='rayleigh'?[input('outletT0','Outlet stagnation temperature',400,1,100000,.1,'K')]:[]),...(x.targetMach===1?[inletBranchField]:[])];
  if(id==='fanno'){
   const mode=x.fannoInput??'Friction length';
   const {friction,temperature,pressure}=fannoInletMachModes;
@@ -305,7 +304,8 @@ function experimentInputs(id,x={}){
    ...(mode==='Friction length'?[]:[input('targetMach','Outlet Mach number',.8,.00001,100,.01,'M₂')]),
    ...(mode===temperature?[{...input('fannoTemperatureRatio','Outlet / inlet static temperature',1.5,.000001,1e12,.001,'T₂/T₁'),stationInput:true,sliderMax:3}]:[]),
    ...(mode===pressure?[{...input('fannoPressureRatio','Outlet / inlet static pressure',2,.000001,1e12,.001,'p₂/p₁'),stationInput:true,sliderMax:5}]:[]),
-   ...(inverse?inverseFields.filter(f=>mode===friction||f.key!=='inletBranch'):[])];
+   ...(inverse?[input('inletT0','Inlet stagnation temperature',350,1,100000,.1,'K')]:[]),
+   ...(mode===friction?[{...inletBranchField,sonicOutletOnly:true}]:[])];
  }
 
  if(id==='rayleigh'&&['Heat transfer + Inlet Mach','Heat transfer + Outlet Mach'].includes(x.rayleighInput)){const outlet=x.rayleighInput==='Heat transfer + Outlet Mach';return [{key:'rayleighInput',label:'Solve from',value:'Heat transfer',options:['Heat transfer + Inlet Mach','Heat transfer + Outlet Mach','Outlet Mach','Outlet pressure','Sonic outlet']},...labs.rayleigh.inputs.filter(f=>!outlet||!['M1','T1'].includes(f.key)),...(outlet?[{...input('targetMach','Outlet Mach',.8,.00001,50,.01,'M₂'),sliderMin:.01},input('inletT0','Inlet stagnation temperature',350,1,100000,.1,'K'),{...inletBranchField,sonicOutletOnly:true}]:[])];}
