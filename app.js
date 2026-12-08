@@ -548,10 +548,8 @@ function bindWallSegments(f){
   inputs.wallShape='Custom wall';
   const unit=property==='length'&&key!=='inletUpperSegments'?'m':'';
   inputs[key]=inputs[key].map((p,i)=>i===Number(index)?{...p,[property]:unitView.input(value,unit)}:p);
-  request++;schedule();
-  if(wasPreset||methodChoice!==hasWallMethodChoice(inputs)){
-   renderInputs();
-  }else if(Number.isFinite(value))n.value=String(value);
+  request++;schedule(true);
+  if(wasPreset||methodChoice!==hasWallMethodChoice(inputs))renderInputsKeepingDecimal(n);
  });
  for(const b of box.querySelectorAll('[data-remove]'))b.onclick=()=>{inputs[key]=inputs[key].filter((_,i)=>i!==Number(b.dataset.remove));renderInputs();request++;schedule();};
  box.querySelector('.segment-add').onclick=()=>{if(inputs[key].length>=8)return;inputs[key]=[...inputs[key],{angle:inputs[key].at(-1).angle,length:1}];inputs.wallShape='Custom wall';renderInputs();request++;schedule();};
@@ -578,12 +576,11 @@ function updateClosingSegment(key){
 }
 
 function bindSegmentEditor(f){
- const box=$('value-'+f.key),changed=()=>{request++;updateClosingSegment(f.key);schedule();};updateClosingSegment(f.key);
+ const box=$('value-'+f.key),changed=(live=false)=>{request++;updateClosingSegment(f.key);schedule(live);};updateClosingSegment(f.key);
  for(const n of box.querySelectorAll('input:not([readonly])'))bindDecimalEdit(n,value=>{
   const index=Number(n.dataset.index),property=n.dataset.property;
   inputs[f.key]=inputs[f.key].map((p,i)=>i===index?{...p,[property]:unitView.input(value,property==='length'&&inputs.airfoilShape==='Connected flat plates'?'m':'')}:p);
-  if(Number.isFinite(value))n.value=String(value);
-  changed();
+  changed(true);
  });
  for(const button of box.querySelectorAll('[data-remove]'))button.onclick=()=>{inputs[f.key]=inputs[f.key].filter((_,i)=>i!==Number(button.dataset.remove));renderInputs();changed();};
  box.querySelector('.segment-add').onclick=()=>{
@@ -949,11 +946,11 @@ if(id==='fanno'&&x.key==='backRatio'&&inputs.ductProblem===fannoSystemMode){
  continue;
 }
 if(id==='fanno'&&x.key==='targetMach'){
- bindDecimalEdit(n,value=>commitFannoOutletMach(n,value));
+ bindDecimalEdit(n,commitFannoOutletMach);
  continue;
 }
-const commitOutletMach=id==='rayleigh'&&x.key==='targetMach';
-const applyInput=()=>{
+const numeric=n.type==='number';
+const applyInput=value=>{
 if(id==='wall'&&x.key==='inletTerminal'&&n.value===spikeInletMode){
  request++;
  inputs=defaults('wall',{...inputs,inletTerminal:spikeInletMode});
@@ -1156,28 +1153,40 @@ if(id==='rayleigh'&&x.key==='ductProblem'){
  stopSweep();request++;
  inputs=defaults('rayleigh',{ductProblem:n.value});
  renderInputs();$('value-ductProblem')?.focus({preventScroll:true});schedule();return;
-}if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=x.options||['textarea','text'].includes(x.type)?n.value:n.value.trim()===''?NaN:unitView.inputValue(Number(n.value),x);if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(id==='foundations')syncCalculatorMachBranch();if(id==='tube'&&['tubeInput','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
+}if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=numeric?unitView.inputValue(value,x):n.value;if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(id==='foundations')syncCalculatorMachBranch();if(id==='tube'&&['tubeInput','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
  if(x.key==='tubeSolutionMethod')plotSelection.tube=n.value==='Nonlinear'?undefined:'tube-method-waves';
  stopAnimation();renderInputs();$('value-'+x.key)?.focus();
-}if(id==='critical-mach'&&x.key==='criticalPressureSource')renderInputs();if(id==='critical-mach'&&x.key==='criticalNacaCode')showCriticalMachDataAngles();if(x.key==='fluid'){inputs=selectGas(inputs,n.value);renderInputs();$('value-fluid').focus();}if(id==='nozzle'&&x.key==='nozzleView'){renderInputs();$('value-'+x.key)?.focus();}if(['temperatureInput','inletPressureType','nozzlePressureType','nozzleTemperatureType','driverPressureType','driverTemperatureType','supplyTemperatureType','reservoirPressureType','inverseTemperatureType','outletTemperatureType','outletPressureType'].includes(x.key))renderInputs();if(!commitOutletMach&&['rayleigh','fanno'].includes(id)&&['rayleighInput','fannoInput','ductProblem','ductSolve','shockCase','fannoSystemSolve','fannoCondition','fannoUnknown','systemInletType','referenceTemperatureType','referencePressureType','reservoirPressureType','inletPressureType','velocityInput','temperatureInput','frictionInput','ductSection','frictionConvention'].includes(x.key)){renderInputs();}if(id==='cone'&&['bodyGeometry','nearbyWall'].includes(x.key)){renderInputs();$('value-bodyGeometry')?.focus();}if(id==='wall'&&['inletTerminal','inletFlowSide','inletLowerDefinition','inletGeometryMode'].includes(x.key)){renderInputs();}if(id==='wall'&&['channelSolver','branch','expansionCornerInput'].includes(x.key)){renderInputs();$('value-'+x.key)?.focus();}if(id==='wall'&&x.key==='boundaryMode'){if(inputs.boundaryMode==='Channel')inputs.wallShape='Custom wall';renderInputs();}if(id==='wall'&&x.key==='wallSide'){renderInputs();}if(id==='balances'&&x.key==='balanceMode'||id==='collision'&&['interactionType','geometryMode','thetaUpper'].includes(x.key)||id==='airfoil'&&['airfoilShape','airfoilMethod'].includes(x.key))renderInputs();syncRayleighHeat();schedule(x.key==='backRatio'||commitOutletMach||(id==='rayleigh'&&x.key==='q'));};
-if(n.type==='number'&&!n.readOnly){
+}if(id==='critical-mach'&&x.key==='criticalPressureSource')renderInputs();if(id==='critical-mach'&&x.key==='criticalNacaCode')showCriticalMachDataAngles();if(x.key==='fluid'){inputs=selectGas(inputs,n.value);renderInputs();$('value-fluid').focus();}if(id==='nozzle'&&x.key==='nozzleView'){renderInputs();$('value-'+x.key)?.focus();}if(['temperatureInput','inletPressureType','nozzlePressureType','nozzleTemperatureType','driverPressureType','driverTemperatureType','supplyTemperatureType','reservoirPressureType','inverseTemperatureType','outletTemperatureType','outletPressureType'].includes(x.key))renderInputs();if(['rayleigh','fanno'].includes(id)&&['rayleighInput','fannoInput','ductProblem','ductSolve','shockCase','fannoSystemSolve','fannoCondition','fannoUnknown','systemInletType','referenceTemperatureType','referencePressureType','reservoirPressureType','inletPressureType','velocityInput','temperatureInput','frictionInput','ductSection','frictionConvention'].includes(x.key)){renderInputs();}if(id==='cone'&&['bodyGeometry','nearbyWall'].includes(x.key)){renderInputs();$('value-bodyGeometry')?.focus();}if(id==='wall'&&['inletTerminal','inletFlowSide','inletLowerDefinition','inletGeometryMode'].includes(x.key)){renderInputs();}if(id==='wall'&&['channelSolver','branch','expansionCornerInput'].includes(x.key)){renderInputs();$('value-'+x.key)?.focus();}if(id==='wall'&&x.key==='boundaryMode'){if(inputs.boundaryMode==='Channel')inputs.wallShape='Custom wall';renderInputs();}if(id==='wall'&&x.key==='wallSide'){renderInputs();}if(id==='balances'&&x.key==='balanceMode'||id==='collision'&&['interactionType','geometryMode'].includes(x.key)||id==='airfoil'&&['airfoilShape','airfoilMethod'].includes(x.key))renderInputs();syncRayleighHeat();schedule(numeric);};
+if(numeric&&!n.readOnly){
  bindDecimalEdit(n,value=>{
-  if(!Number.isFinite(value)){n.value=fieldNumber(inputs[x.key],x);return;}
-  n.value=String(value);
+  applyInput(value);
   if(id==='nozzle'&&x.key==='areaRatio'){
    const shockSection=$('value-nozzleShockAreaRatio');
-   if(shockSection)shockSection.max=n.value;
+   if(shockSection)shockSection.max=value;
   }
-  applyInput();
   if(id==='nozzle'&&x.key==='MIn'){
    const sonicBranch=$('value-sonicBranch');
    if(sonicBranch)sonicBranch.closest('.input-group').hidden=inputs.MIn!==1;
   }
-  if(inputs.ductProblem===fannoRayleighMode&&['M1','gamma','ductLength','hydraulicDiameter','frictionFactor','fannoStageValue'].includes(x.key)&&
-   stagedRayleighCoolingChoice(inputs)!==Boolean($('value-rayleighCoolingBranch')))renderInputs();
+  if(id==='collision'&&x.key==='thetaUpper'&&inputs.interactionType==='Same-direction shocks'||
+   inputs.ductProblem===fannoRayleighMode&&['M1','gamma','ductLength','hydraulicDiameter','frictionFactor','fannoStageValue'].includes(x.key)&&
+   stagedRayleighCoolingChoice(inputs)!==Boolean($('value-rayleighCoolingBranch')))renderInputsKeepingDecimal(n);
  });
-}else if(n.type!=='number')n.oninput=applyInput;
+}else if(!numeric)n.oninput=applyInput;
 }syncCalculatorMachBranch();syncNozzleBackPressureBranch();syncSweep();syncRayleighHeat();refreshChapterLayout();}
+function renderInputsKeepingDecimal(control){
+ const {id,value,selectionStart,selectionEnd,selectionDirection}=control;
+ const editorId=control.closest('.segment-editor')?.id;
+ const {index,property}=control.dataset;
+ const focused=document.activeElement===control;
+ renderInputs();
+ const replacement=id?$(id):$(editorId)?.querySelector(`input[data-index="${index}"][data-property="${property}"]`);
+ if(!focused||!replacement||replacement.readOnly)return;
+ replacement.dataset.decimalDraft='true';
+ replacement.value=value;
+ replacement.focus({preventScroll:true});
+ replacement.setSelectionRange(selectionStart,selectionEnd,selectionDirection);
+}
 function schedule(stream=false){clearTimeout(timer);timer=setTimeout(()=>solve({stream}),id==='cone'?240:70);}
 function pendingAirfoilScene(){
  if(id!=='airfoil')return '<div class="error-display" style="color:#7f927d">Solving the physical model…</div>';
@@ -1231,7 +1240,7 @@ function showSolveRangeHint(){
  const input=$('value-'+key);
  if(!input)return;
  const value=parseDecimalInput(input.value);
- if(!Number.isFinite(value)||input.dataset.decimalDraft)return;
+ if(!Number.isFinite(value))return;
  let message;
  if(key==='q'){
   if(value>=Number(input.min)&&value<=Number(input.max))return;
@@ -1433,14 +1442,18 @@ function renderTrackingPanel(d){
  if(!d.result.tracking){$('trackingViewControls')?.remove();$('chart').closest('.chart-card').hidden=false;}
  if(d.result.moc?.fitted){
   const panel=$('trackingEventPanel');panel.innerHTML=fittedInspectionHTML(d.result,fmt);panel.hidden=!panel.innerHTML;if(panel.hidden)return;
-  const update=()=>{$('fittedShockValues').innerHTML=fittedPointHTML(selectedFittedPoint(d.result,$('fittedShockSelect').value,$('fittedShockPosition').value),fmt,d.result.R);displayMeasuredTable($('fittedShockValues'));displayMeasurements($('fittedShockValues'));addDisplayedExports($('fittedShockValues'),'fitted-shock');};
   const position=$('fittedShockPosition');
-  $('fittedShockSelect').onchange=()=>{position.value=0;update();};
-  bindDecimalEdit(position,value=>{
-   position.value=Math.max(0,Math.min(1,value||0));
-   update();
-  });
-  update();return;
+  const update=value=>{
+   const fraction=Math.max(0,Math.min(1,value));
+   syncDecimalValue(position,fraction);
+   $('fittedShockValues').innerHTML=fittedPointHTML(selectedFittedPoint(d.result,$('fittedShockSelect').value,fraction),fmt,d.result.R);
+   displayMeasuredTable($('fittedShockValues'));
+   displayMeasurements($('fittedShockValues'));
+   addDisplayedExports($('fittedShockValues'),'fitted-shock');
+  };
+  $('fittedShockSelect').onchange=()=>update(0);
+  bindDecimalEdit(position,update);
+  update(0);return;
  }
  const panel=$('trackingEventPanel');panel.hidden=!d.result.tracking;
  if(panel.hidden){panel.innerHTML='';$('trackingViewControls')?.remove();return;}
@@ -1933,7 +1946,6 @@ function showFiniteTime(){
 $('unsteadyProfileTime').onfocus=()=>{if(animation&&current?.result.finiteTube)stopAnimation();};
 bindDecimalEdit($('unsteadyProfileTime'),value=>{
  if(!current)return;
- if(!Number.isFinite(value)){syncProfileTime();return;}
  const control=$('unsteadyProfileTime');
  profileTimeFraction=Math.max(Number(control.min),Math.min(Number(control.max),value))/Number(control.max);
  if(current.result.finiteTube){stopAnimation();showFiniteTime();}
@@ -2146,7 +2158,10 @@ function sweepInputRange(plan){
  return id==='fanno'?{min:0,max:1,enabled:true}:plan;
 }
 function syncDecimalValue(control,value){
- if(control&&!control.dataset.decimalDraft&&control.value!==String(value))control.value=value;
+ if(!control)return;
+ const text=String(value);
+ if(Object.hasOwn(control.dataset,'decimalInput'))control.dataset.decimalValue=text;
+ if(!control.dataset.decimalDraft&&control.value!==text)control.value=text;
 }
 function syncSweep(){
  const active=id==='nozzle'&&inputs.nozzleSolve===nozzleSolveModes[0]&&!nozzleUsesFlowRegime(inputs)&&!nozzleUsesInletMach(inputs)||
@@ -2231,25 +2246,30 @@ function parseDecimalInput(text){
  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(decimal)?Number(decimal):NaN;
 }
 function commitBackPressureRatio(value){
- if(!Number.isFinite(value)){
-  syncDecimalValue($('value-backRatio'),inputs.backRatio);
-  syncSweep();
-  return;
- }
+ if(!Number.isFinite(value))return;
  stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;request++;
  const {min,max}=sweepInputRange(getSweepPlan());
  setSweepPressure(Math.max(min,Math.min(max,value)));
  schedule(true);
 }
-function bindDecimalEdit(control,commit){
+function bindDecimalEdit(control,update){
  control.type='text';
  control.inputMode='decimal';
  control.dataset.decimalInput='';
- control.oninput=()=>{control.dataset.decimalDraft='true';};
+ syncDecimalValue(control,control.value);
+ control.oninput=event=>{
+  if(event.isComposing)return;
+  const previous=control.dataset.decimalValue;
+  control.dataset.decimalDraft='true';
+  const value=parseDecimalInput(control.value);
+  if(!Number.isFinite(value)||value===parseDecimalInput(previous))return;
+  syncDecimalValue(control,value);
+  update(value);
+ };
  control.onblur=()=>{
   if(!control.dataset.decimalDraft)return;
   delete control.dataset.decimalDraft;
-  commit(parseDecimalInput(control.value));
+  syncDecimalValue(control,control.dataset.decimalValue);
  };
  control.onkeydown=event=>{
   if(event.key==='Enter'&&!event.isComposing){
@@ -2258,10 +2278,7 @@ function bindDecimalEdit(control,commit){
   }
  };
 }
-function commitFannoOutletMach(control,value){
- if(!Number.isFinite(value))value=inputs.targetMach;
- control.value=Number.isFinite(value)?String(value):'';
- if(Object.is(value,inputs.targetMach))return;
+function commitFannoOutletMach(value){
  inputs.targetMach=value;
  request++;
  const inletBranch=$('value-inletBranch');
