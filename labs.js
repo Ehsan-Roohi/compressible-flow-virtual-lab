@@ -41,10 +41,11 @@ import {expandedInput,validateMachInputs} from './input-ranges.js?v=20261109-wed
 import {gasInputFields,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolume,controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {externalJet} from './jet.js?v=20261109-wedge-cone';
-import * as p from './physics.js?v=20261206-converging-inlet-mach';
+import * as p from './physics.js?v=20261208-expansion-pressure-input';
 import {cone} from './cone.js?v=20261109-wedge-cone';
 import {coneLimits} from './cone-limits.js?v=20261109-wedge-cone';
 const input=(key,label,value,min,max,step=1,unit='')=>({key,label,value,min,max,step,unit});
+const expansionCornerInputs={angle:'Turn angle',pressure:'Static pressure ratio'};
 const nozzleMocTargetFields={
  [nozzleMocTargets.mach]:'mocExitMach',
  [nozzleMocTargets.pressure]:'mocExitPressureRatio',
@@ -137,6 +138,8 @@ export const labs={
  fanno:{chapter:5,title:'Fanno friction lab',tag:'FRICTIONAL CHOKING',description:'Explore how wall friction drives either Mach branch toward the sonic state.',inputs:[M('M1',.5),T,P,input('lambda','Friction length fᴅ L / D',.2,0,3,.01,''),g],model:'Steady, adiabatic, constant-area flow · Darcy friction convention',equation:'F(M₂) = F(M₁) − fᴅL/D   ·   fᴅ = 4fꜰ',limitations:'Momentum flux decreases through wall shear. Constant gas properties and an imposed total friction parameter are assumed.'},
  wall:{chapter:6,title:'Supersonic Wave Lab',tag:'BUILD · TURN · INSPECT',description:'Build a piecewise-straight wall from segment angles and lengths, then inspect its compression shocks, expansion fans and local flow states.',inputs:[
  {key:'wallShape',label:'Wall template',value:'Compression ramp',options:['Compression ramp','Expansion corner','Custom wall']},
+ {key:'expansionCornerInput',label:'Known input',value:expansionCornerInputs.angle,options:Object.values(expansionCornerInputs)},
+ {...input('expansionPressureRatio','Static pressure ratio',.5,0,1,'any','p₂/p₁'),slider:false},
  input('theta','Turn angle',12,0,60,.1,'°'),{key:'branch',label:'Shock branch',value:'weak',options:['weak','strong']},cornerView,
  {key:'boundaryMode',label:'Boundary layout',value:'Single wall',options:['Single wall','Channel']},
  {key:'channelSolver',label:'Solution method',value:'Shock–Expansion',options:['Shock–Expansion','Method of characteristics','Compare both']},
@@ -343,10 +346,13 @@ function experimentInputs(id,x={}){
  if(id==='wall'){
   if(isWallCornerReflection(x))return labs.wall.inputs.filter(f=>['boundaryMode','channelHeightInput','wallCornerRampAngle','wallCornerUpperAngle','M1','T1','p1'].includes(f.key));
   const channel=x.wallShape==='Custom wall'&&x.boundaryMode==='Channel';
+  const expansionCorner=x.wallShape==='Expansion corner';
+  const byPressure=expansionCorner&&x.expansionCornerInput===expansionCornerInputs.pressure;
   const keys=wallSolverFields(x,channel).map(f=>f.key),spatial=hasWallMethodChoice(x)&&channelSolverName(x.channelSolver)!=='Shock–Expansion';
   const heightDesign=channelSupportsHeightDesign(x);
   const fromReflections=heightDesign&&x.channelHeightInput===channelHeightModes.reflections;
-  return labs.wall.inputs.filter(f=>!['wallCornerRampAngle','wallCornerUpperAngle'].includes(f.key)&&(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall')&&(f.key!=='cornerView'||x.wallShape!=='Custom wall'&&!spatial)&&(f.key!=='branch'||x.wallShape==='Compression ramp')&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&
+  return labs.wall.inputs.filter(f=>!['wallCornerRampAngle','wallCornerUpperAngle'].includes(f.key)&&(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall'&&!byPressure)&&(f.key!=='cornerView'||x.wallShape!=='Custom wall'&&!spatial)&&(f.key!=='branch'||x.wallShape==='Compression ramp')&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&
+   (f.key!=='expansionCornerInput'||expansionCorner)&&(f.key!=='expansionPressureRatio'||byPressure)&&
    (f.key!=='channelHeightInput'||heightDesign)&&(f.key!=='channelHeight'||!fromReflections)&&
    (f.key!=='targetShockReflections'||fromReflections)&&(f.key!=='wallSide'||!channel)).map(f=>f.key==='theta'?{...f,label:x.wallShape==='Expansion corner'?'Expansion turn angle':'Ramp turn angle',max:x.wallShape==='Expansion corner'?60:40}:f.key==='wallSegments'?{...f,label:channel?'Lower wall segments':'Wall segments'}:f);
  }
@@ -732,7 +738,9 @@ export function calculate(id,x,publishedPressure){
  const derivedWall=id==='wall'&&wallMethod!=='Shock–Expansion'&&!(x.wallShape==='Custom wall'&&x.boundaryMode==='Channel');
  if(id==='wall'&&x.wallShape===shockFanMode&&!derivedWall){const solved=solveShockFan(x),r=solved.result;const rows=[row('Slip-line angle φ · to horizontal',r.slipAngle,'°'),row('Common pressure p₄ = p₅',r.regions[4].p/1000,'kPa')];return {id,inputs:x,gas:workingGas,model:'Uniform-stream shock–expansion matching',result:r,rows,shockDetails:[],chart:{title:'Pressure–deflection diagram',xlabel:'θ (°)',ylabel:'p/p₁',series:[]},scene:{kind:'shockFanReference',...r},checks:{pressure:Math.abs(r.residual)},notice:solved.notice};}
  if(id==='wall'&&!derivedWall&&['Compression ramp','Expansion corner'].includes(x.wallShape)){
-  const cornerKind=x.wallShape==='Compression ramp'?'oblique':'expansion',theta=x.theta??Math.abs(x.wallSegments?.[0]?.angle??12),side=x.wallSide==='Gas below wall'?-1:1,turn=side*(cornerKind==='oblique'?theta:-theta),d=calculate(cornerKind,{...x,theta,alpha:0}),ratios=d.result;
+  const cornerKind=x.wallShape==='Compression ramp'?'oblique':'expansion';
+  const d=calculate(cornerKind,{...x,theta:x.theta??Math.abs(x.wallSegments?.[0]?.angle??12),alpha:0});
+  const theta=d.inputs.theta,side=x.wallSide==='Gas below wall'?-1:1,turn=side*(cornerKind==='oblique'?theta:-theta),ratios=d.result;
   const s1={...p.state(x.M1,x.T1,x.p1*1000,g,R),theta:0},s2={...p.state(ratios.M2,x.T1*ratios.T,x.p1*1000*ratios.p,g,R),theta:p.rad(turn)},geometry=wallGeometry({...x,wallSegments:[{angle:turn,length:x.wallSegments?.[0]?.length??1}]});
   const ramp=cornerKind==='oblique';
   if(ramp){
@@ -812,7 +820,32 @@ export function calculate(id,x,publishedPressure){
    );
   }
   let fn=id==='rayleigh'?p.rayleighRatios:p.fannoRatios;chart={title:id==='rayleigh'?'Rayleigh temperature & stagnation temperature':'Fanno temperature & pressure',xlabel:'Mach number',ylabel:'Ratio to sonic state',series:(id==='rayleigh'?['T','T0']:['T','p']).map(k=>({name:k==='T'?'T/T*':k==='T0'?'T₀/T₀*':'p/p*',points:p.linspace(.12,Math.max(4,s1.M*1.1,(s2?.M??0)*1.1)).map(m=>[m,fn(m,g)[k]])})),markers:[{name:'Inlet',x:s1.M,y:fn(s1.M,g).T},...(s2?[{name:'Outlet',x:s2.M,y:fn(s2.M,g).T}]:[])]};scene={kind:'duct',s1,s2,process:id,q:params.q/1000};if(id==='rayleigh')result.heatAdded=params.q/1000;if(s2){result.longitudinal=ductProfile(id,result,x);scene.longitudinal=result.longitudinal;}}
- else if(id==='oblique'||id==='expansion'){const alpha=0,effective=x.theta;if(effective<0)throw new p.PhysicsError('wrong-wave',id==='oblique'?'The lower face turns away from the incident flow. Use the expansion experiment.':'The lower face compresses the incident flow. Use the oblique-shock experiment.');result=id==='oblique'?p.obliqueShock(x.M1,p.rad(effective),g,x.branch):p.expansion(x.M1,p.rad(effective),g);result.alpha=alpha;result.effectiveTurn=effective;rows=[row('Downstream Mach',result.M2),row('Pressure ratio',result.p,'p₂/p₁'),row('Temperature ratio',result.T,'T₂/T₁'),row('Total-pressure ratio',result.p0,'p₀₂/p₀₁')];rows.unshift(row('Flow-turn magnitude',effective,'°'));if(id==='expansion'){result.mu1=p.deg(Math.asin(1/x.M1));result.mu2=p.deg(Math.asin(1/result.M2));rows.push(row('Inlet Mach angle μ₁',result.mu1,'°'),row('Outlet Mach angle μ₂',result.mu2,'°'));}rows.push(row('Speed ratio',(result.M2/x.M1)*Math.sqrt(result.T),'u₂/u₁'));if(id==='oblique')rows.unshift(row('Shock angle β',p.deg(result.beta),'°'),row('Maximum attached turn',p.deg(result.thetaMax),'°'));checks={turning:Math.abs(result.residual)};scene={kind:id,M:x.M1,...result,alpha:p.rad(alpha),bodyAngle:p.rad(id==='oblique'?x.theta:-x.theta),theta:p.rad(effective)};chart=id==='oblique'?{title:'θ–β–M relation',xlabel:'Shock angle β (°)',ylabel:'Flow deflection θ (°)',series:[{name:`M₁ = ${x.M1}`,points:p.linspace(p.deg(Math.asin(1/x.M1)),90).map(b=>[b,p.deg(p.turnAngle(x.M1,p.rad(b),g))])}],markers:[{name:x.branch,x:p.deg(result.beta),y:effective}]}:{title:'Prandtl–Meyer function',xlabel:'Mach number',ylabel:'ν (°)',series:[{name:'ν(M)',points:p.linspace(1,Math.max(5,result.M2*1.1)).map(m=>[m,p.deg(p.prandtlMeyer(m,g))])}],markers:[{name:'Inlet',x:x.M1,y:p.deg(result.nu1)},{name:'Outlet',x:result.M2,y:p.deg(result.nu2)}]};}
+ else if(id==='oblique'||id==='expansion'){
+  const oblique=id==='oblique';
+  const byPressure=!oblique&&x.expansionCornerInput===expansionCornerInputs.pressure;
+  if(!byPressure&&x.theta<0)throw new p.PhysicsError('wrong-wave',oblique?'The lower face turns away from the incident flow. Use the expansion experiment.':'The lower face compresses the incident flow. Use the oblique-shock experiment.');
+  result=oblique?p.obliqueShock(x.M1,p.rad(x.theta),g,x.branch):
+   byPressure?p.expansionFromPressureRatio(x.M1,x.expansionPressureRatio,g):p.expansion(x.M1,p.rad(x.theta),g);
+  const effective=byPressure?p.deg(result.nu2-result.nu1):x.theta;
+  if(byPressure)x={...x,theta:effective};
+  result.alpha=0;
+  result.effectiveTurn=effective;
+  rows=[
+   row('Flow-turn magnitude',effective,'°'),row('Downstream Mach',result.M2),
+   row('Pressure ratio',result.p,'p₂/p₁'),row('Temperature ratio',result.T,'T₂/T₁'),
+   row('Total-pressure ratio',result.p0,'p₀₂/p₀₁'),
+  ];
+  if(oblique){
+   rows.unshift(row('Shock angle β',p.deg(result.beta),'°'),row('Maximum attached turn',p.deg(result.thetaMax),'°'));
+  }else{
+   result.mu1=p.deg(Math.asin(1/x.M1));
+   result.mu2=p.deg(Math.asin(1/result.M2));
+  }
+  rows.push(row('Speed ratio',(result.M2/x.M1)*Math.sqrt(result.T),'u₂/u₁'));
+  checks={turning:Math.abs(result.residual??0)};
+  scene={kind:id,M:x.M1,...result,alpha:0,bodyAngle:p.rad(oblique?effective:-effective),theta:p.rad(effective)};
+  chart=id==='oblique'?{title:'θ–β–M relation',xlabel:'Shock angle β (°)',ylabel:'Flow deflection θ (°)',series:[{name:`M₁ = ${x.M1}`,points:p.linspace(p.deg(Math.asin(1/x.M1)),90).map(b=>[b,p.deg(p.turnAngle(x.M1,p.rad(b),g))])}],markers:[{name:x.branch,x:p.deg(result.beta),y:effective}]}:{title:'Prandtl–Meyer function',xlabel:'Mach number',ylabel:'ν (°)',series:[{name:'ν(M)',points:p.linspace(1,Math.max(5,result.M2*1.1)).map(m=>[m,p.deg(p.prandtlMeyer(m,g))])}],markers:[{name:'Inlet',x:x.M1,y:p.deg(result.nu1)},{name:'Outlet',x:result.M2,y:p.deg(result.nu2)}]};
+ }
  else if(id==='collision'){
   result=solveInteraction({...x,geometryMode:'Custom geometry',gamma:g,R});result.regionLabels=result.same?{1:'1',2:'2',3:'3',4:'4',5:'5'}:{1:'1',2:'2',3:'3',4:'4′',5:'4'};for(const w of result.waves)w.title=w.title.replace(/([1-5]) → ([1-5])/,(_,a,b)=>result.regionLabels[a]+' → '+result.regionLabels[b]);checks={pressure:Math.abs(result.residual),direction:Math.abs(result.regions[4].theta-result.regions[5].theta)};
   rows=[row('Signed slip-line angle φ',result.slipAngle,'°'),row('Interaction location x',result.geometry.B[0],'m'),row('Interaction location y',result.geometry.B[1],'m'),row('Displayed height',result.geometry.H,'m'),row('Pressure-matching residual',Math.abs(result.residual),'ln(p₄/p₅)')];

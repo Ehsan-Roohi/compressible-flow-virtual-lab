@@ -19,6 +19,14 @@ export function obliqueShock(M,theta,g=1.4,branch='weak'){
 }
 export function prandtlMeyer(M,g=1.4){gas(g);requireValue(finite(M)&&M>=1,'Prandtl–Meyer flow requires M ≥ 1.');let z=Math.sqrt(M*M-1);return Math.sqrt((g+1)/(g-1))*Math.atan(Math.sqrt((g-1)/(g+1))*z)-Math.atan(z);}
 export function expansion(M,theta,g=1.4){gas(g);requireValue(finite(theta)&&theta>=0,'Expansion turn must be nonnegative.');let nu1=prandtlMeyer(M,g),target=nu1+theta,max=(Math.sqrt((g+1)/(g-1))-1)*Math.PI/2;requireValue(target<max,'Turn reaches the infinite-Mach expansion limit.','expansion-limit');let hi=Math.max(2,M*2);while(prandtlMeyer(hi,g)<target&&hi<1e8)hi*=2;let root=bisect(m=>prandtlMeyer(m,g)-target,M,hi),M2=root.value,t=isentropic(M,g).T0T/isentropic(M2,g).T0T;return {M2,T:t,p:t**(g/(g-1)),rho:t**(1/(g-1)),p0:1,nu1,nu2:target,residual:root.residual,iterations:root.iterations};}
+export function expansionFromPressureRatio(M,ratio,g=1.4){
+ const nu1=prandtlMeyer(M,g);
+ requireValue(finite(ratio)&&ratio>0&&ratio<=1,'For an expansion, the downstream-to-upstream static pressure ratio p₂/p₁ must be greater than 0 and at most 1.');
+ const temperatureRatio=ratio**((g-1)/g);
+ const temperatureDrop=Math.expm1(-Math.log(ratio)*(g-1)/g);
+ const M2=Math.sqrt(M*M+2*isentropic(M,g).T0T*temperatureDrop/(g-1));
+ return {M2,T:temperatureRatio,p:ratio,rho:ratio/temperatureRatio,p0:1,nu1,nu2:prandtlMeyer(M2,g)};
+}
 export function rayleighRatios(M,g=1.4){gas(g);positive(M,'Mach');let d=1+g*M*M,p=(g+1)/d,T=(g+1)**2*M*M/d**2,u=(g+1)*M*M/d,rho=1/u,T0=2*(g+1)*M*M/d**2*(1+(g-1)*M*M/2),p0=p*(2/(g+1)*(1+(g-1)*M*M/2))**(g/(g-1));return {p,T,u,rho,T0,p0};}
 export function conservation(s1,s2,g=1.4,R=287,q=0){let cp=gas(g,R).cp;const rel=(x,y)=>Math.abs(x-y)/Math.max(1,Math.abs(x),Math.abs(y));return {mass:rel(s1.rho*s1.u,s2.rho*s2.u),momentum:rel(s1.p+s1.rho*s1.u**2,s2.p+s2.rho*s2.u**2),energy:rel(cp*s1.T0+q,cp*s2.T0),eos:rel(s2.p,s2.rho*R*s2.T)};}
 export function rayleigh({M1=.5,T1=300,p1=101000,q=100000,gamma:g=1.4,R=287,branch='auto'}={}){

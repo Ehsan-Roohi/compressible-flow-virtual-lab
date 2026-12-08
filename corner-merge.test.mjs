@@ -9,6 +9,32 @@ test('Merged corners preserve weak/strong shock, PM relations and dimensional re
  for(const branch of ['weak','strong']){const x={...defaults('wall'),theta:15,branch},d=calculate('wall',x),ref=obliqueShock(x.M1,rad(15),x.gamma,branch);near(d.result.M2,ref.M2);near(d.result.regions[2].p/d.result.s1.p,ref.p);assert.equal(d.shockDetails.length,1);near(d.result.regions[2].T0,d.result.s1.T0);}
  const x={...defaults('wall'),wallShape:'Expansion corner',M1:1,theta:15},d=calculate('wall',x);near(d.result.M2,expansion(1,rad(15)).M2);near(d.result.regions[2].p0,d.result.s1.p0);
 });
+test('The expansion corner accepts Mach and static pressure ratio and draws the implied turn',()=>{
+ const x={...defaults('wall'),wallShape:'Expansion corner',expansionCornerInput:'Static pressure ratio',
+  M1:2.5,expansionPressureRatio:.5,p1:68.947573,theta:20};
+ const fields=inputDefinitions('wall',x).map(f=>f.key);
+ assert.ok(fields.includes('M1')&&fields.includes('expansionCornerInput')&&fields.includes('expansionPressureRatio'));
+ assert.ok(!fields.includes('theta'));
+ for(const wallSide of ['Gas above wall','Gas below wall']){
+  const d=calculate('wall',{...x,wallSide});
+  near(d.result.M2,2.95193218245);
+  near(d.result.effectiveTurn,9.69775992253);
+  near(d.result.regions[2].p,d.result.regions[1].p/2);
+  near(d.result.regions[2].p0,d.result.regions[1].p0);
+  near(d.result.geometry.panels[0].theta,rad(d.result.effectiveTurn)*(wallSide==='Gas above wall'?-1:1));
+  near(d.scene.theta,rad(d.result.effectiveTurn));
+  assert.ok(!/NaN|undefined|Infinity/.test(sceneSVG(d.scene,d.inputs).svg));
+ }
+ const matched=calculate('wall',{...x,expansionPressureRatio:1});
+ near(matched.result.M2,x.M1);
+ near(matched.result.effectiveTurn,0);
+ for(const expansionPressureRatio of [0,-.1,1.01,NaN]){
+  assert.throws(()=>calculate('wall',{...x,expansionPressureRatio}),/pressure ratio p₂\/p₁/);
+ }
+ const compression={...x,wallShape:'Compression ramp'};
+ assert.ok(!inputDefinitions('wall',compression).some(f=>f.key==='expansionCornerInput'));
+ near(calculate('wall',compression).result.effectiveTurn,x.theta);
+});
 test('Compression ramp reports shock-normal Mach on both sides and dimensional downstream properties in the summary',()=>{
  for(const branch of ['weak','strong'])for(const wallSide of ['Gas above wall','Gas below wall']){
   const d=calculate('wall',{...defaults('wall'),M1:2.8,p1:101.325,T1:300,theta:30,branch,wallSide});
