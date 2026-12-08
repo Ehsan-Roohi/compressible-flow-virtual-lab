@@ -15,6 +15,18 @@ import {groupTubeResults} from './tube-result-groups.js';
 const near=(actual,expected,tolerance)=>assert.ok(Math.abs(actual-expected)<tolerance,`${actual} vs ${expected}`);
 const base={...defaults('tube'),tubeDomain:finiteTubeMode};
 
+test('The finite shock tube reports downstream gas Mach in both frames for moving inflow',()=>{
+ const d=calculate('tube',{...base,tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,
+  tubeInitialVelocity:-900,T1:300,T4:300,finiteCells:160,finiteEndTime:1});
+ const {gamma,R,incident}=d.result;
+ const sound=Math.sqrt(gamma*R*incident.T2);
+ const {rows}=groupTubeResults(d.rows).sidebar.find(group=>group.title==='Gas behind the incident shock');
+ assert.ok(incident.u<0);
+ near(rows.find(r=>r.label==='Mach behind incident shock · laboratory').value,Math.abs(incident.u)/sound,1e-12);
+ near(rows.find(r=>r.label==='Mach behind incident shock · relative to upstream gas').value,
+  Math.abs(incident.u-incident.initialVelocity)/sound,1e-12);
+});
+
 test('Both shock-tube domains group the signed expansion-front speeds in the expansion fan results',()=>{
  const setup={...base,driverGas:'Helium (He)',T4:300,tubeInitialVelocity:-50,finiteCells:160,finiteEndTime:4};
  for(const tubeDomain of [finiteTubeMode,'Before wall reflections']){
@@ -137,6 +149,11 @@ test('Helium–air contact impact produces a helium shock, air expansion and mat
  }
  near(values['Driven-side expansion head after contact'].at(-1)[0],r.right,1e-10);
  const {before,after,head}=event.left;
+ const contactRows=groupTubeResults(d.rows).sidebar.find(group=>group.title==='Shock–contact interaction').rows;
+ const afterSound=Math.sqrt(before.gamma*after.p/after.rho);
+ near(contactRows.find(r=>r.label.endsWith('Mach behind shock · laboratory')).value,Math.abs(after.u)/afterSound,1e-12);
+ near(contactRows.find(r=>r.label.endsWith('Mach behind shock · relative to upstream gas')).value,
+  Math.abs(after.u-before.u)/afterSound,1e-12);
  near(before.rho*(before.u-head),after.rho*(after.u-head),1e-8);
  near(before.p+before.rho*(before.u-head)**2,after.p+after.rho*(after.u-head)**2,1e-6);
  const fan=event.right,inner=tubeContactState(event,fan.tail);
@@ -195,7 +212,7 @@ test('A stationary two-gas contact with uniform pressure remains in equilibrium'
 
 test('Example 7–12 gives the reflected-shock table and wall/contact trajectories',()=>{
  const d=calculate('tube',{...base,tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,p1:100,T1:300,T4:300});
- const {reflected,wallTime,contactTime}=d.result;
+ const {reflected,wallTime,contactTime,incident,gamma,R}=d.result;
  near(reflected.mach,2.09165,1e-5);
  near(reflected.pressureRatio,4.9375,1e-8);
  near(reflected.T,1387.588,.001);
@@ -205,6 +222,9 @@ test('Example 7–12 gives the reflected-shock table and wall/contact trajectori
  assert.equal(rows[pressureIndex+1].unit,'T₅/T₂');
  near(rows[pressureIndex+1].value,1.76339285714,1e-8);
  near(rows[pressureIndex+1].value,reflected.T/d.result.incident.T2,1e-10);
+ assert.equal(rows.find(row=>row.label==='Mach behind reflected shock · laboratory').value,0);
+ near(rows.find(row=>row.label==='Mach behind reflected shock · relative to upstream gas').value,
+  Math.abs(incident.u)/Math.sqrt(gamma*R*reflected.T),1e-12);
  const line=d.chart.series.find(s=>s.name==='Reflected shock');
  assert.deepEqual(line.points[0],[6,wallTime*1000]);
  near(line.points[1][0],d.result.incident.u*contactTime,1e-10);

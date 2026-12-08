@@ -87,6 +87,13 @@ export function solveTube(raw){
   shockSpeed:relativeShockSpeed+initialVelocity}};
 }
 
+export function postShockMachRows(label,upstreamVelocity,downstreamVelocity,downstreamSoundSpeed){
+ return [
+  [`${label} · laboratory`,Math.abs(downstreamVelocity)/downstreamSoundSpeed],
+  [`${label} · relative to upstream gas`,Math.abs(downstreamVelocity-upstreamVelocity)/downstreamSoundSpeed]
+ ];
+}
+
 export function tubeExpansionSound(incident,gamma,xi){
  return (2*incident.a4+(gamma-1)*(incident.initialVelocity-xi))/(gamma+1);
 }

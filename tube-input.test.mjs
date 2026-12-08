@@ -78,6 +78,9 @@ test('Example 7–7 translates wave trajectories and reports laboratory velociti
  near(h.value,r.shockSpeed*(r.u-r.initialVelocity)/1000);
  const mach=moving.rows.find(row=>row.label==='Gas Mach behind shock · laboratory');
  near(mach.value,Math.abs(r.u)/Math.sqrt(x.gamma*x.R*r.T2));
+ const upstreamMach=d=>d.rows.find(row=>row.label==='Gas Mach behind shock · relative to upstream gas').value;
+ near(upstreamMach(moving),Math.abs(r.u-r.initialVelocity)/Math.sqrt(x.gamma*x.R*r.T2));
+ near(upstreamMach(moving),upstreamMach(still));
  const plots=plotOptions(moving,.001);
  const velocity=plots.find(o=>o.key==='tube-profile-u').chart.series[0].points;
  near(velocity[0][1],-200);near(velocity.at(-1)[1],-200);

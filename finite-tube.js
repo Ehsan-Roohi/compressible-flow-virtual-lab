@@ -3,7 +3,7 @@ import {gas, positive, requireValue} from './numerics.js';
 import {normalShock,state} from './physics.js';
 import {pistonShockJump,solvePistonShocks} from './piston-shocks.js?v=20261121-piston-menu';
 import {solveValveClosure} from './valve-closure.js';
-import {solveTube,tubeExpansionSound,tubeSimilarityProfile,tubeShockSpeedMode} from './tube-input.js?v=20261206-specified-shock-speed';
+import {solveTube,tubeExpansionSound,tubeSimilarityProfile,tubeShockSpeedMode,postShockMachRows} from './tube-input.js?v=20261208-tube-mach-frames';
 import {endSelection,hasOpenEnd,closedEnd} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
 import {solveTubeContact,tubeContactState} from './tube-contact.js?v=20261201-full-two-gas-tube';
 import {mixedTubeFace,simulateMixedTube} from './tube-multigas.js?v=20261201-full-two-gas-tube';
@@ -251,7 +251,8 @@ export function solveFiniteTube(raw){
   ['Incident shock speed',incident.shockSpeed,'m/s'],['Incident pressure ratio',incident.p2p1,'p₂/p₁'],
   ['Incident temperature ratio',incident.T2/x.T1,'T₂/T₁'],
   ['Incident density ratio',incident.rho2/(x.p1*1000/(R*x.T1)),'ρ₂/ρ₁'],
-  ['Contact surface speed',incident.u,'m/s'],['Mach behind incident shock · laboratory',incident.u/Math.sqrt(gamma*R*incident.T2)],
+  ['Contact surface speed',incident.u,'m/s'],
+  ...postShockMachRows('Mach behind incident shock',incident.initialVelocity,incident.u,Math.sqrt(gamma*R*incident.T2)),
   ['Initial gas velocity · laboratory',incident.initialVelocity,'m/s'],
   ['Gas velocity behind incident shock',incident.u,'m/s'],
   ...(specifiedShockSpeed?[['Pressure behind incident shock',incident.p/1000,'kPa']]:[]),
@@ -261,6 +262,7 @@ export function solveFiniteTube(raw){
    ['Reflected shock speed · upstream',reflected.speed,'m/s'],['Reflected shock Mach · relative to zone 2',reflected.mach],
    ['Reflected pressure ratio',reflected.pressureRatio,'p₅/p₂'],
    ['Reflected temperature ratio',reflected.temperatureRatio,'T₅/T₂'],
+   ...postShockMachRows('Mach behind reflected shock',incident.u,0,Math.sqrt(gamma*R*reflected.T)),
    ['Pressure behind reflected shock',reflected.p/1000,'kPa'],
    ['Temperature behind reflected shock',reflected.T,'K']
   ]:[]),
@@ -288,7 +290,9 @@ export function solveFiniteTube(raw){
     const {before,after}=wave;
     const dh0=(before.gamma/(before.gamma-1)*(after.p/after.rho-before.p/before.rho)+(after.u**2-before.u**2)/2)/1000;
     if(wave.type==='Shock')return [
-     [`${side} shock speed`,wave.head,'m/s'],[`${side} shock · Δh₀`,dh0,'kJ/kg']
+     [`${side} shock speed`,wave.head,'m/s'],
+     ...postShockMachRows(`${side} Mach behind shock`,before.u,after.u,Math.sqrt(before.gamma*after.p/after.rho)),
+     [`${side} shock · Δh₀`,dh0,'kJ/kg']
     ];
     return [
      [`${side} expansion head speed`,wave.head,'m/s'],[`${side} expansion tail speed`,wave.tail,'m/s'],
