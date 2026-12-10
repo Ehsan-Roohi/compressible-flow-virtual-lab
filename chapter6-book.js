@@ -17,7 +17,7 @@ function entry(number,title,note,preset,lab='wall'){
 }
 
 export const supercriticalSpikeExample={
- value:'supercritical-spike-inlet',lab:'wall',label:'Supercritical spike inlet',
+ value:'supercritical-spike-inlet',lab:'wall',label:'2D planar spike inlet',
  note:'Air at Mach 3, 50 kPa and 260 K enters a symmetric 10° spike inlet. The total cowl area is 0.10 m² and the total area at the internal normal shock is 0.12 m². Find the mass flow and the stagnation-pressure ratio across the normal shock.',
  inputs:{...multiRampProblemPreset,...air,...spikeInletGeometry,inletTerminal:spikeInletMode,
   M1:3,p1:50,T1:260,bookExample:'supercritical-spike-inlet'},

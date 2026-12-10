@@ -320,7 +320,7 @@ function experimentInputs(id,x={}){
    options:['Wall reflections','Compression only','Normal shock',spikeInletMode],optionLabels:{'Normal shock':'Ramps + terminal shock'}};
   if(x.inletTerminal===spikeInletMode)return [solution,
    {...input('spikeHalfAngle','Spike half-angle',spikeInletGeometry.spikeHalfAngle,.01,45,.01,'°'),geometrySetting:true},
-   {...input('spikeCowlArea','Total cowl inlet area A₂',spikeInletGeometry.spikeCowlArea,.000001,10000,.001,'m²'),geometrySetting:true},
+   {...input('spikeCowlArea','Cowl inlet area normal to region 2 flow, A₂',spikeInletGeometry.spikeCowlArea,.000001,10000,.001,'m²'),geometrySetting:true},
    {...input('spikeShockArea','Total area at the shock A₃ = A₄',spikeInletGeometry.spikeShockArea,.000001,10000,.001,'m²'),geometrySetting:true},
    M('M1',3),T,P,g];
   const flow=x.inletFlowSide??inletFlowSides[0],lower=flow!==inletFlowSides[0],independent=lower&&x.inletLowerDefinition===inletLowerDefinitions[1],reference=flow!=='Flow below wedge'||!independent;

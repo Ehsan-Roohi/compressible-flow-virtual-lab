@@ -42,7 +42,7 @@ import {isWallCornerReflection,wallCornerReflectionExample,wallCornerReflectionM
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261205-wall-corner-reflection';
 import {trackingInspectionHTML,inspectableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingCoordinate,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261210-reflected-local-state';
 import {probeTracking} from './wave-tracker-graphics.js?v=20261210-reflection-schematic';
-import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult,regularObliqueReflectionExamples,supercriticalSpikeExample} from './chapter6-book.js?v=20261207-supercritical-spike';
+import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult,regularObliqueReflectionExamples,supercriticalSpikeExample} from './chapter6-book.js?v=20261210-planar-spike';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
 import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261205-airfoil-wave-ratios';
 import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
@@ -60,7 +60,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261210-reflected-local-state';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261210-planar-spike';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261210-reflection-schematic';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -328,7 +328,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261210-reflected-local-state',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261210-planar-spike',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1674,6 +1674,12 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
    <table aria-label="Critical Mach number comparison"><thead><tr><th scope="col">Method</th><th scope="col">M<sub>cr</sub></th><th scope="col">C<sub>p,cr</sub></th></tr></thead>
    <tbody>${d.result.corrections.map(({method,mach,pressureCoefficient})=>`<tr><th scope="row">${method}</th><td>${fmt(mach)}</td><td>${fmt(pressureCoefficient)}</td></tr>`).join('')}</tbody></table></div>`;
  }else $('results').innerHTML=results.map(renderRow).join('');
+ if(d.result.spikeInlet) {
+  $('results').insertAdjacentHTML('beforeend',`<p class="control-hint"><math display="block">
+   <mover accent="true"><mi>m</mi><mo>˙</mo></mover><mo>=</mo>
+   <msub><mi>ρ</mi><mn>2</mn></msub><msub><mi>V</mi><mn>2</mn></msub><msub><mi>A</mi><mn>2</mn></msub>
+  </math></p>`);
+ }
  if(d.result.channelHeightDesign){
   const ranges=d.result.channelHeightDesign.ranges.map(({min,max})=>
    `${displayValue(min,'m',6)}–${measure(max,'m',6)}`).join(', ');
