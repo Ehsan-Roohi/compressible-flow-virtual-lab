@@ -20,7 +20,7 @@ import {airfoilDrawing} from './airfoil-graphics.js?v=20261121-airfoil-local-fie
 import {flowArrow,axialFlowArrow} from './flow-arrows.js';
 import {coneGeometry} from './cone-probe.js?v=20261110-cone-conditions';
 import {diagramFontFamily,diagramFontStyle} from './diagram-font.js?v=20261109-wedge-cone';
-import {cornerDrawing,cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261210-wide-expansion';
+import {cornerDrawing,cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261210-expansion-streamline-spacing';
 import {regionLabelPosition,calloutSlot} from './region-labels.js?v=20261109-wedge-cone';
 import {readableSceneLabels} from './scene-labels.js?v=20261112-diagram-labels';
 import {rad,deg,linspace,prandtlMeyer} from './physics.js?v=20261110-rayleigh-audit';

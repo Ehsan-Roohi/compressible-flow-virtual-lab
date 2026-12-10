@@ -48,3 +48,18 @@ test('Wide fans, wall geometry, and all contour sectors remain inside the view',
   }
  }
 });
+
+test('Expansion streamlines have uniform inlet spacing without near-wall duplicates',()=>{
+ for(const M1 of [1,2,8,20])for(const theta of [0,15,75,95]){
+  const x={...defaults('wall'),wallShape:'Expansion corner',M1,theta};
+  if(theta>=inputDefinitions('wall',x).find(f=>f.key==='theta').max)continue;
+  for(const wallSide of ['Gas above wall','Gas below wall']){
+   const d=calculate('wall',{...x,wallSide}),v=sceneSVG(d.scene,d.inputs);
+   const lines=[...v.svg.matchAll(/data-streamline="expansion" points="([^"]+)"/g)];
+   assert.equal(lines.length,5);
+   const heights=lines.map(match=>Number(match[1].split(' ')[0].split(',')[1]));
+   const spacings=heights.slice(1).map((height,i)=>Math.abs(height-heights[i]));
+   assert.ok(spacings.every(spacing=>spacing>=20&&Math.abs(spacing-spacings[0])<1e-8));
+  }
+ }
+});

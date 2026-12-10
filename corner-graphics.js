@@ -127,18 +127,10 @@ function expansionDrawing(s,inputs,{txt,line,poly,shade,fmt}){
  const exponent=(g+1)/(2*(g-1));
  const inside=([px,py])=>px>=left-1e-8&&px<=right+1e-8&&py>=top-1e-8&&py<=bottom+1e-8;
  const cappedRadius=Math.hypot(right-left,bottom-top)*2;
- const headReach=distance(head);
- const heights=new Set([.18,.38,.58,.78,.93].map(f=>(y-top)*f));
- for(const fraction of [.025,.15,.38,.65,.9])heights.add(headReach*Math.sin(head)*fraction);
- // Include a near-wall streamline that can turn through the complete fan
- // when its finite expansion fits inside the drawing.
- const tailReach=distance(tail),tailRatio=Math.exp(exponent*Math.log(samples.at(-1).tr));
- if(tailRatio>0){
-  const h=.55*tailReach*tailRatio*Math.sin(head);
-  if(h>=.15)heights.add(h);
- }
- for(const h of [...heights].sort((a,b)=>a-b)){
-  if(h<.15||h>y-top)continue;
+ // Place the five inlet streamlines at equal intervals across the view.
+ // Each subsequently follows its analytical expansion curve.
+ const heights=linspace(.1*(y-top),.9*(y-top),5);
+ for(const h of heights){
   const r0=h/Math.sin(head),first=at(head,r0);
   const points=[[left,y-h]];
   if(first[0]>=right||!inside(first))points.push([right,y-h]);
