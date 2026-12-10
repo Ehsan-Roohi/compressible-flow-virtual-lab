@@ -5,12 +5,13 @@ export const wallPresets={
  'Expansion corner':[{angle:-15,length:1}],
  'Custom wall':[{angle:8,length:1},{angle:12,length:.6},{angle:0,length:.4}]
 };
-export function wallGeometry(x){
+export function wallGeometry(x,{analyticalCorner=false}={}){
  const segments=x.wallSegments??wallPresets[x.wallShape??'Compression ramp'];
  requireValue(Array.isArray(segments)&&segments.length>=1&&segments.length<=8,'Use 1–8 wall segments.');
  requireValue(['Gas above wall','Gas below wall'].includes(x.wallSide??'Gas above wall'),'Choose the gas side of the wall.');
  let p={x:0,y:0};const panels=segments.map((s,i)=>{
-  requireValue(finite(s.angle,s.length)&&Math.abs(s.angle)<75&&s.length>=.01&&s.length<=100,'Each segment requires |angle| < 75° and 0.01 ≤ length ≤ 100 m.');
+  if(analyticalCorner)requireValue(finite(s.angle,s.length)&&Math.abs(s.angle)<180&&s.length>0,'A single convex wall corner requires a turn below 180°.');
+  else requireValue(finite(s.angle,s.length)&&Math.abs(s.angle)<75&&s.length>=.01&&s.length<=100,'Each segment requires |angle| < 75° and 0.01 ≤ length ≤ 100 m.');
   const theta=rad(s.angle),a=p,b={x:a.x+s.length*Math.cos(theta),y:a.y+s.length*Math.sin(theta)};p=b;
   return {id:String(i+2),a,b,theta,length:s.length};
  });return {panels,points:[{x:0,y:0},...panels.map(p=>p.b)],end:p.x,side:x.wallSide??'Gas above wall'};

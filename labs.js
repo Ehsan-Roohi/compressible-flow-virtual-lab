@@ -31,7 +31,7 @@ import {solveRegularChannel,regularChannelPlots} from './regular-channel.js?v=20
 import {solveChannelMOC,mocProfilePlots} from './channel-moc.js?v=20261120-wall-methods';
 import {fittedShockFanSlipLayer} from './channel-moc-shocks.js?v=20261120-moc-slip-angle';
 import {solveWaveChannel} from './wave-channel.js?v=20261109-wedge-cone';
-import {solveWaveWall,wallPlots,wallGeometry} from './wave-wall.js?v=20261120-single-wall';
+import {solveWaveWall,wallPlots,wallGeometry} from './wave-wall.js?v=20261210-wide-expansion';
 import {solveAirfoil,airfoilPlots} from './airfoil.js?v=20261121-airfoil-forces';
 import {compareCriticalMach,criticalMachMethods,solveCriticalMach} from './critical-mach.js?v=20261124-critical-mach-comparison';
 import {automaticPressure,manualPressure,resolveCriticalPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -41,11 +41,15 @@ import {expandedInput,validateMachInputs} from './input-ranges.js?v=20261109-wed
 import {gasInputFields,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolume,controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {externalJet} from './jet.js?v=20261109-wedge-cone';
-import * as p from './physics.js?v=20261208-expansion-pressure-input';
+import * as p from './physics.js?v=20261210-wide-expansion';
 import {cone} from './cone.js?v=20261109-wedge-cone';
 import {coneLimits} from './cone-limits.js?v=20261109-wedge-cone';
 const input=(key,label,value,min,max,step=1,unit='')=>({key,label,value,min,max,step,unit});
 const expansionCornerInputs={angle:'Turn angle',pressure:'Static pressure ratio'};
+export function expansionAngleLimit(x){
+ const M=x.M1??2,g=x.gamma??1.4;
+ return Number.isFinite(M)&&M>=1&&Number.isFinite(g)&&g>1?p.deg(p.expansionTurnLimit(M,g)):undefined;
+}
 const nozzleMocTargetFields={
  [nozzleMocTargets.mach]:'mocExitMach',
  [nozzleMocTargets.pressure]:'mocExitPressureRatio',
@@ -160,7 +164,7 @@ export const labs={
  {key:'wallSegments',label:'Wall segments',type:'wall-segments',value:[{angle:12,length:1}]},M('M1',3),T,P,g
  ],model:'Steady 2D piecewise wall · weak attached shocks and centered expansions · horizontal inlet',equation:'δᵢ = θᵢ − θᵢ₋₁ · ν₂ − ν₁ = |δ| for expansion',limitations:'Local surface marching stops at the first sampled wave intersection or encounter with a later wall. Subsequent reflected waves, detached shocks and subsonic continuation are not solved. Lengths are actual segment lengths in metres; angles are signed absolute directions from horizontal. Gas side reverses compression/expansion selection.'},
  oblique:{chapter:6,title:'Oblique shock wave',tag:'COMPRESSION CORNER',description:'Change the wedge angle and watch the shock geometry and post-shock state respond.',inputs:[M('M1',3),input('theta','Ramp turn angle θ',15,0,40,.1,'°'),g,{key:'branch',label:'Shock branch',value:'weak',options:['weak','strong']}],model:'Attached, two-dimensional oblique shock · uniform downstream region',equation:'tan θ = 2 cot β (M₁² sin²β − 1) / [M₁²(γ + cos 2β) + 2]',limitations:'The attached-shock limit is checked. Detached-shock geometry is not approximated by a normal line.'},
- expansion:{chapter:6,title:'Prandtl–Meyer expansion',tag:'CENTERED EXPANSION FAN',description:'Turn a supersonic flow away from a wall through an isentropic expansion fan.',inputs:[M('M1',2),input('theta','Expansion turn angle θ',15,0,60,.1,'°'),g],model:'Steady, isentropic, centered expansion · calorically perfect gas',equation:'ν(M₂) = ν(M₁) + |θ|   ·   p₀₂ = p₀₁',limitations:'The infinite-Mach expansion limit is enforced. Displayed rays sample the continuous analytical fan.'},
+ expansion:{chapter:6,title:'Prandtl–Meyer expansion',tag:'CENTERED EXPANSION FAN',description:'Turn a supersonic flow away from a wall through an isentropic expansion fan.',inputs:[M('M1',2),input('theta','Expansion turn angle θ',15,0,expansionAngleLimit({M1:2,gamma:1.4}),.1,'°'),g],model:'Steady, isentropic, centered expansion · calorically perfect gas',equation:'ν(M₂) = ν(M₁) + |θ|   ·   p₀₂ = p₀₁',limitations:'The infinite-Mach expansion limit is enforced. Displayed rays sample the continuous analytical fan.'},
  collision:{chapter:6,title:'Wave Interaction',tag:'PRESSURE · DIRECTION · SLIP LINE',description:'Solve opposing or same-direction shock interactions, including reflected expansion fans. Set the corner geometry and inspect the direct two-shock interaction.',inputs:[
  {key:'interactionType',label:'Interaction type',value:'Opposing shocks',options:['Opposing shocks','Same-direction shocks']},
  {key:'geometryMode',label:'Geometry mode',value:'Custom geometry',options:['Custom geometry']},
@@ -354,7 +358,7 @@ function experimentInputs(id,x={}){
   return labs.wall.inputs.filter(f=>!['wallCornerRampAngle','wallCornerUpperAngle'].includes(f.key)&&(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall'&&!byPressure)&&(f.key!=='cornerView'||x.wallShape!=='Custom wall'&&!spatial)&&(f.key!=='branch'||x.wallShape==='Compression ramp')&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&
    (f.key!=='expansionCornerInput'||expansionCorner)&&(f.key!=='expansionPressureRatio'||byPressure)&&
    (f.key!=='channelHeightInput'||heightDesign)&&(f.key!=='channelHeight'||!fromReflections)&&
-   (f.key!=='targetShockReflections'||fromReflections)&&(f.key!=='wallSide'||!channel)).map(f=>f.key==='theta'?{...f,label:x.wallShape==='Expansion corner'?'Expansion turn angle':'Ramp turn angle',max:x.wallShape==='Expansion corner'?60:40}:f.key==='wallSegments'?{...f,label:channel?'Lower wall segments':'Wall segments'}:f);
+   (f.key!=='targetShockReflections'||fromReflections)&&(f.key!=='wallSide'||!channel)).map(f=>f.key==='theta'?{...f,label:x.wallShape==='Expansion corner'?'Expansion turn angle':'Ramp turn angle',max:expansionCorner?expansionAngleLimit(x):40}:f.key==='wallSegments'?{...f,label:channel?'Lower wall segments':'Wall segments'}:f);
  }
  if(id==='airfoil')return labs.airfoil.inputs.filter(f=>{
   const flat=['Flat plate','Bent flat plate','Connected flat plates'].includes(x.airfoilShape),custom=x.airfoilShape==='Custom panels',angles=x.geometryInput==='Angles & lengths';
@@ -394,7 +398,8 @@ function experimentInputs(id,x={}){
   const unused=x.velocityInput==='Flow speed'?'M1':'inletSpeed';
   return labs.normal.inputs.filter(f=>f.key!==unused);
  }
- if(id!=='nozzle')return ['oblique','expansion'].includes(id)?[...labs[id].inputs,cornerView]:labs[id].inputs;
+ if(id==='expansion')return [...labs.expansion.inputs.map(f=>f.key==='theta'?{...f,max:expansionAngleLimit(x)}:f),cornerView];
+ if(id!=='nozzle')return id==='oblique'?[...labs[id].inputs,cornerView]:labs[id].inputs;
  x=normalizeNozzleSolveMode(x);
  const type=x.nozzleType??'Converging–diverging';
  const cd=type==='Converging–diverging';
@@ -741,13 +746,14 @@ export function calculate(id,x,publishedPressure){
   const cornerKind=x.wallShape==='Compression ramp'?'oblique':'expansion';
   const d=calculate(cornerKind,{...x,theta:x.theta??Math.abs(x.wallSegments?.[0]?.angle??12),alpha:0});
   const theta=d.inputs.theta,side=x.wallSide==='Gas below wall'?-1:1,turn=side*(cornerKind==='oblique'?theta:-theta),ratios=d.result;
-  const s1={...p.state(x.M1,x.T1,x.p1*1000,g,R),theta:0},s2={...p.state(ratios.M2,x.T1*ratios.T,x.p1*1000*ratios.p,g,R),theta:p.rad(turn)},geometry=wallGeometry({...x,wallSegments:[{angle:turn,length:x.wallSegments?.[0]?.length??1}]});
+  const s1={...p.state(x.M1,x.T1,x.p1*1000,g,R),theta:0},s2={...p.state(ratios.M2,x.T1*ratios.T,x.p1*1000*ratios.p,g,R),theta:p.rad(turn)};
   const ramp=cornerKind==='oblique';
+  const geometry=ramp||theta<180?wallGeometry({...x,wallSegments:[{angle:turn,length:x.wallSegments?.[0]?.length??1}]},{analyticalCorner:!ramp}):null;
   if(ramp){
    s1.normalMach=s1.M*Math.sin(ratios.beta);
    s2.normalMach=s2.M*Math.sin(ratios.beta-p.rad(theta));
   }
-  const result={...ratios,simpleCorner:true,cornerKind,s1,regions:{1:s1,2:s2},geometry,panels:[{...geometry.panels[0],state:s2}],waves:[],gamma:g,R};
+  const result={...ratios,simpleCorner:true,cornerKind,s1,regions:{1:s1,2:s2},geometry,panels:geometry?[{...geometry.panels[0],state:s2}]:[],waves:[],gamma:g,R};
   const properties=[['Mach',z=>z.M,''],['Pressure',z=>z.p/1000,'kPa'],['Temperature',z=>z.T,'K'],['Density',z=>z.rho,'kg/m³'],['Speed',z=>z.u,'m/s'],['Flow angle',z=>p.deg(z.theta),'°'],['Stagnation pressure',z=>z.p0/1000,'kPa'],['Stagnation temperature',z=>z.T0,'K']];
   if(ramp)properties.splice(1,0,['Mach normal to shock',z=>z.normalMach,'']);
   const dimensionalRows=Object.entries(result.regions).flatMap(([n,z])=>properties.map(([label,value,unit])=>({...row(`Region ${result.regionLabels?.[n]??n} · ${label}`,value(z),unit),panel:'wall'})));
@@ -764,7 +770,8 @@ export function calculate(id,x,publishedPressure){
    row('Downstream stagnation temperature',s2.T0,'K'),
    row('Entropy rise Δs',R*ratios.ds_R,'J/(kg·K)'),
   ]:d.rows;
-  return {...d,id:'wall',inputs:{...x,theta},result,rows:[...summaryRows,...dimensionalRows],shockDetails,scene:{...d.scene,mirrorCorner:side<0}};
+  return {...d,id:'wall',inputs:{...x,theta},result,rows:[...summaryRows,...dimensionalRows],shockDetails,scene:{...d.scene,mirrorCorner:side<0},
+   notice:geometry?d.notice:'Analytical expansion states only. A single convex wall cannot turn through 180° or more.'};
  }
  // Chapter 6 uses horizontal incident flow; discard legacy saved incidence.
  if(['oblique','expansion','collision'].includes(id)){x={...x};delete x.alpha;}
@@ -840,6 +847,7 @@ export function calculate(id,x,publishedPressure){
   }else{
    result.mu1=p.deg(Math.asin(1/x.M1));
    result.mu2=p.deg(Math.asin(1/result.M2));
+   rows.unshift(row('Maximum expansion turn (M₂ → ∞)',expansionAngleLimit(x),'°'));
   }
   rows.push(row('Speed ratio',(result.M2/x.M1)*Math.sqrt(result.T),'u₂/u₁'));
   checks={turning:Math.abs(result.residual??0)};
@@ -991,6 +999,10 @@ export function calculate(id,x,publishedPressure){
   let config={...x,gamma:g,R},reference,domainNote;
   if(derivedWall){
    reference=calculate(id,{...x,channelSolver:'Shock–Expansion'});
+   if(x.wallShape==='Expansion corner'&&(reference.result.effectiveTurn>=75||reference.result.M2>=50)){
+    const limit='The spatial characteristic solver is outside its wall-angle or Mach range. Showing the analytical Prandtl–Meyer fan and states.';
+    return {...reference,inputs:{...reference.inputs,channelSolver:x.channelSolver},notice:[limit,reference.notice].filter(Boolean).join(' ')};
+   }
    ({config,note:domainNote}=wallMethodDomain(config,reference.result));
   }
   const channel=config.wallShape==='Custom wall'&&config.boundaryMode==='Channel';

@@ -20,7 +20,7 @@ import {airfoilDrawing} from './airfoil-graphics.js?v=20261121-airfoil-local-fie
 import {flowArrow,axialFlowArrow} from './flow-arrows.js';
 import {coneGeometry} from './cone-probe.js?v=20261110-cone-conditions';
 import {diagramFontFamily,diagramFontStyle} from './diagram-font.js?v=20261109-wedge-cone';
-import {cornerDrawing,cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261120-compression-regions';
+import {cornerDrawing,cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261210-wide-expansion';
 import {regionLabelPosition,calloutSlot} from './region-labels.js?v=20261109-wedge-cone';
 import {readableSceneLabels} from './scene-labels.js?v=20261112-diagram-labels';
 import {rad,deg,linspace,prandtlMeyer} from './physics.js?v=20261110-rayleigh-audit';
@@ -190,7 +190,7 @@ if(s.comparison){
    if(s.mirrorCorner){const mirroredMask=mirror(mask);for(const cell of densityCells)cell.mask=mirroredMask;}
   }
   inner+=s.mirrorCorner?`<g transform="translate(0 300) scale(1 -1)">${view.inner.replace(/<text ([^>]*?)x="([^"]+)" y="([^"]+)"([^>]*)>/g,(_,pre,x,y,post)=>`<text ${pre}x="${x}" y="${y}"${post} transform="translate(${x} ${y}) scale(1 -1) translate(${-Number(x)} ${-Number(y)})">`)}</g>`:view.inner;label=view.label;meta=view.meta;
-  if(inputs.cornerView==='Textbook schematic')field=null;
+  if(view.fieldUnavailable||inputs.cornerView==='Textbook schematic')field=null;
  }
  else if(s.kind==='nozzle'){
   const a=s.points,scale=104/Math.max(...a.map(z=>z.h)),top=a.map(z=>[35+570*z.x,150-scale*z.h]),bottom=a.map(z=>[35+570*z.x,150+scale*z.h]);

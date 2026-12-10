@@ -20,7 +20,7 @@ import {wallPlots} from './wave-wall.js?v=20261109-wedge-cone';
 import {activeChapter6WallGeometry} from './chapter6-book.js?v=20261207-supercritical-spike';
 import {airfoilPlots} from './airfoil.js?v=20261128-lab-axes';
 import {sonicRelations} from './reference-relations.js?v=20261109-wedge-cone';
-import {linspace,deg,rad,isentropic,isentropicRelations,state,normalShock,obliqueShock,expansion,rayleighRatios,fannoRatios,linearAirfoil} from './physics.js';
+import {linspace,deg,rad,isentropic,isentropicRelations,state,normalShock,obliqueShock,expansion,rayleighRatios,fannoRatios,linearAirfoil} from './physics.js?v=20261210-wide-expansion';
 const finiteMaps=new WeakMap();
 const withSampleFamily=(plots,sampleFamily)=>plots.map(plot=>({...plot,sampleFamily}));
 function finiteMapOptions(r){
@@ -88,7 +88,11 @@ function basePlotOptions(d,time=.001){
  }else if(id==='oblique'||id==='expansion'){
   let samples,xlabel;
   if(id==='oblique'){xlabel='Flow turn θ (°)';samples=linspace(0,deg(r.thetaMax)*(1-1e-8),121).map(t=>[t,obliqueShock(x.M1,rad(t),g,x.branch)]);}
-  else{xlabel='Flow turn θ (°)';samples=linspace(0,Math.max(r.effectiveTurn??x.theta,.001),121).map(t=>[t,expansion(x.M1,rad(t),g)]);}
+  else{
+   xlabel='Flow turn θ (°)';
+   const selected=r.effectiveTurn??x.theta,end=Math.max(selected,.001);
+   samples=linspace(0,end,121).map((t,i)=>[t,i===120&&end===selected?r:expansion(x.M1,rad(t),g)]);
+  }
   if(id==='oblique')add('beta','Shock angle',xlabel,'β (°)',samples.map(([t,s])=>[t,deg(s.beta)]));
   family('wave-',xlabel,samples,[['M','Downstream Mach','M₂',s=>s.M2],['p','Pressure ratio','p₂/p₁',s=>s.p],['T','Temperature ratio','T₂/T₁',s=>s.T],['rho','Density ratio','ρ₂/ρ₁',s=>s.rho],['p0','Stagnation-pressure recovery','p₀₂/p₀₁',s=>s.p0]]);
   add('wave-speed','Speed ratio',xlabel,'u₂/u₁',samples.map(([t,z])=>[t,z.M2/x.M1*Math.sqrt(z.T)]));

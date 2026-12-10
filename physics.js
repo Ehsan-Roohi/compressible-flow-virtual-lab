@@ -18,7 +18,26 @@ export function obliqueShock(M,theta,g=1.4,branch='weak'){
  let beta=root.value,Mn=Math.max(1,M*Math.sin(beta)),n=normalShock(Mn,g);return {...n,M2:n.M2/Math.sin(beta-theta),beta,theta,thetaMax:lim.theta,branch,residual:root.residual,iterations:root.iterations};
 }
 export function prandtlMeyer(M,g=1.4){gas(g);requireValue(finite(M)&&M>=1,'Prandtl–Meyer flow requires M ≥ 1.');let z=Math.sqrt(M*M-1);return Math.sqrt((g+1)/(g-1))*Math.atan(Math.sqrt((g-1)/(g+1))*z)-Math.atan(z);}
-export function expansion(M,theta,g=1.4){gas(g);requireValue(finite(theta)&&theta>=0,'Expansion turn must be nonnegative.');let nu1=prandtlMeyer(M,g),target=nu1+theta,max=(Math.sqrt((g+1)/(g-1))-1)*Math.PI/2;requireValue(target<max,'Turn reaches the infinite-Mach expansion limit.','expansion-limit');let hi=Math.max(2,M*2);while(prandtlMeyer(hi,g)<target&&hi<1e8)hi*=2;let root=bisect(m=>prandtlMeyer(m,g)-target,M,hi),M2=root.value,t=isentropic(M,g).T0T/isentropic(M2,g).T0T;return {M2,T:t,p:t**(g/(g-1)),rho:t**(1/(g-1)),p0:1,nu1,nu2:target,residual:root.residual,iterations:root.iterations};}
+export function expansionTurnLimit(M,g=1.4){
+ const nu1=prandtlMeyer(M,g);
+ return (Math.sqrt((g+1)/(g-1))-1)*Math.PI/2-nu1;
+}
+export function expansion(M,theta,g=1.4){
+ gas(g);requireValue(finite(theta)&&theta>=0,'Expansion turn must be nonnegative.');
+ const nu1=prandtlMeyer(M,g),limit=expansionTurnLimit(M,g),remaining=limit-theta;
+ requireValue(remaining>0,`Turn must be less than ${deg(limit).toFixed(6)}° (infinite-Mach expansion limit).`,'expansion-limit');
+ // Evaluate ν∞ − ν(M) directly, so the inverse stays accurate close to the limit.
+ const c=Math.sqrt((g+1)/(g-1));
+ const residual=mach=>{
+  const z=Math.sqrt(mach*mach-1);
+  return remaining-(c*Math.atan(c/z)-Math.atan(1/z));
+ };
+ let hi=Math.max(2,M*2);
+ while(residual(hi)<0)hi*=2;
+ const root=theta===0?{value:M,residual:0,iterations:0}:bisect(residual,M,hi,{ftol:Math.min(1e-12,remaining*1e-10)});
+ const M2=root.value,t=isentropic(M,g).T0T/isentropic(M2,g).T0T;
+ return {M2,T:t,p:t**(g/(g-1)),rho:t**(1/(g-1)),p0:1,nu1,nu2:nu1+theta,residual:root.residual,iterations:root.iterations};
+}
 export function expansionFromPressureRatio(M,ratio,g=1.4){
  const nu1=prandtlMeyer(M,g);
  requireValue(finite(ratio)&&ratio>0&&ratio<=1,'For an expansion, the downstream-to-upstream static pressure ratio p₂/p₁ must be greater than 0 and at most 1.');

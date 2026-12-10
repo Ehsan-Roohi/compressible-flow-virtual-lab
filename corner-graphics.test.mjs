@@ -22,3 +22,29 @@ test('Colored contours are the default, share their rainbow legend palette and r
   const x=defaults(id);assert.equal(x.cornerView,'Analytical contours');const d=calculate(id,x),v=sceneSVG(d.scene,x,.001,'speed');assert.equal(v.field.units,'u/u₁');assert.equal(v.field.palette.length,7);const lo=Math.min(1,d.result.M2/x.M1*Math.sqrt(d.result.T)),hi=Math.max(1,d.result.M2/x.M1*Math.sqrt(d.result.T));assert.ok(Math.abs(v.field.min-lo)<1e-10&&Math.abs(v.field.max-hi)<1e-10);assert.ok(v.svg.includes(v.field.palette[0])&&v.svg.includes(v.field.palette.at(-1)));
  }
 });
+
+test('Wide fans, wall geometry, and all contour sectors remain inside the view',()=>{
+ const area=points=>Math.abs(points.reduce((sum,a,i)=>{
+  const b=points[(i+1)%points.length];
+  return sum+a[0]*b[1]-a[1]*b[0];
+ },0))/2;
+ for(const theta of [75,80,90,95,104])for(const wallSide of ['Gas above wall','Gas below wall']){
+  const x={...defaults('wall'),wallShape:'Expansion corner',M1:2,theta,wallSide},d=calculate('wall',x);
+  for(const q of ['pressure','mach','temperature','density','speed']){
+   const v=sceneSVG(d.scene,d.inputs,0,q);
+   assert.equal(v.field.quantity,q);
+   assert.ok(!/NaN|Infinity|undefined/.test(v.svg));
+   const wall=v.svg.match(/data-corner-wall="true" points="([^"]+)"/)[1].split(' ').map(s=>s.split(',').map(Number));
+   const actual=Math.atan2(wall[2][1]-wall[1][1],wall[2][0]-wall[1][0])*180/Math.PI;
+   assert.ok(Math.abs(actual-theta)<1e-8);
+   if(wallSide==='Gas below wall')assert.match(v.svg,/translate\(0 300\) scale\(1 -1\)/);
+   if(q==='density'){
+    assert.ok(v.densityCells.length>=96);
+    const mask=v.densityCells[0].mask;
+    const fill=v.densityCells.reduce((sum,cell)=>sum+area(cell.points),0);
+    assert.ok(Math.abs(fill-area(mask))<1e-6,'Contour cells tile the gas domain');
+    for(const cell of v.densityCells)for(const [x,y]of cell.points)assert.ok(x>=0&&x<=640&&y>=0&&y<=300);
+   }
+  }
+ }
+});

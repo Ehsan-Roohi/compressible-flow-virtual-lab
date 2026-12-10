@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {spawnSync} from 'node:child_process';
-import {calculate,defaults,inputDefinitions,chapters} from './labs.js';import {obliqueShock,normalShock,expansion,rad} from './physics.js';import {sceneSVG} from './graphics.js';import {plotOptions} from './plot-options.js';import {calloutSlot} from './region-labels.js';
+import {calculate,defaults,inputDefinitions,chapters} from './labs.js';import {obliqueShock,normalShock,expansion,expansionTurnLimit,prandtlMeyer,deg,rad} from './physics.js';import {sceneSVG} from './graphics.js';import {plotOptions} from './plot-options.js';import {calloutSlot} from './region-labels.js';
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8*Math.max(1,Math.abs(a),Math.abs(b)));
 test('Chapter 6 exposes only geometry and interaction, with both corner calculators inside geometry',()=>{
  assert.deepEqual(chapters.find(c=>c[0]===6)[3],['wall','collision']);
@@ -69,4 +69,37 @@ test('Expansion offers only formula-backed plots and displays both Mach angles w
   assert.ok(plots.every(p=>p.formula&&!p.key.startsWith('wave-dimensional-')&&p.key!=='wave-M'));
   assert.ok(svg.includes('μ₁ = 30')&&svg.includes('μ₂ = 22.63'));assert.ok(!svg.includes('<circle'));
  }
+});
+
+test('Wide independent expansions obey the gas-dependent infinite-Mach limit',()=>{
+ const x={...defaults('wall'),wallShape:'Expansion corner',M1:2};
+ const field=inputDefinitions('wall',x).find(f=>f.key==='theta');
+ near(field.max,104.0743160370696);
+ near(inputDefinitions('wall',{...x,M1:3}).find(f=>f.key==='theta').max,deg(expansionTurnLimit(3,x.gamma)));
+ for(const theta of [75,80,90,95,104,field.max-1e-7]){
+  const d=calculate('wall',{...x,theta});
+  near(deg(prandtlMeyer(d.result.M2,x.gamma)-prandtlMeyer(x.M1,x.gamma)),theta);
+  near(d.result.regions[2].T0,d.result.regions[1].T0);
+  near(d.result.regions[2].p0,d.result.regions[1].p0);
+  near(d.result.geometry.panels[0].b.x,Math.cos(rad(theta)));
+  near(d.rows.find(r=>r.label==='Maximum expansion turn (M₂ → ∞)').value,field.max);
+  const inverse=calculate('wall',{...x,expansionCornerInput:'Static pressure ratio',expansionPressureRatio:d.result.p});
+  near(inverse.result.effectiveTurn,theta);
+  assert.ok(plotOptions(inverse).length>0);
+ }
+ const nearVacuum=calculate('wall',{...x,expansionCornerInput:'Static pressure ratio',expansionPressureRatio:1e-120});
+ assert.ok(nearVacuum.result.M2>1e10);
+ assert.ok(plotOptions(nearVacuum).length>0);
+ assert.throws(()=>calculate('wall',{...x,theta:105}),/infinite-Mach expansion limit/);
+ for(const channelSolver of ['Method of characteristics','Compare both']){
+  const d=calculate('wall',{...x,theta:95,channelSolver});
+  assert.equal(d.result.simpleCorner,true);
+  assert.match(d.notice,/spatial characteristic solver.*analytical Prandtl–Meyer/);
+ }
+ const wider={...x,fluid:'Custom gas',gamma:1.1,theta:190};
+ const d=calculate('wall',wider);
+ assert.ok(d.result.M2>2);
+ assert.equal(d.result.geometry,null);
+ assert.match(d.notice,/single convex wall/);
+ assert.equal(sceneSVG(d.scene,d.inputs).field,null);
 });
