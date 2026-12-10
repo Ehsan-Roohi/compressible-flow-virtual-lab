@@ -14,7 +14,7 @@ import {uniformDiagramText,backPressureHTML,coefficientHTML} from './diagram-typ
 import {ductSystemSVG,rayleighBoundarySVG} from './duct-system-graphics.js?v=20261114-region-markers';
 import {coneAnnotations} from './cone-annotations.js?v=20261119-cone-clean-diagram';
 import {wedgeDrawing} from './wedge-graphics.js?v=20261205-complete-wedge-view';
-import {trackingDrawing,trackingCoordinates} from './wave-tracker-graphics.js?v=20261205-wall-corner-reflection';
+import {trackingDrawing} from './wave-tracker-graphics.js?v=20261210-reflection-schematic';
 import {wallDrawing} from './wave-wall-graphics.js?v=20261120-wall-methods';
 import {airfoilDrawing} from './airfoil-graphics.js?v=20261121-airfoil-local-field';
 import {flowArrow,axialFlowArrow} from './flow-arrows.js';
@@ -148,7 +148,7 @@ if(s.comparison){
  return {densityCells,label:'Shock–Expansion vs method of characteristics',meta:'Same geometry and color scale · quantitative comparison uses only the common accepted domain',field:fields.length?{...fields[0],...range,note:'Shared range across both accepted fields'}:null,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 330" role="img" aria-label="Two methods on the same geometry">${diagramFontStyle}${cards}</svg>`};
  }let inner='',label='Schematic geometry · analytical states',meta='Ideal gas · no CFD',field=null,nozzleAxial=null,densityCells=null,probe;
  const f=regionalField(s,inputs,quantity);quantity=f.key;const vals=f.values.filter(Number.isFinite),lo=Math.min(...vals),hi=Math.max(...vals),shade=v=>(['oblique','expansion','collision'].includes(s.kind)?cornerContourColor:contourColor)(hi-lo<1e-14?.5:(v-lo)/(hi-lo));if(vals.length)field={quantity,options:f.options,label:f.label??(quantity==='cp'?'Surface pressure coefficient':quantity),units:f.units,min:lo,max:hi,note:f.note};
- const W=640,H=s.kind==='wall'&&s.tracking?trackingCoordinates(s).height:300;
+ const W=640;let H=300;
  if(s.kind==='balance'){
   const H=55,ratio=Math.sqrt(s.A2/s.A1),h1=H/Math.max(1,ratio),h2=h1*ratio;
   inner+=`<defs><pattern id="cvInterior" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9 L9 0" stroke="#ccd3da" stroke-width=".8"/></pattern></defs>`;
@@ -329,7 +329,13 @@ if(s.comparison){
   inner+=poly([[35,92],[X(head),92],[X(head),213],[35,213]],shade(inputs.p4*1000));for(let i=0;i<50;i++){let a=head+(tail-head)*i/50,b=head+(tail-head)*(i+1)/50,xi=(a+b)/(2*time)-(s.initialVelocity??0),sound=2*s.a4/(driverGamma+1)-(driverGamma-1)*xi/(driverGamma+1),pressure=inputs.p4*1000*(sound/s.a4)**(2*driverGamma/(driverGamma-1));inner+=poly([[X(a),92],[X(b),92],[X(b),213],[X(a),213]],shade(pressure)).replace('<polygon ','<polygon data-expansion-band ');}inner+=poly([[X(tail),92],[X(shock),92],[X(shock),213],[X(tail),213]],shade(s.p))+poly([[X(shock),92],[605,92],[605,213],[X(shock),213]],shade(inputs.p1*1000));for(let [x,name,col,dash] of [[head,'head','#7a9a80',''],[tail,'tail','#7a9a80',''],[contact,'contact','#62858e','5 4'],[shock,'shock','#000000','']]){inner+=line(X(x),83,X(x),223,col,1.5,dash)+txt(X(x),name==='contact'?250:69,name,col,9,'middle');}inner+=line(35,92,605,92,'#819783',2)+line(35,213,605,213,'#819783',2)+txt(320,34,`t = ${fmt(time*1000,3)} ms · before wall reflection`,undefined,11,'middle')+txt(320,162,`u₂ = u₃ = ${fmt(s.u)} m/s`,'#ffffff',14,'middle')+txt(35,281,`x = ${fmt(xmin)} m`,undefined,9)+txt(605,281,`x = ${fmt(xmax)} m`,undefined,9,'end');if(s.closedBounds)inner+=line(35,92,35,213,'#20394a',2)+line(605,92,605,213,'#20394a',2);
   if(s.sample!=null)inner+=tubeSampleMark(X(s.sample),92,213);
   label='Analytical similarity field · pressure shading';meta='Expansion fan + uniform regions';}
- else if(s.kind==='wall'){const view=(s.tracking?trackingDrawing:wallDrawing)(s,{txt,line,poly,fmt,quantity,range:inputs.comparisonRange,showOutgoingWaves:/^6[-–](?:[1-9]|1[0-5]|P1[ab])$/.test(inputs.bookExample??''),showCharacteristics:inputs.mocLines!=='Hidden'});inner+=view.inner;label=view.label;meta=view.meta;field=view.field;densityCells=view.densityCells;}
+ else if(s.kind==='wall'){
+  const view=(s.tracking?trackingDrawing:wallDrawing)(s,{txt,line,poly,fmt,quantity,range:inputs.comparisonRange,
+   showLocalSchematic:!inputs.comparisonRange,showOutgoingWaves:/^6[-–](?:[1-9]|1[0-5]|P1[ab])$/.test(inputs.bookExample??''),
+   showCharacteristics:inputs.mocLines!=='Hidden'});
+  inner+=view.inner;label=view.label;meta=view.meta;field=view.field;densityCells=view.densityCells;
+  if(s.tracking)H=view.height;
+ }
  else if(s.kind==='airfoil'){const view=airfoilDrawing(s,{txt,line,poly,fmt,incidenceGlyph,quantity,showInletRegion:/^6[-–]/.test(inputs.bookExample??'')});inner+=view.inner;label=view.label;meta=view.meta;field=view.field;}
  else if(s.kind==='linear'){let t=inputs.thickness*440/2,x=90,y=150;inner+=poly([[x,y],[x+220,y-t],[x+440,y],[x+220,y+t]],'#b4c7ad','#66806a',2);for(const [a,b,v] of [[[x,y],[x+220,y-t],s.CpUF],[[x+220,y-t],[x+440,y],s.CpUR],[[x,y],[x+220,y+t],s.CpLF],[[x+220,y+t],[x+440,y],s.CpLR]])inner+=line(...a,...b,shade(v),9);inner+=incidenceGlyph(rad(inputs.alpha??0),20,150,60)+txt(320,65,`UPPER  Cₚ,f ${fmt(s.CpUF)}   Cₚ,r ${fmt(s.CpUR)}`,undefined,11,'middle')+txt(320,234,`LOWER  Cₚ,f ${fmt(s.CpLF)}   Cₚ,r ${fmt(s.CpLR)}`,undefined,11,'middle')+txt(320,267,`α = ${inputs.alpha}° · t/c = ${inputs.thickness}`,undefined,10,'middle');label='Linearized surface Cp · specified angle of attack';meta='Body-fixed chord · incident arrows at α · linearized theory';}
  else if(s.kind==='collision'){

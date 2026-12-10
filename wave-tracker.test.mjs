@@ -81,6 +81,17 @@ test('A subsonic reflected state remains inspectable while marching ends at the 
   near(shock.extra.find(row=>row.label==='Shock angle β').value,63.35261063);
   assert.equal(shock.upstreamRegion,'2');
   assert.equal(shock.downstreamRegion,'3');
+  const view=sceneSVG({kind:'wall',...r},inputs);
+  const coordinates=trackingCoordinates(r);
+  assert.ok(view.svg.includes(`data-local-reflection-schematic="${event.side}"`));
+  assert.match(view.svg,/Region 2 · upstream/);
+  assert.match(view.svg,/Region 3 · downstream/);
+  assert.match(view.svg,/M = 0\.974023/);
+  assert.doesNotMatch(view.svg,/NaN|undefined|Infinity/);
+  assert.equal(probeTracking(r,coordinates.X(event.x/2),coordinates.height+70),null);
+  assert.ok(view.field.max<event.after.p/1000);
+  const comparisonField=sceneSVG({kind:'wall',...r},{...inputs,comparisonRange:{min:view.field.min,max:view.field.max}});
+  assert.doesNotMatch(comparisonField.svg,/data-local-reflection-schematic/);
   for(const [property,ratio] of [['Static pressure p',2.02696247],['Static temperature T',1.23618219],['Density ρ',1.63969557]]){
    near(shock.rows.find(row=>row.label===property).ratio,ratio);
   }
@@ -93,4 +104,5 @@ test('A subsonic reflected state remains inspectable while marching ends at the 
  const detached=caseAt(12.9);
  assert.match(detached.notice,/Regular reflection is no longer possible/);
  assert.ok(detached.result.tracking.events.every(event=>event.type!=='Wall reflection'));
+ assert.doesNotMatch(sceneSVG(detached.scene,detached.inputs).svg,/data-local-reflection-schematic/);
 });

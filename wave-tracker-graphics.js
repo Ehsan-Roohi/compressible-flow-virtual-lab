@@ -1,18 +1,66 @@
 import {regionLabelPosition,regionNumber} from './region-labels.js?v=20261120-region-numbers';
 import {channelOrdinate} from './wave-channel.js';
 import {trackingProfile} from './wave-tracker.js';
+import {selectTrackingEvent} from './wave-tracker-tables.js?v=20261210-reflected-local-state';
+import {flowArrow} from './flow-arrows.js';
 import {cornerContourColor,cornerPalette} from './corner-graphics.js?v=20261113-rainbow-physical';
 export function trackingCoordinates(s){
  const g=s.geometry,end=g.end,start=-.12*end,xs=[0,end,...g.lower.points.map(p=>p.x),...g.upper.points.map(p=>p.x)].filter(x=>x<=end+1e-9),ys=xs.flatMap(x=>[channelOrdinate(g.lower,x),channelOrdinate(g.upper,x)]),lo=Math.min(...ys),hi=Math.max(...ys),height=Math.min(520,Math.max(300,110+560*(hi-lo)/(end-start))),centerY=(height-17)/2,scale=Math.min(560/(end-start),(height-110)/Math.max(hi-lo,.1*end));
  return {end,start,lo,hi,height,centerY,scale,X:x=>320+(x-(start+end)/2)*scale,Y:y=>centerY+((lo+hi)/2-y)*scale};
 }
 export function probeTracking(s,px,py){
- const c=trackingCoordinates(s),x=(px-320)/c.scale+(c.start+c.end)/2,y=(c.centerY-py)/c.scale+(c.lo+c.hi)/2;
+ const c=trackingCoordinates(s);
+ if(py>=c.height)return null;
+ const x=(px-320)/c.scale+(c.start+c.end)/2,y=(c.centerY-py)/c.scale+(c.lo+c.hi)/2;
  if(x<0||x>s.tracking.endX)return null;
  const p=trackingProfile(s,x/s.geometry.end);if(!p||y<p.ys[0]||y>p.ys.at(-1))return null;
  const i=p.ys.findIndex((v,i)=>i>0&&y<=v);return {x,y,...p.states[Math.max(0,i-1)]};
 }
-export function trackingDrawing(s,{txt,line,poly,fmt,range=null,quantity='mach',showOutgoingWaves=false}){
+const reflectionSchematicHeight=215;
+function reflectionPoint(x,y){
+ return `<circle cx="${x}" cy="${y}" r="4" fill="#fff" stroke="#8e6d42" stroke-width="2"/>`;
+}
+function reflectionSchematic(s,event,wave,{txt,line,poly,fmt,offset}){
+ const selection={tracking:s.tracking,s1:s.s1};
+ selectTrackingEvent(selection,event.index);
+ const nameOf=state=>Object.keys(selection.regions).find(name=>selection.regions[name].stateId===state.stateId);
+ const left=36,right=385,top=58,bottom=155,side=wave.side;
+ const wallY=side>0?bottom:top,oppositeY=side>0?top:bottom;
+ const origin=[left,wallY],width=right-left,depth=bottom-top;
+ // Resolve the shock ray in coordinates tangent and normal to the reflecting wall.
+ const angle=wave.beta+side*(wave.before.theta-wave.after.theta);
+ const dx=Math.cos(angle),dy=Math.sin(angle),hitsFarEdge=width*dy>=depth*dx;
+ const front=hitsFarEdge?[left+depth*dx/dy,oppositeY]:[right,wallY-side*width*dy/dx];
+ const upstream=[origin,[left,oppositeY],...(hitsFarEdge?[]:[[right,oppositeY]]),front];
+ const downstream=[origin,front,...(hitsFarEdge?[[right,oppositeY]]:[]),[right,wallY]];
+ const beforeTint='#e1ecf5',afterTint='#a2d8ca',ink='#263c4d';
+ const zones=[[upstream,wave.before,beforeTint],[downstream,wave.after,afterTint]];
+ const regionLabels=zones.map(([polygon,state,tint])=>{
+  const place=regionLabelPosition([polygon]);
+  return place&&!place.callout?regionNumber(place.point,nameOf(state).replace(/^Region /,''),tint):'';
+ }).join('');
+ const key=(y,name,state,tint)=>poly([[411,y-13],[429,y-13],[429,y+5],[411,y+5]],tint)
+  +txt(439,y,name,ink,15)+txt(439,y+20,`M = ${fmt(state.M,6)}`,ink,14);
+ const arrowOffset=Math.min(17,(width-56)*dy/(2*dx));
+ return `<g transform="translate(0 ${offset})" data-local-reflection-schematic="${event.side}" role="img" aria-label="Local reflection schematic">
+ <title>Local reflection schematic</title>
+ <desc>The reflected shock separates the local states on either side. The computed channel field ends at the reflection.</desc>
+ <rect x="18" y="6" width="604" height="198" rx="8" fill="#fcfdfc" stroke="#d8e4de"/>
+ ${txt(36,33,'Local reflection schematic',ink,18)}
+ ${zones.map(([polygon,,tint])=>poly(polygon,tint)).join('')}
+ ${line(...origin,...front,'#000000',2)}
+ ${line(...origin,right,wallY,ink,2)}
+ ${reflectionPoint(...origin)}
+ ${flowArrow(right-37,wallY-side*arrowOffset,27)}
+ ${regionLabels}
+ ${txt(right,side>0?173:51,'Reflecting wall',ink,13,'end')}
+ ${line(411,61,429,61,'#000000',2)}${txt(439,66,'Reflected shock',ink,15)}
+ ${key(91,`${nameOf(wave.before)} · upstream`,wave.before,beforeTint)}
+ ${key(134,`${nameOf(wave.after)} · downstream`,wave.after,afterTint)}
+ ${txt(36,195,'Colors show the states immediately across the reflected shock.',ink,14)}
+ </g>`;
+}
+export function trackingDrawing(s,{txt,line,poly,fmt,range=null,quantity='mach',showOutgoingWaves=false,showLocalSchematic=true}){
  const {X,Y,end,start,height}=trackingCoordinates(s),g=s.geometry,t=s.tracking,options=['mach','pressure','temperature','density','speed'],key=options.includes(quantity)?quantity:'mach',value=z=>key==='mach'?z.M:key==='temperature'?z.T:key==='density'?z.rho:key==='speed'?z.u:z.p/1000,label={mach:'Mach number',pressure:'Static pressure',temperature:'Static temperature',density:'Density',speed:'Flow speed'}[key],units={mach:'M',pressure:'kPa',temperature:'K',density:'kg/m³',speed:'m/s'}[key];
  let min=Infinity,max=-Infinity;for(const slab of t.slabs)for(const z of slab.states){const v=value(z);min=Math.min(min,v);max=Math.max(max,v);}if(!Number.isFinite(min))min=max=value(s.s1);
  if(range){min=range.min;max=range.max;}
@@ -76,5 +124,11 @@ export function trackingDrawing(s,{txt,line,poly,fmt,range=null,quantity='mach',
  inner+=txt(24,height-31,shownLength,'#53616b',12);
  if(!s.normalizedCoordinates)inner+=txt(616,height-31,`Channel length: ${fmt(end,5)} m`,'#53616b',12,'end');
  inner+=txt(24,height-8,t.hasFanApproximation?'Direct relations + approximate fan interactions':'Direct shock relations · inspect events below','#53616b',12);
- return {inner,densityCells,label:'Attached shocks, expansion fronts and slip-line interactions',meta:'Computed event-driven field · region properties are listed in the table',field:{quantity:key,options,label,min,max,units,note:t.hasFanApproximation?'Direct relations + finite-fan approximation':'Direct shock–expansion states',palette:cornerPalette}};
+ const terminal=showLocalSchematic?t.events.at(-1):null;
+ const reflected=terminal?.stopsTracking&&terminal.waves.find(w=>w.kind==='Oblique shock');
+ if(reflected)inner+=reflectionPoint(X(terminal.x),Y(terminal.y))+reflectionSchematic(s,terminal,reflected,{txt,line,poly,fmt,offset:height});
+ return {inner,densityCells,height:height+(reflected?reflectionSchematicHeight:0),
+  label:reflected?'Computed channel and local reflection schematic':'Attached shocks, expansion fronts and slip-line interactions',
+  meta:'Computed event-driven field · region properties are listed in the table',
+  field:{quantity:key,options,label,min,max,units,note:t.hasFanApproximation?'Direct relations + finite-fan approximation':'Direct shock–expansion states',palette:cornerPalette}};
 }

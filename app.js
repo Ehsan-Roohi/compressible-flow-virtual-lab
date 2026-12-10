@@ -41,7 +41,7 @@ import {channelSolverName} from './channel-solver.js?v=20261205-wall-corner-refl
 import {isWallCornerReflection,wallCornerReflectionExample,wallCornerReflectionMode,wallCornerReflectionPreset} from './wall-corner-reflection.js?v=20261205-wall-corner-reflection';
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261205-wall-corner-reflection';
 import {trackingInspectionHTML,inspectableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingCoordinate,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261210-reflected-local-state';
-import {probeTracking} from './wave-tracker-graphics.js?v=20261207-inlet-auto-normal-shock';
+import {probeTracking} from './wave-tracker-graphics.js?v=20261210-reflection-schematic';
 import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult,regularObliqueReflectionExamples,supercriticalSpikeExample} from './chapter6-book.js?v=20261207-supercritical-spike';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
 import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261205-airfoil-wave-ratios';
@@ -61,7 +61,7 @@ import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261210-reflected-local-state';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261210-expansion-streamline-spacing';
+import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261210-reflection-schematic';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -1475,7 +1475,7 @@ function renderTrackingPanel(d){
  const events=d.result.tracking.events,inspectable=inspectableTrackingEvents(d.result);
  const selected=events.find(e=>e.index===d.result.selectedTrackingEvent);
  const hint=selected?.stopsTracking
-  ?'The table includes the local state immediately behind the reflected shock. The contour ends at the reflection.'
+  ?'The schematic and table show the local states across the reflected shock. The channel contour ends at the reflection.'
   :'Select an event to inspect its flow properties.';
  panel.innerHTML=`<div class="tracking-event-picker"><label for="trackingEventSelect">Inspect event</label><select id="trackingEventSelect">${events.map(e=>`<option value="${e.index}" ${!inspectable.has(e.index)?'disabled':''} ${e.index===d.result.selectedTrackingEvent?'selected':''}>E${e.index} · ${e.type}${e.side?' · '+e.side+' wall':''} · ${trackingCoordinate(d.result,'x',e.x,n=>measure(n,'m',5),n=>fmt(n,5))}${e.stopsTracking?' · local shock state':!inspectable.has(e.index)?' · downstream field not drawn':''}</option>`).join('')}</select><p class="control-hint">${hint}</p></div>`;
  $('trackingEventSelect').onchange=()=>{selectTrackingEvent(d.result,$('trackingEventSelect').value);d.scene={kind:'wall',...d.result,inspectEvent:true};d.shockDetails=trackingShockDetails(d.result);d.rows=[...d.rows.filter(r=>r.panel),...trackingSummaryRows(d.result)];renderResult();};
