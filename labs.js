@@ -763,8 +763,11 @@ export function calculate(id,x,publishedPressure){
     row('Shock angle β',p.deg(ratios.beta),'°'),row('Flow-turn magnitude',theta,'°'),
    ],
   })]:[];
+  const [firstCornerRow,...otherCornerRows]=d.rows;
   const summaryRows=ramp?[
-   ...d.rows.filter(r=>r.label!=='Downstream Mach'),
+   firstCornerRow,
+   row('Downstream Mach number M₂',s2.M),
+   ...otherCornerRows.filter(r=>r.label!=='Downstream Mach'),
    row('Downstream density',s2.rho,'kg/m³'),
    row('Downstream stagnation pressure',s2.p0/1000,'kPa'),
    row('Downstream stagnation temperature',s2.T0,'K'),
