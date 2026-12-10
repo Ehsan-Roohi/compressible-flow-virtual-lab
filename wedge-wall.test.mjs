@@ -54,7 +54,7 @@ test('Wall controls appear only for Wedge; free-stream cone, comparison, and wed
  assert.ok(!inputDefinitions('cone',{...input,nearbyWall:'None'}).some(f=>f.key==='wallDistance'));
  assert.throws(()=>calculate('cone',{...input,wallDistance:0}),/positive/);
  assert.throws(()=>calculate('cone',{...input,wedgeAlpha:15}),/compression|attached/);
- assert.throws(()=>calculate('cone',{...input,thetaCone:20}),/reflected|regular/);
+ assert.throws(()=>calculate('cone',{...input,thetaCone:20}),/Regular reflection is no longer possible/);
 });
 test('Both walls solve two reflections, fill the common domain, and show incidence at the standard size',()=>{
  for(const alpha of [0,2,-2]){const x={...input,nearbyWall:'Both walls',wedgeAlpha:alpha},d=calculate('cone',x),q=d.result.wallReflection,{V}=wedgeWallView(q);

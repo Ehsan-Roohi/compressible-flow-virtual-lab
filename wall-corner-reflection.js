@@ -1,6 +1,6 @@
-import {obliqueShock,rad} from './physics.js';
+import {obliqueShock,regularReflectedShock,rad} from './physics.js?v=20261210-reflection-limit-message';
 import {finite,requireValue} from './numerics.js';
-import {solveWaveTracker} from './wave-tracker.js?v=20261205-wall-corner-reflection';
+import {solveWaveTracker} from './wave-tracker.js?v=20261210-reflection-limit-message';
 
 export const wallCornerReflectionMode='Shock reflection at a wall corner';
 export const wallCornerReflectionExample='wall-corner-reflection';
@@ -23,7 +23,7 @@ export function solveWallCornerReflection(x){
  const ramp=rad(rampAngle),upper=-rad(upperAngle);
  const incident=obliqueShock(M1,ramp,gamma);
  requireValue(incident.M2>1,'The incident shock leaves subsonic flow. A regular reflected oblique shock requires supersonic flow in Region 2.','reflection-limit');
- const reflected=obliqueShock(incident.M2,ramp-upper,gamma);
+ const reflected=regularReflectedShock(incident.M2,ramp-upper,gamma);
  const impact=1/Math.tan(incident.beta);
  const reflectedAngle=ramp-reflected.beta;
  requireValue(reflectedAngle>-Math.PI/2,'The reflected shock must point downstream.','reflection-limit');

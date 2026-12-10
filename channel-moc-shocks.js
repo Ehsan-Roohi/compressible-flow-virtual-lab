@@ -1,5 +1,5 @@
 import {solveWaveChannel,channelOrdinate} from './wave-channel.js';
-import {state,obliqueShock,normalShock,turnAngle,shockLimit,prandtlMeyer,rad} from './physics.js';
+import {state,obliqueShock,regularReflectedShock,normalShock,turnAngle,shockLimit,prandtlMeyer,rad} from './physics.js?v=20261210-reflection-limit-message';
 import {matchInteractionStreams} from './wave-interaction.js?v=20261120-opposing-moc';
 import {regularPattern,solveRegularChannel} from './regular-channel.js';
 import {requireValue,PhysicsError} from './numerics.js';
@@ -113,7 +113,7 @@ export function solveFittedChannelMOC(x){
  const fresh=(lo,hi,z)=>({lo,hi,z:Array.from({length:N},()=>({...z}))});
  const record=(f,xx)=>{r.moc.maxJumpResidual=Math.max(r.moc.maxJumpResidual,fittedJumpResidual(f.before,f.after,f.beta,g));const q={x:xx,y:f.y,beta:f.beta,before:f.before,after:f.after};f.trace.points.push(q);};
  const shock=(s,beta,side)=>{const delta=turnAngle(s.M,beta,g),w=normalShock(s.M*Math.sin(beta),g),theta=s.theta+side*delta,M=w.M2/Math.sin(beta-delta);return {...state(M,s.T*w.T,s.p*w.p,g,R),theta};};
- const startShock=(s,theta,side,xx,y,type)=>{const w=obliqueShock(s.M,Math.abs(theta-s.theta),g),after={...state(w.M2,s.T*w.T,s.p*w.p,g,R),theta};decoded(packed(after,g),g);const trace={id:++traceId,side,type,points:[]};traces.push(trace);const f={side,y,beta:w.beta,m:Math.tan(s.theta+side*w.beta),before:s,after,trace};record(f,xx);r.moc.events.push({type,x:xx,y,shockId:trace.id});return f;};
+ const startShock=(s,theta,side,xx,y,type)=>{const shockSolver=type==='Wall reflection'?regularReflectedShock:obliqueShock,w=shockSolver(s.M,Math.abs(theta-s.theta),g),after={...state(w.M2,s.T*w.T,s.p*w.p,g,R),theta};decoded(packed(after,g),g);const trace={id:++traceId,side,type,points:[]};traces.push(trace);const f={side,y,beta:w.beta,m:Math.tan(s.theta+side*w.beta),before:s,after,trace};record(f,xx);r.moc.events.push({type,x:xx,y,shockId:trace.id});return f;};
  const rows=r.moc.rows;
  function topology(xx,source){
   const lo=channelOrdinate(G.lower,xx),hi=channelOrdinate(G.upper,xx);

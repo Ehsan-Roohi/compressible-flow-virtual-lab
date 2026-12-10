@@ -1,4 +1,4 @@
-import {obliqueShock,shockLimit,rad,deg} from './physics.js';
+import {regularReflectedShock,rad,deg} from './physics.js?v=20261210-reflection-limit-message';
 import {requireValue} from './numerics.js';
 import {clipPolygon} from './wave-interaction.js';
 import {cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261113-rainbow-physical';
@@ -14,8 +14,8 @@ export function solveWedgeWall(x,w){
  const mirror=x.nearbyWall==='Above wedge',s=mirror?-1:1,H=x.wallDistance??1,t=w.theta,face=w.faces[mirror?0:1],other=w.faces[mirror?1:0];
  requireValue(nearbyWalls.slice(1).includes(x.nearbyWall)&&Number.isFinite(H)&&H>0,'Choose a wall above or below the wedge and a positive tip-to-wall distance.');
  requireValue(w.faces.every(f=>f.status==='ok'&&f.kind==='Oblique shock'),'The nearby-wall model requires attached compression shocks on both wedge faces. Expansion-side and detached configurations are outside this model.');
- const before=face.surface;requireValue(before.M>1&&t<=shockLimit(before.M,w.gamma).theta,'No attached regular reflected shock can turn the wall-side flow parallel to the wall. Mach reflection is outside this model.','reflection-limit');
- const shock=obliqueShock(before.M,t,w.gamma),after={M:shock.M2,p:before.p*shock.p,T:before.T*shock.T,rho:before.rho*shock.rho,p0:before.p0*shock.p0,theta:0};after.u=after.M/w.M*Math.sqrt(after.T);
+ const before=face.surface;requireValue(before.M>1,'No attached regular reflected shock can turn the wall-side flow parallel to the wall. Mach reflection is outside this model.','reflection-limit');
+ const shock=regularReflectedShock(before.M,t,w.gamma),after={M:shock.M2,p:before.p*shock.p,T:before.T*shock.T,rho:before.rho*shock.rho,p0:before.p0*shock.p0,theta:0};after.u=after.M/w.M*Math.sqrt(after.T);
  const alpha=s*w.alpha,mi=Math.tan(alpha-face.beta),mo=Math.tan(alpha+other.beta),mt=Math.tan(t),mr=Math.tan(shock.beta-t),hit=-H/mi,next=(mr*hit+H)/(mr+mt),end=hit+.58*(next-hit),start=-.25*H,top=Math.max(.8*H,mo*end+.2*H);
  requireValue(mi<0&&mr>0&&hit>0&&end>hit&&end*mt<H,'This geometry has no downstream reflection segment before a body encounter.');
  const lower=[[start,-H],[end,-H],[end,-end*mt],[0,0],[start,0]],upper=[[start,0],[0,0],[end,end*mt],[end,top],[start,top]],inc=p=>p[1]-mi*p[0],ref=p=>p[1]+H-mr*(p[0]-hit),opp=p=>p[1]-mo*p[0],inlet={M:w.M,p:1,T:1,rho:1,p0:1,u:1,theta:w.alpha};

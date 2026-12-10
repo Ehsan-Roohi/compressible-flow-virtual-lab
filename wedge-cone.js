@@ -1,4 +1,4 @@
-import {solveWedgeWall,wedgeWallPlots} from './wedge-wall.js?v=20261114-pressure-turning';
+import {solveWedgeWall,wedgeWallPlots} from './wedge-wall.js?v=20261210-reflection-limit-message';
 import {normalShock,obliqueShock,expansion,shockLimit,isentropic,rad,deg,state} from './physics.js';
 import {requireValue,finite,PhysicsError} from './numerics.js';
 import {cone} from './cone.js';

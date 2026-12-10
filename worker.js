@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261210-wide-expansion';
+import {calculate} from './labs.js?v=20261210-reflection-limit-message';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 

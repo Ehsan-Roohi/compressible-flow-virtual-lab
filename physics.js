@@ -17,6 +17,14 @@ export function obliqueShock(M,theta,g=1.4,branch='weak'){
  let root=theta===0?{value:branch==='weak'?lim.mu:Math.PI/2,residual:0,iterations:0}:bisect(b=>turnAngle(M,b,g)-theta,...(branch==='weak'?[lim.mu,lim.beta]:[lim.beta,Math.PI/2]));
  let beta=root.value,Mn=Math.max(1,M*Math.sin(beta)),n=normalShock(Mn,g);return {...n,M2:n.M2/Math.sin(beta-theta),beta,theta,thetaMax:lim.theta,branch,residual:root.residual,iterations:root.iterations};
 }
+export function regularReflectedShock(M,theta,g=1.4){
+ try{return obliqueShock(M,theta,g);}
+ catch(error){
+  if(!(error instanceof PhysicsError)||error.code!=='detached')throw error;
+  const limit=shockLimit(M,g).theta;
+  throw new PhysicsError('reflection-limit',`Regular reflection is no longer possible. The required flow turning exceeds the attached-shock limit. Mach reflection is outside the scope of this model. Required turn = ${Number(deg(theta).toFixed(4))}°. Reflected-shock limit = ${deg(limit).toFixed(4)}°.`);
+ }
+}
 export function prandtlMeyer(M,g=1.4){gas(g);requireValue(finite(M)&&M>=1,'Prandtl–Meyer flow requires M ≥ 1.');let z=Math.sqrt(M*M-1);return Math.sqrt((g+1)/(g-1))*Math.atan(Math.sqrt((g-1)/(g+1))*z)-Math.atan(z);}
 export function expansionTurnLimit(M,g=1.4){
  const nu1=prandtlMeyer(M,g);

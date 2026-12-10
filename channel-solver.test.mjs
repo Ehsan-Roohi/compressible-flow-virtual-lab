@@ -154,5 +154,5 @@ test('Corner reflection takes angles only and resolves coincident shock impact a
  const nearDetachment=calculate('wall',{...x,wallCornerUpperAngle:13.5}).result;
  assert.equal(nearDetachment.status,'ok');
  assert.ok(nearDetachment.regions['Region 3'].M<1);
- assert.throws(()=>calculate('wall',{...x,wallCornerUpperAngle:14}),/Attached-shock limit/);
+ assert.throws(()=>calculate('wall',{...x,wallCornerUpperAngle:14}),/Regular reflection is no longer possible/);
 });

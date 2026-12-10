@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 import {solveWaveTracker,trackingPreset,trackingProfile,matchTrackingStreams} from './wave-tracker.js';
-import {chapter6Example} from './regular-channel.js';import {state,deg,rad} from './physics.js';
+import {chapter6Example} from './regular-channel.js';import {regularObliqueReflectionExamples} from './chapter6-book.js';import {state,deg,rad} from './physics.js';
 import {calculate,defaults,trackingShockDetails,inputDefinitions} from './labs.js';
 import {sceneSVG} from './graphics.js';import {trackingInspectionHTML,selectTrackingEvent,trackingExportRows} from './wave-tracker-tables.js';
 import {trackingCoordinates,probeTracking} from './wave-tracker-graphics.js';
@@ -45,4 +45,16 @@ test('Profile, all contour quantities, selected-event tables, shock inspection a
  const c=trackingCoordinates(r),v=probeTracking(r,c.X(.5),c.Y(.5)),p=trackingProfile(r,.5);assert.ok(v&&v.M>1&&p);assert.equal(probeTracking(r,c.X(-1),c.Y(.5)),null);
  const rows=trackingExportRows(r);assert.ok(rows.some(z=>z.label.includes('E4')&&z.label.includes('Mach')));assert.ok(rows.every(z=>Number.isFinite(z.value)));
  assert.ok(inputDefinitions('wall',x).some(z=>z.key==='trackingStep'));assert.ok(inputDefinitions('wall',{...x,channelSolver:'Automatic shock–expansion'}).some(z=>z.key==='trackingStep'));
+});
+
+test('An over-limit wall reflection identifies the reflected-shock limit and retains the incident field',()=>{
+ const x={...defaults('wall'),...regularObliqueReflectionExamples.wall.inputs,upperWallSegments:[{angle:-14,length:1.7}]};
+ const d=calculate('wall',x);
+ assert.equal(d.result.status,'partial');
+ assert.match(d.notice,/^Regular reflection is no longer possible\. The required flow turning exceeds the attached-shock limit\. Mach reflection is outside the scope of this model\./);
+ assert.match(d.notice,/Required turn = 14°\. Reflected-shock limit = 11\.7604°\./);
+ assert.ok(d.result.tracking.slabs.length>0);
+ assert.ok(d.result.tracking.events.every(e=>e.type!=='Wall reflection'));
+ const wedge={...defaults('cone'),...regularObliqueReflectionExamples.cone.inputs,thetaCone:14};
+ assert.throws(()=>calculate('cone',wedge),/Regular reflection is no longer possible/);
 });

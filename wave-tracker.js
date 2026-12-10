@@ -1,6 +1,6 @@
 import {wallGeometry} from './wave-wall.js';
 import {channelOrdinate} from './wave-channel.js';
-import {state,obliqueShock,expansion,shockLimit,prandtlMeyer,rad,deg} from './physics.js';
+import {state,obliqueShock,regularReflectedShock,expansion,shockLimit,prandtlMeyer,rad,deg} from './physics.js?v=20261210-reflection-limit-message';
 import {requireValue,finite,bisect,PhysicsError} from './numerics.js';
 
 // Event-driven, piecewise-constant wave-front approximation. Every finite
@@ -16,10 +16,11 @@ function accepted(s){
  requireValue(Math.abs(s.theta)+Math.asin(1/s.M)<Math.PI/2-1e-5,'A characteristic points upstream in x. This downstream wave tracker stops here.','tracking-limit');
  return s;
 }
-function turn(s,theta,side,g,R,terminal=false){
+function turn(s,theta,side,g,R,{terminal=false,reflection=false}={}){
  const d=theta-s.theta,a=Math.abs(d);
  if(a<1e-11)return {kind:'No wave',before:s,after:s,side,beta:null};
- const shock=side*d>0,w=shock?obliqueShock(s.M,a,g):expansion(s.M,a,g),after=apply(s,w,theta,g,R);
+ const shock=side*d>0,shockSolver=reflection?regularReflectedShock:obliqueShock;
+ const w=shock?shockSolver(s.M,a,g):expansion(s.M,a,g),after=apply(s,w,theta,g,R);
  if(!terminal)accepted(after);
  return {...w,kind:shock?'Oblique shock':'Expansion fan',before:s,after,side};
 }
@@ -103,7 +104,7 @@ function trackCore(x,{stopAtUpperReflection=false}={}){
    // valid incoming solution available right up to this station.
   }
   const terminal=stopAtUpperReflection&&reflection&&!lower;
-  const open=lower?xx>=lowerOpenAfter-eps:xx<upperOpenUntil-eps,theta=open?before.theta:wallTheta(side,xx),w=turn(before,theta,lower?1:-1,gamma,R,terminal);allocate(w.after);
+  const open=lower?xx>=lowerOpenAfter-eps:xx<upperOpenUntil-eps,theta=open?before.theta:wallTheta(side,xx),w=turn(before,theta,lower?1:-1,gamma,R,{terminal,reflection});allocate(w.after);
   const approximate=!!before.approximate||(reflection&&(lower?active.slice(0,remove):active.slice(-remove)).some(f=>f.kind==='Expansion front'));
   if(approximate){w.after={...w.after,stateId:undefined,approximate:true};allocate(w.after);}
   const fronts=bundle(w,point,step,gamma,R,allocate,terminal);
