@@ -40,7 +40,7 @@ import {probeFittedMOC} from './channel-moc-shocks-graphics.js?v=20261207-inlet-
 import {channelSolverName} from './channel-solver.js?v=20261205-wall-corner-reflection';
 import {isWallCornerReflection,wallCornerReflectionExample,wallCornerReflectionMode,wallCornerReflectionPreset} from './wall-corner-reflection.js?v=20261205-wall-corner-reflection';
 import {regularReflectionExample,trackingPreset} from './wave-tracker.js?v=20261205-wall-corner-reflection';
-import {trackingInspectionHTML,drawableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingCoordinate,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261205-wall-corner-reflection';
+import {trackingInspectionHTML,inspectableTrackingEvents,defaultTrackingEvent,selectTrackingEvent,trackingCoordinate,trackingExportRows,trackingSummaryRows} from './wave-tracker-tables.js?v=20261210-reflected-local-state';
 import {probeTracking} from './wave-tracker-graphics.js?v=20261207-inlet-auto-normal-shock';
 import {chapter6BookExamples,getChapter6BookExample,chapter6WallGeometries,activeChapter6WallGeometry,chapter6ResetExample,chapter6BookResult,regularObliqueReflectionExamples,supercriticalSpikeExample} from './chapter6-book.js?v=20261207-supercritical-spike';
 import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
@@ -60,7 +60,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261210-ramp-downstream-mach';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261210-reflected-local-state';
 import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261210-expansion-streamline-spacing';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -328,7 +328,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261210-ramp-downstream-mach',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261210-reflected-local-state',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -1384,8 +1384,9 @@ function renderTrackedShockDetails(result){
   const ratios=g.rows.map(r=>({label:r.label.replace(/ \S+$/,' ratio'),value:r.ratio,unit:''}));
   const open=groups.length<=2||g.eventIndex===result.selectedTrackingEvent;
   return `<details class="shock-state tracked-shock-state" ${open?'open':''}><summary>${g.title}</summary>
-   <p>${g.location}</p><dl>${[...g.extra,...ratios].map(({label,value,unit})=>
-    `<div><dt>${propertyLabelHTML(label,unit)}</dt><dd>${measure(value,unit,6)}</dd></div>`).join('')}</dl></details>`;
+   <p>${g.location}</p><dl>${(g.stopsTracking?g.extra:[...g.extra,...ratios]).map(({label,value,unit})=>
+    `<div><dt>${propertyLabelHTML(label,unit)}</dt><dd>${measure(value,unit,6)}</dd></div>`).join('')}</dl>
+   ${g.stopsTracking?shockDetailTable(g,{ratiosOnly:true}):''}</details>`;
  }).join('')}`;
 }
 
@@ -1471,8 +1472,12 @@ function renderTrackingPanel(d){
   $('trackingSolutionView').onchange=()=>{d.inspectTrackingEvent=$('trackingSolutionView').value==='events';renderResult();};
  }
  if(!d.inspectTrackingEvent){panel.innerHTML=`<div class="final-result-summary"><strong>Final-stream matching · schematic</strong><span>φ = ${fmt(final.slipAngle,6)}° to horizontal · p₄ = p₅ = ${fmt(final.regions[4].p/1000,6)} kPa</span><p>The table and pressure–deflection diagram below belong to this matching reference. Internal shock–fan interactions are not resolved.</p></div>`;return;}
- const events=d.result.tracking.events,drawable=drawableTrackingEvents(d.result);
- panel.innerHTML=`<div class="tracking-event-picker"><label for="trackingEventSelect">Inspect event</label><select id="trackingEventSelect">${events.map(e=>`<option value="${e.index}" ${!drawable.has(e.index)?'disabled':''} ${e.index===d.result.selectedTrackingEvent?'selected':''}>E${e.index} · ${e.type}${e.side?' · '+e.side+' wall':''} · ${trackingCoordinate(d.result,'x',e.x,n=>measure(n,'m',5),n=>fmt(n,5))}${!drawable.has(e.index)?' · downstream field not drawn':''}</option>`).join('')}</select><p class="control-hint">Diagram and table: selected computed event. All angles are measured from the horizontal. Events without drawn downstream regions are unavailable.${d.result.status==='partial'?' The tracked field is incomplete; the stop message applies only to this event-driven calculation.':''}</p></div>`;
+ const events=d.result.tracking.events,inspectable=inspectableTrackingEvents(d.result);
+ const selected=events.find(e=>e.index===d.result.selectedTrackingEvent);
+ const hint=selected?.stopsTracking
+  ?'The table includes the local state immediately behind the reflected shock. The contour ends at the reflection.'
+  :'Select an event to inspect its flow properties.';
+ panel.innerHTML=`<div class="tracking-event-picker"><label for="trackingEventSelect">Inspect event</label><select id="trackingEventSelect">${events.map(e=>`<option value="${e.index}" ${!inspectable.has(e.index)?'disabled':''} ${e.index===d.result.selectedTrackingEvent?'selected':''}>E${e.index} · ${e.type}${e.side?' · '+e.side+' wall':''} · ${trackingCoordinate(d.result,'x',e.x,n=>measure(n,'m',5),n=>fmt(n,5))}${e.stopsTracking?' · local shock state':!inspectable.has(e.index)?' · downstream field not drawn':''}</option>`).join('')}</select><p class="control-hint">${hint}</p></div>`;
  $('trackingEventSelect').onchange=()=>{selectTrackingEvent(d.result,$('trackingEventSelect').value);d.scene={kind:'wall',...d.result,inspectEvent:true};d.shockDetails=trackingShockDetails(d.result);d.rows=[...d.rows.filter(r=>r.panel),...trackingSummaryRows(d.result)];renderResult();};
 }
 function hasFannoFrictionAnswer(d){
@@ -1626,6 +1631,7 @@ const coneLimitHelp=new Map([
  ['Minimum cone Mach for attached shock','Lowest freestream Mach number that keeps the shock attached at the current cone half-angle.'],
 ]);
 function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d.result.models.length===2;
+ if(d.inspectTrackingEvent===undefined&&d.result.tracking?.events.some(e=>e.stopsTracking&&e.index===d.result.selectedTrackingEvent))d.inspectTrackingEvent=true;
  $('results').closest('.results').hidden=coefficientsOnly;arrangeCollisionOutput(d.result);const matchingView=!!d.result.tracking&&!!d.result.finalStreamMatch&&!d.inspectTrackingEvent;if($('engineLabel'))$('engineLabel').textContent=d.result.mixedNumerical?'TWO-GAS FINITE VOLUME':d.result.contactInteraction?'ANALYTICAL CONTACT INTERACTION':d.result.analyticalReflection?'ANALYTICAL FIRST REFLECTION':d.result.analyticalPreview?'ANALYTICAL INITIAL WAVES':d.result.finiteTube?'FINITE-VOLUME EULER':d.result.bodyLab?(d.result.bodyComparison?'WEDGE vs CONE':'2D WEDGE'):d.result.comparison?'COMPARE BOTH':d.result.tracking?'SHOCK–EXPANSION':d.id==='nozzle-design'?'NUMERICAL MOC':d.result.moc?.fitted?'MOC · FITTED SHOCKS':d.result.moc?'NUMERICAL MOC':'ANALYTICAL ENGINE';if(d.result.tracking)$('limitations').textContent='Attached, downstream-supersonic waves only. Expansion fans use finite fronts; check refinement. The field stops at a physical, accuracy or event-budget limit.';else if(d.result.interaction)$('limitations').textContent='The regular shock interaction and slip direction are solved. The view ends before the next wall reflection. General shock–fan interactions and Mach reflections are outside this model.';$('model').textContent=d.model;
  renderGasSummary(d.gas,d.result.driverGas,coefficientsOnly);
  let notice=d.notice;

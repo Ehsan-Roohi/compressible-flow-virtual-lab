@@ -21,8 +21,9 @@ function turn(s,theta,side,g,R,{terminal=false,reflection=false}={}){
  if(a<1e-11)return {kind:'No wave',before:s,after:s,side,beta:null};
  const shock=side*d>0,shockSolver=reflection?regularReflectedShock:obliqueShock;
  const w=shock?shockSolver(s.M,a,g):expansion(s.M,a,g),after=apply(s,w,theta,g,R);
- if(!terminal)accepted(after);
- return {...w,kind:shock?'Oblique shock':'Expansion fan',before:s,after,side};
+ const stopsTracking=reflection&&shock&&after.M<=1;
+ if(!terminal&&!stopsTracking)accepted(after);
+ return {...w,kind:shock?'Oblique shock':'Expansion fan',before:s,after,side,stopsTracking};
 }
 export function matchTrackingStreams(lower,upper,g=1.4,R=287){
  accepted(lower);accepted(upper);
@@ -107,12 +108,17 @@ function trackCore(x,{stopAtUpperReflection=false}={}){
   const open=lower?xx>=lowerOpenAfter-eps:xx<upperOpenUntil-eps,theta=open?before.theta:wallTheta(side,xx),w=turn(before,theta,lower?1:-1,gamma,R,{terminal,reflection});allocate(w.after);
   const approximate=!!before.approximate||(reflection&&(lower?active.slice(0,remove):active.slice(-remove)).some(f=>f.kind==='Expansion front'));
   if(approximate){w.after={...w.after,stateId:undefined,approximate:true};allocate(w.after);}
-  const fronts=bundle(w,point,step,gamma,R,allocate,terminal);
+  const fronts=w.stopsTracking?[]:bundle(w,point,step,gamma,R,allocate,terminal);
   const consumed=reflection?(lower?active.splice(0,remove):active.splice(active.length-remove,remove)):[];
   consumed.forEach(f=>endFront(f,point));install(fronts);
   if(lower){active.unshift(...fronts);lowState=w.after;}else{active.push(...fronts);highState=w.after;}
-  const e={index:events.length+1,type:open?'Open boundary exit':!lower&&upperOpenUntil>0&&Math.abs(xx-upperOpenUntil)<eps?'Wall leading edge':reflection?'Wall reflection':'Wall corner',side,x:xx,y:point.y,before,after:w.after,waves:[w],incoming:consumed.map(f=>f.kind),theta,pressure:w.after.p,approximate};events.push(e);
+  const leadingEdge=!lower&&upperOpenUntil>0&&Math.abs(xx-upperOpenUntil)<eps&&!w.stopsTracking;
+  const e={index:events.length+1,type:open?'Open boundary exit':leadingEdge?'Wall leading edge':reflection?'Wall reflection':'Wall corner',side,x:xx,y:point.y,before,after:w.after,waves:[w],incoming:consumed.map(f=>f.kind),theta,pressure:w.after.p,approximate,stopsTracking:!!w.stopsTracking};events.push(e);
   surfaces[side].push({x:xx,state:w.after});
+  if(e.stopsTracking){
+   const regime=w.after.M<1?'subsonic':'sonic';
+   throw new PhysicsError('tracking-limit',`An attached regular reflected shock forms. The flow immediately behind it is ${regime} (M = ${Number(w.after.M.toPrecision(6))}). Wave tracking stops at the reflection.`);
+  }
   if(terminal)terminalReflection=true;
  };
  const recordSlab=right=>{

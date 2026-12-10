@@ -21,12 +21,12 @@ import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=2
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {rayleighHeatFromInput,solveRayleighInlet} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {solveBodyLab,bodyPlots,dimensionalWedgeState,resolveWedgeInput,wedgeKnownInputs,wedgeShockFaces,wedgePressureSolutions,wedgeBaseModels,wedgeBaseExpansionEnabled} from './wedge-cone.js?v=20261210-reflection-limit-message';
-import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './channel-comparison.js?v=20261210-reflection-limit-message';
-import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261210-reflection-limit-message';
-import {isWallCornerReflection,solveWallCornerReflection,wallCornerReflectionMode} from './wall-corner-reflection.js?v=20261210-reflection-limit-message';
+import {solveChannelComparison,comparisonPlots,comparisonExportRows} from './channel-comparison.js?v=20261210-reflected-local-state';
+import {channelSolverName,solveShockExpansionChannel} from './channel-solver.js?v=20261210-reflected-local-state';
+import {isWallCornerReflection,solveWallCornerReflection,wallCornerReflectionMode} from './wall-corner-reflection.js?v=20261210-reflected-local-state';
 import {channelHeightModes,channelHeightLimits,channelSupportsHeightDesign,countShockReflections,solveChannelHeight} from './channel-height.js?v=20261203-channel-height-by-reflections';
-import {solveWaveTracker,trackingPlots} from './wave-tracker.js?v=20261210-reflection-limit-message';
-import {defaultTrackingEvent,reflectedShockAngleToWall,selectTrackingEvent,trackingCoordinate,trackingSummaryRows} from './wave-tracker-tables.js?v=20261205-wall-corner-reflection';
+import {solveWaveTracker,trackingPlots} from './wave-tracker.js?v=20261210-reflected-local-state';
+import {defaultTrackingEvent,reflectedShockAngleToWall,selectTrackingEvent,trackingCoordinate,trackingSummaryRows} from './wave-tracker-tables.js?v=20261210-reflected-local-state';
 import {solveRegularChannel,regularChannelPlots} from './regular-channel.js?v=20261120-moc-slip-angle';
 import {solveChannelMOC,mocProfilePlots} from './channel-moc.js?v=20261210-reflection-limit-message';
 import {fittedShockFanSlipLayer} from './channel-moc-shocks.js?v=20261210-reflection-limit-message';
@@ -1029,7 +1029,7 @@ export function calculate(id,x,publishedPressure){
     rows.push(...heightRows.map(r=>({...r,panel:'channel-height'})));
    }
   }
-  if(result.normalizedCoordinates)domainNote='Coordinates are scaled by the inlet height H. The view ends before the reflected shock reaches the lower wall.';
+  if(result.normalizedCoordinates)domainNote=result.tracking.events.at(-1)?.stopsTracking?'Coordinates are scaled by the inlet height H.':'Coordinates are scaled by the inlet height H. The view ends before the reflected shock reaches the lower wall.';
   notice=[result.reason,domainNote].filter(Boolean).join(' ')||null;
   if(reference){
    result.wallReference=reference.result;
@@ -1181,6 +1181,7 @@ export function trackingShockDetails(r,{all=false}={}){
    {label:'Flow turn',value:p.deg(w.after.theta-w.before.theta),unit:'°'},
   ];
   return {...shockStateSection({kind:'oblique',title,location:`${trackingCoordinate(r,'x',e.x)} · ${trackingCoordinate(r,'y',e.y)}`,
-   before:w.before,after:w.after,gamma:r.gamma,R:r.R,extra}),eventIndex:e.index};
+   before:w.before,after:w.after,gamma:r.gamma,R:r.R,extra}),eventIndex:e.index,stopsTracking:e.stopsTracking,
+   upstreamRegion:before,downstreamRegion:after};
  }));
 }

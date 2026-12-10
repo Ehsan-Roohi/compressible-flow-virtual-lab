@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 import {solveWaveTracker,trackingPreset,trackingProfile,matchTrackingStreams} from './wave-tracker.js';
 import {chapter6Example} from './regular-channel.js';import {regularObliqueReflectionExamples} from './chapter6-book.js';import {state,deg,rad} from './physics.js';
 import {calculate,defaults,trackingShockDetails,inputDefinitions} from './labs.js';
-import {sceneSVG} from './graphics.js';import {trackingInspectionHTML,selectTrackingEvent,trackingExportRows} from './wave-tracker-tables.js';
+import {sceneSVG} from './graphics.js';import {inspectableTrackingEvents,trackingInspectionHTML,selectTrackingEvent,trackingExportRows} from './wave-tracker-tables.js';
 import {trackingCoordinates,probeTracking} from './wave-tracker-graphics.js';
 const near=(a,b,t=2e-8)=>assert.ok(Math.abs(a-b)<t*Math.max(1,Math.abs(a),Math.abs(b)),`${a} != ${b}`);
 const refs=JSON.parse(readFileSync(new URL('./wave-tracker-reference.json',import.meta.url)));
@@ -57,4 +57,40 @@ test('An over-limit wall reflection identifies the reflected-shock limit and ret
  assert.ok(d.result.tracking.events.every(e=>e.type!=='Wall reflection'));
  const wedge={...defaults('cone'),...regularObliqueReflectionExamples.cone.inputs,thetaCone:14};
  assert.throws(()=>calculate('cone',wedge),/Regular reflection is no longer possible/);
+});
+
+test('A subsonic reflected state remains inspectable while marching ends at the reflection',()=>{
+ const base={...defaults('wall'),...regularObliqueReflectionExamples.wall.inputs};
+ for(const sign of [-1,1]){
+  const ramp=[{angle:sign*12.8,length:1.7}],flat=[{angle:0,length:1.65}];
+  const inputs={...base,wallSegments:sign>0?ramp:flat,upperWallSegments:sign>0?flat:ramp};
+  const {result:r,notice,shockDetails}=calculate('wall',inputs);
+  const event=r.tracking.events.at(-1),[shock]=shockDetails;
+  assert.equal(r.status,'partial');
+  assert.equal(event.type,'Wall reflection');
+  assert.equal(event.stopsTracking,true);
+  assert.equal(r.selectedTrackingEvent,event.index);
+  assert.ok(inspectableTrackingEvents(r).has(event.index));
+  assert.match(notice,/subsonic \(M = 0\.974023\).*stops at the reflection/);
+  near(r.tracking.endX,event.x);
+  near(r.tracking.slabs.at(-1).right,event.x);
+  assert.ok(r.tracking.slabs.every(s=>s.states.every(z=>z.M>1)));
+  assert.ok(r.tracking.traces.every(w=>w.end.x<=event.x));
+  assert.equal(r.regions['Region 3'].stateId,event.after.stateId);
+  near(event.after.M,0.9740231157);
+  near(shock.extra.find(row=>row.label==='Shock angle β').value,63.35261063);
+  assert.equal(shock.upstreamRegion,'2');
+  assert.equal(shock.downstreamRegion,'3');
+  for(const [property,ratio] of [['Static pressure p',2.02696247],['Static temperature T',1.23618219],['Density ρ',1.63969557]]){
+   near(shock.rows.find(row=>row.label===property).ratio,ratio);
+  }
+  assert.ok(shock.rows.find(row=>row.label==='Stagnation pressure p₀').ratio<1);
+ }
+ const caseAt=angle=>calculate('wall',{...base,wallSegments:[{angle:0,length:1.4}],upperWallSegments:[{angle:-angle,length:1.4}]});
+ const supersonic=caseAt(12.69).result;
+ assert.equal(supersonic.status,'ok');
+ near(supersonic.tracking.events.at(-1).after.M,1.0001104783);
+ const detached=caseAt(12.9);
+ assert.match(detached.notice,/Regular reflection is no longer possible/);
+ assert.ok(detached.result.tracking.events.every(event=>event.type!=='Wall reflection'));
 });

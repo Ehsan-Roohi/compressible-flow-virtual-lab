@@ -152,7 +152,9 @@ test('Corner reflection takes angles only and resolves coincident shock impact a
  near(straight.regions['Region 3'].theta,0);
  near(straight.tracking.events[1].x,reflected.x);
  const nearDetachment=calculate('wall',{...x,wallCornerUpperAngle:13.5}).result;
- assert.equal(nearDetachment.status,'ok');
+ assert.equal(nearDetachment.status,'partial');
  assert.ok(nearDetachment.regions['Region 3'].M<1);
+ near(nearDetachment.tracking.endX,nearDetachment.tracking.events.at(-1).x);
+ assert.match(nearDetachment.reason,/subsonic.*stops at the reflection/);
  assert.throws(()=>calculate('wall',{...x,wallCornerUpperAngle:14}),/Regular reflection is no longer possible/);
 });

@@ -1,4 +1,4 @@
-import {solveShockExpansionChannel} from './channel-solver.js?v=20261210-reflection-limit-message';
+import {solveShockExpansionChannel} from './channel-solver.js?v=20261210-reflected-local-state';
 import {solveChannelMOC,mocState} from './channel-moc.js?v=20261210-reflection-limit-message';
 import {fittedState,sampleFittedPatches} from './channel-moc-shocks.js?v=20261120-wall-methods';
 import {trackingProfile} from './wave-tracker.js';

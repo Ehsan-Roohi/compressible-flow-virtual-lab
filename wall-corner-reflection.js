@@ -1,6 +1,6 @@
 import {obliqueShock,regularReflectedShock,rad} from './physics.js?v=20261210-reflection-limit-message';
 import {finite,requireValue} from './numerics.js';
-import {solveWaveTracker} from './wave-tracker.js?v=20261210-reflection-limit-message';
+import {solveWaveTracker} from './wave-tracker.js?v=20261210-reflected-local-state';
 
 export const wallCornerReflectionMode='Shock reflection at a wall corner';
 export const wallCornerReflectionExample='wall-corner-reflection';
