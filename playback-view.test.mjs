@@ -84,7 +84,7 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
   assert.equal($('nozzleSweep').hidden,false,id);
   assert.equal($('pressureSlider').hidden,false,id);
   for(const key of ['pressureSlider','pressureScrub']){
-   assert.equal($(key).value,inputs.backRatio);
+   assert.equal($(key).value,String(inputs.backRatio));
    assert.equal($(key).min,id==='fanno'?0:plan.min);
    assert.equal($(key).max,id==='fanno'?1:plan.max);
    assert.equal($(key).disabled,id!=='fanno'&&!plan.enabled);
@@ -92,59 +92,95 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
  }
 });
 
-test('Decimal pressure drafts survive result refreshes and accept localized numbers on commit',()=>{
- const committed=[];
- const control={type:'text',dataset:{},value:'',blur(){this.onblur();}};
- const context=vm.createContext({control,sweepPlaying:false,committed});
+test('Pressure changes solve as typed and preserve localized and incomplete decimal drafts',()=>{
+ const applied=[];
+ const control={type:'text',dataset:{},value:'.8',blur(){this.onblur();}};
+ const context=vm.createContext({control,sweepPlaying:false,applied});
  vm.runInContext(pressureValueSync+decimalInputHandlers+
-  'commitBackPressureRatio=value=>committed.push(value);bindBackPressureNumber(control);',context);
- for(const draft of ['0','0.','0.3']){
+  'commitBackPressureRatio=value=>applied.push(value);bindBackPressureNumber(control);',context);
+ for(const [draft,expected] of [['',[]],['0',[0]],['0.',[0]],['0.3',[0,.3]],['۰٫۳۶',[0,.3,.36]]]){
   control.value=draft;
-  control.oninput();
-  context.syncDecimalValue(control,.8);
+  control.oninput({});
   assert.equal(control.value,draft);
-  assert.equal(committed.length,0);
+  assert.deepEqual(applied,expected);
  }
- control.value='0.36';
+ context.syncDecimalValue(control,.36);
+ assert.equal(control.value,'۰٫۳۶');
  control.onkeydown({key:'Enter',preventDefault(){}});
- assert.deepEqual(committed,[.36]);
- for(const [text,expected] of [['0,45',.45],['۰٫۳۶',.36],['٠٫٣٦',.36],['.2',.2],['0',0],['1',1],['',NaN],['0,3.6',NaN]]){
-  control.value=text;
-  control.oninput();
+ assert.equal(control.value,'0.36');
+ assert.deepEqual(applied,[0,.3,.36]);
+
+ for(const [draft,expected] of [['0,45',.45],['٠٫٣٦',.36],['.2',.2],['0',0],['1',1]]){
+  control.value=draft;
+  control.oninput({});
+  assert.equal(applied.at(-1),expected,draft);
   control.onblur();
-  assert.equal(committed.at(-1),expected,text);
-  assert.equal(control.dataset.decimalDraft,undefined,text);
+  assert.equal(control.value,String(expected));
  }
+ for(const draft of ['','-','.','0,3.6','1e+']){
+  control.value=draft;
+  const before=applied.length;
+  control.oninput({});
+  assert.equal(control.value,draft);
+  control.onblur();
+  assert.equal(applied.length,before);
+  assert.equal(control.value,'1');
+ }
+ assert.equal(control.dataset.decimalDraft,undefined);
  assert.equal(control.type,'text');
  assert.equal(control.inputMode,'decimal');
 });
 
-test('Fanno outlet Mach keeps the decimal draft and updates the sonic branch only on commit',()=>{
+test('Fanno outlet Mach solves while typing and updates the sonic branch immediately',()=>{
  const control={type:'text',dataset:{},value:'1.5',blur(){this.onblur();}};
  const branch=new Element('inletBranch');
  branch.hidden=true;
  const inputs={targetMach:1.5},scheduled=[];
  const context=vm.createContext({control,inputs,request:0,$:key=>key==='value-inletBranch'?branch:null,
   schedule:stream=>scheduled.push(stream)});
- vm.runInContext(decimalInputHandlers+'bindDecimalEdit(control,value=>commitFannoOutletMach(control,value));',context);
- for(const draft of ['0','0.','0.9','0.94']){
+ vm.runInContext(pressureValueSync+decimalInputHandlers+'bindDecimalEdit(control,commitFannoOutletMach);',context);
+ for(const [draft,expected] of [['',1.5],['0',0],['0.',0],['0.9',.9],['0.94',.94],['۱',1],['۰٫۹۴',.94],['0,95',.95],['.',.95]]){
   control.value=draft;
-  control.oninput();
+  control.oninput({});
   assert.equal(control.value,draft);
-  assert.equal(inputs.targetMach,1.5);
-  assert.equal(scheduled.length,0);
- }
- control.onkeydown({key:'Enter',preventDefault(){}});
- assert.equal(inputs.targetMach,.94);
- assert.deepEqual(scheduled,[true]);
- assert.equal(branch.hidden,true);
- for(const [text,expected] of [['۱',1],['۰٫۹۴',.94],['0,95',.95],['.',.95]]){
-  control.value=text;
-  control.oninput();
-  control.onblur();
   assert.equal(inputs.targetMach,expected);
-  assert.equal(control.value,String(expected));
   assert.equal(branch.hidden,expected!==1);
  }
- assert.deepEqual(scheduled,[true,true,true,true]);
+ assert.deepEqual(scheduled,[true,true,true,true,true,true]);
+ control.onblur();
+ assert.equal(control.value,'0.95');
+ assert.equal(scheduled.length,6);
+});
+
+test('Localized input composition applies its completed value without blur',()=>{
+ const applied=[],control={type:'number',dataset:{},value:'2'};
+ const context=vm.createContext({control,applied});
+ vm.runInContext(pressureValueSync+decimalInputHandlers+'bindDecimalEdit(control,value=>applied.push(value));',context);
+ control.value='۰٫۹۴';
+ control.oninput({isComposing:true});
+ assert.deepEqual(applied,[]);
+ control.oncompositionend();
+ assert.deepEqual(applied,[.94]);
+ control.oninput({isComposing:false});
+ assert.deepEqual(applied,[.94]);
+ assert.equal(control.value,'۰٫۹۴');
+});
+
+test('Geometry form rebuilds keep draft text and keyboard focus',()=>{
+ const renderer=source.slice(source.indexOf('function renderInputsKeepingDecimal('),source.indexOf('function schedule('));
+ for(const segment of [false,true]){
+  const control={id:segment?'':'value-thetaUpper',value:'12.30',selectionStart:3,selectionEnd:5,selectionDirection:'forward',
+   dataset:segment?{index:'1',property:'angle'}:{},closest:()=>segment?{id:'editor-wallSegments'}:null};
+  const replacement={dataset:{},focus(options){assert.equal(options.preventScroll,true);this.focused=true;},
+   setSelectionRange(...selection){assert.deepEqual(selection,[3,5,'forward']);}};
+  const document={activeElement:control};
+  const $=key=>segment?(assert.equal(key,'editor-wallSegments'),{
+   querySelector(selector){assert.equal(selector,'input[data-index="1"][data-property="angle"]');return replacement;}
+  }):(assert.equal(key,'value-thetaUpper'),replacement);
+  const context=vm.createContext({control,document,$,renderInputs(){}});
+  vm.runInContext(renderer+'renderInputsKeepingDecimal(control);',context);
+  assert.equal(replacement.value,'12.30');
+  assert.equal(replacement.dataset.decimalDraft,'true');
+  assert.equal(replacement.focused,true);
+ }
 });
