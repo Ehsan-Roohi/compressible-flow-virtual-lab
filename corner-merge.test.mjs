@@ -62,11 +62,15 @@ test('Callout placement terminates for crowded label positions and the reported 
  const child=spawnSync(process.execPath,['--input-type=module','-e',script],{cwd:new URL('.',import.meta.url),timeout:2000,encoding:'utf8'});assert.equal(child.error,undefined,child.error?.message);assert.equal(child.status,0,child.stderr);assert.ok(Number(child.stdout.trim())>0);
 });
 
-test('Expansion offers only formula-backed plots and displays both Mach angles without white region circles',()=>{
+test('Expansion retains its seven plots without formula captions and displays both Mach angles without white region circles',()=>{
  for(const wallSide of ['Gas above wall','Gas below wall']){
   const x={...defaults('wall'),wallShape:'Expansion corner',wallSide,M1:2,theta:15},d=calculate('wall',x),plots=plotOptions(d),svg=sceneSVG(d.scene,x).svg;
   near(d.result.mu1,30);near(Math.sin(d.result.mu2*Math.PI/180),1/d.result.M2);
-  assert.ok(plots.every(p=>p.formula&&!p.key.startsWith('wave-dimensional-')&&p.key!=='wave-M'));
+  assert.deepEqual(plots.map(p=>p.key),['overview','wave-p','wave-T','wave-rho','wave-p0','wave-speed','pressure-turning']);
+  assert.ok(plots.every(p=>!p.formula));
+  const inverse=calculate('wall',{...x,expansionCornerInput:'Static pressure ratio',expansionPressureRatio:.5});
+  assert.deepEqual(plotOptions(inverse).map(p=>p.key),plots.map(p=>p.key));
+  assert.ok(plotOptions(inverse).every(p=>!p.formula));
   assert.ok(svg.includes('μ₁ = 30')&&svg.includes('μ₂ = 22.63'));assert.ok(!svg.includes('<circle'));
  }
 });
