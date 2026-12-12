@@ -93,7 +93,8 @@ export function createUnitView(initial = 'SI') {
   };
   const chart = c => {
     const xUnit = axisUnit(c.xlabel), yUnit = axisUnit(c.ylabel);
-    if (system !== 'US' || (!xUnit && !yUnit)) return c;
+    const map=c.heatmap,field=map?.field;
+    if (system !== 'US' || (!xUnit && !yUnit && !field)) return c;
     const x = n => value(n, xUnit), y = n => value(n, yUnit);
     const position=c.heatmap?.transposed?y:x, time=c.heatmap?.transposed?x:y;
     const point = p => ({...p, x: x(p.x), y: y(p.y), name: text(p.name,4), label: text(p.label,4)});
@@ -104,7 +105,8 @@ export function createUnitView(initial = 'SI') {
       xRange: c.xRange?.map(x), yRange: c.yRange?.map(y),
       markers: c.markers?.map(point),
       xReference: c.xReference && point(c.xReference),
-      heatmap: c.heatmap && {...c.heatmap, left: position(c.heatmap.left), right: position(c.heatmap.right), end: time(c.heatmap.end)},
+      heatmap: map && {...map,left:position(map.left),right:position(map.right),end:time(map.end),
+       ...(field&&{field:{...field,unit:label(field.unit),min:value(field.min,field.unit),max:value(field.max,field.unit)}})},
     };
   };
   const plot = option => system === 'US' ? {...option, chart: chart(option.chart), note: text(option.note)} : option;

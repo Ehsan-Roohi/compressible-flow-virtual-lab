@@ -3,7 +3,7 @@ import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=2026
 import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,changeCalculatorObliqueGiven,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,coneFreestreamAxis,coneAngleAxis,obliqueMachAxis} from './calculator-plot-axes.js?v=20261128-shock-cone-axes';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
-import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js?v=20261212-display-precision';
+import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js?v=20261212-tube-field-probe';
 import {changeWedgeInput,wedgeKnownInputs,wedgeBaseModels} from './wedge-cone.js?v=20261207-wedge-region-numbers';
 import {groupTubeResults} from './tube-result-groups.js?v=20261208-tube-mach-frames';
 import {tubeComparisonNote} from './linearized-tube.js?v=20261206-stagnation-enthalpy';
@@ -32,7 +32,7 @@ import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText,fric
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
 import {chartWorkbook} from './chart-export.js';
-import {contourRasterURL} from './contour-raster.js?v=report-images';
+import {contourRasterURL} from './contour-raster.js?v=20261212-tube-field-probe';
 import {pinnedChartPanels,pinnedChartFigure} from './pinned-charts.js?v=20261128-cone-freestream';
 import {probeBody} from './body-probe.js?v=20261205-complete-wedge-view';
 import {comparisonHTML} from './channel-comparison.js?v=20261120-wall-methods';
@@ -48,9 +48,9 @@ import {wallPresets} from './wave-wall.js?v=20261109-wedge-cone';
 import {airfoilTables,airfoilWaveChanges,airfoilWaveDetails} from './airfoil-tables.js?v=20261205-airfoil-wave-ratios';
 import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
-import {nearestChartPoint} from './chart-probe.js?v=20261109-wedge-cone';
+import {chartProbePoint} from './chart-probe.js?v=20261212-tube-field-probe';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261210-expansion-chart-cleanup';
+import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261212-tube-field-probe';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-outlet';
@@ -62,7 +62,7 @@ import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261212-rayleigh-gas-order';
-import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-darcy-subscript';
+import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-tube-field-probe';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -2019,17 +2019,28 @@ $('plotQuantity').onchange=()=>{
  renderSelectedPlot();
 };
 expandNozzleWall.onchange=updatePlotChoices;
+let touchedChartProbe;
+document.addEventListener('pointerdown',e=>{
+ if(touchedChartProbe&&e.target!==touchedChartProbe.hit)touchedChartProbe.hide();
+});
 function bindProbe(a,root=$('chart'),data=displayedChart){
  const local=k=>root.querySelector('[id="'+k+'"]');
  const hit=local('chartHit'),svg=hit?.ownerSVGElement,box=$('chartProbe');box.hidden=true;if(!hit||!a)return;
- const hide=()=>{box.hidden=true;local('cursorLine')?.setAttribute('opacity','0');local('cursorPoint')?.setAttribute('opacity','0');};
+ const hide=()=>{
+  if(touchedChartProbe?.hit===hit)touchedChartProbe=null;
+  box.hidden=true;local('cursorLine')?.setAttribute('opacity','0');local('cursorPoint')?.setAttribute('opacity','0');
+ };
  const inspect=e=>{
-  const matrix=svg.getScreenCTM();if(!matrix)return hide();const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(matrix.inverse()),v=nearestChartPoint(data,a,q.x,q.y);if(!v)return hide();
-  setCoefficientText(box,(data.series.length>1?v.name+'\n':'')+`${data.xlabel}: ${fmt(v.x,6)}\n${data.ylabel}: ${fmt(v.y,6)}`);box.hidden=false;
+  const matrix=svg.getScreenCTM();if(!matrix)return hide();const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;const q=pt.matrixTransform(matrix.inverse()),v=chartProbePoint(data,a,q.x,q.y);if(!v)return hide();
+  const axes=`${data.xlabel}: ${fmt(v.x,6)}\n${data.ylabel}: ${fmt(v.y,6)}`;
+  const text=v.field?`${axes}\n${v.field.label}: ${fmt(v.field.value)} ${v.field.unit}`:(data.series.length>1?v.name+'\n':'')+axes;
+  setCoefficientText(box,text);box.hidden=false;
+  if(v.field&&e.pointerType==='touch')touchedChartProbe={hit,hide};
   const bounds=box.getBoundingClientRect();box.style.left=Math.max(8,Math.min(innerWidth-bounds.width-8,e.clientX+15))+'px';box.style.top=Math.max(8,Math.min(innerHeight-bounds.height-8,e.clientY+15))+'px';
   const line=local('cursorLine');line.setAttribute('x1',v.cx);line.setAttribute('x2',v.cx);line.setAttribute('opacity','1');const dot=local('cursorPoint');dot.setAttribute('cx',v.cx);dot.setAttribute('cy',v.cy);dot.setAttribute('opacity','1');
  };
- hit.onpointermove=inspect;hit.onpointerdown=inspect;hit.onpointerleave=hide;
+ hit.onpointermove=inspect;hit.onpointerdown=inspect;hit.onpointercancel=hide;
+ hit.onpointerleave=e=>{if(!data.heatmap?.field||e.pointerType!=='touch')hide();};
 }
 function exportFilename(control,defaultStem,extension){
  const input=control.closest('.export-disclosure')?.querySelector('.export-filename input');

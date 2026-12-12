@@ -1,7 +1,7 @@
 import {formatFigure as fmt,formatSvgLabels,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {schlierenOutline} from './schlieren.js?v=20261118-schlieren-outline';
 import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261212-display-precision';
-import {contourColor as rasterColor,contourRamp as ramp,contourRasterURL} from './contour-raster.js?v=20261117-closed-piston';
+import {contourColor as rasterColor,contourRamp as ramp,contourRasterURL} from './contour-raster.js?v=20261212-tube-field-probe';
 import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=20261212-display-precision';
 import {valveClosureDrawing} from './valve-closure.js?v=20261128-wave-direction';
 import {pistonShocksDrawing} from './piston-shocks.js?v=20261212-display-precision';
