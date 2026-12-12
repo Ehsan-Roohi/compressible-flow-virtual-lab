@@ -347,6 +347,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
+let incompleteDecimalControl=null,deferredDraftSolve=false;
 const worker=new Worker(new URL('./worker.js?v=20261212-display-precision',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
@@ -390,6 +391,7 @@ function openChapter6Example(value){
  if(location.hash===hash)openLab();else location.hash=hash;
 }
 function openLab(){
+ cancelDecimalDraft(false);
  stopSweep();clearTimeout(timer);sweepPositioned=false;sweepFinished=false;
  if(openedSharedCase){
   unitView.setSystem(preferredUnits);
@@ -845,6 +847,7 @@ function renderSingleDuctTabs(){
 }
 
 function renderInputs(){
+ cancelDecimalDraft();
  const nozzleViewControl=$('nozzleViewControl');
  nozzleViewControl.replaceChildren();
  const calculatorMode=inputs.calculatorMode??calculatorModes.isentropic;
@@ -1213,7 +1216,7 @@ function pendingAirfoilScene(){
  catch{return '<div class="error-display">Check airfoil geometry.</div>';}
 }
 function setCurrentResultActions(data){
- const available=!!data,hasScene=!!data?.scene;
+ const available=!!data&&!incompleteDecimalControl,hasScene=available&&!!data.scene;
  $('exportJson').closest('details').hidden=!available;
  $('exportSvg').closest('details').hidden=!hasScene;
  for(const key of ['exportJson','exportCsv'])$(key).disabled=!available;
@@ -1301,6 +1304,7 @@ function showSolveFailure(status,message){
  if(status==='Check inputs')showSolveRangeHint();
 }
 function solve({stream=false}={}){
+ if(incompleteDecimalControl){deferredDraftSolve=true;return;}
  if(id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0]&&Number.isFinite(inputs.backRatio)){
   inputs.backRatio=Math.max(0,Math.min(1,inputs.backRatio));
   syncDecimalValue($('value-backRatio'),inputs.backRatio);
@@ -1324,6 +1328,7 @@ worker.onmessage=({data})=>{
  if(data.coneSweep){receiveConeSweep(data);return;}
  if(data.request!==request)return;
  solvePending=false;
+ if(incompleteDecimalControl){deferredDraftSolve=true;return;}
  if(!data.ok){
   const status=data.code==='boundary-preview-limit'?'Preview unavailable':data.code==='detached'?'Detached':'Check inputs';
   showSolveFailure(status,data.error);
@@ -2052,7 +2057,7 @@ function addDataExport(box,section,getData,{after,displayed=false,summary='Expor
  disclosure.innerHTML='<summary>'+summary+'</summary><div><label class="export-filename">File name <input type="text" maxlength="160" autocomplete="off" placeholder="Default name"></label><button type="button" data-format="json">JSON ↓</button><button type="button" data-format="csv">CSV ↓</button></div>';
  disclosure.onclick=e=>{
   const format=e.target.dataset.format;
-  if(!format||disclosure.closest('[hidden]'))return;
+  if(!format||incompleteDecimalControl||disclosure.closest('[hidden]'))return;
   const name=exportFilename(e.target,`compressible-flow-${id}-${section}`,format);
   const data=getData();
   if(displayed){
@@ -2126,7 +2131,7 @@ function renderOutputExports(){
  for(const [key,name] of Object.entries(outputs))addDisplayedExports($(key),name);
 }
 $('exportJson').onclick=()=>{
- if(!current)return;
+ if(!current||incompleteDecimalControl)return;
  const {id,model,checks,notice,version}=current;
  const rows=csvDataRows(current);
  const data={id,model,checks,notice,version,rows,solverUnitSystem:'SI',
@@ -2134,7 +2139,7 @@ $('exportJson').onclick=()=>{
   exportedAt:new Date().toISOString()};
  download(exportFilename($('exportJson'),`compressible-flow-${id}`,'json'),JSON.stringify(data,null,2),'application/json');
 };
-$('exportCsv').onclick=()=>{if(!current)return;download(exportFilename($('exportCsv'),`compressible-flow-${id}`,'csv'),'property,value,unit\n'+csvDataRows(current).map(unitView.row).map(r=>[r.label,r.value??'',r.unit].map(csvCell).join(',')).join('\n'),'text/csv');};
+$('exportCsv').onclick=()=>{if(!current||incompleteDecimalControl)return;download(exportFilename($('exportCsv'),`compressible-flow-${id}`,'csv'),'property,value,unit\n'+csvDataRows(current).map(unitView.row).map(r=>[r.label,r.value??'',r.unit].map(csvCell).join(',')).join('\n'),'text/csv');};
 
 function selectNozzleExamplePlot(){
  plotSelection.nozzle=inputs.bookExample==='10-2'?'nozzle-M':'nozzle-p';
@@ -2154,7 +2159,7 @@ function loadNozzleExample(selection){
  solve();
 }
 $('reset').onclick=()=>{if(id==='nozzle'){loadNozzleExample(inputs);return;}if(id==='tube'){openTubeExperiment(inputs.unsteadyExperiment);return;}stopSweep();clearTimeout(timer);sweepPositioned=false;sweepFinished=false;inputs=defaults(id,inputs);renderInputs();solve();};
-$('pin').onclick=()=>{if(!current||current.result.endPreview)return;pinned={id,inputs:{...inputs},rows:current.rows.map(x=>({...x}))};try{localStorage.setItem('gdvl-pinned',JSON.stringify(pinned));}catch{}renderCompare();};
+$('pin').onclick=()=>{if(!current||incompleteDecimalControl||current.result.endPreview)return;pinned={id,inputs:{...inputs},rows:current.rows.map(x=>({...x}))};try{localStorage.setItem('gdvl-pinned',JSON.stringify(pinned));}catch{}renderCompare();};
 try{pinned=JSON.parse(localStorage.getItem('gdvl-pinned'));}catch{}
 function renderCompare(){let box=$('comparison');if(!current||!pinned||pinned.id!==id){box.hidden=true;return;}box.hidden=false;box.innerHTML='<b>Pinned / current</b><table><tr><th>Property</th><th>Pinned</th><th>Current</th></tr>'+current.rows.map((r,i)=>`<tr><td>${propertyLabelHTML(r.label,r.unit)}</td><td>${displayValue(pinned.rows.find(v=>v.label===r.label&&v.unit===r.unit)?.value,r.unit)}</td><td>${displayValue(r.value,r.unit)} ${valueUnitHTML(r.unit,r)}</td></tr>`).join('')+'</table><button class="text-btn" id="clearPin">Clear comparison</button>';addDisplayedExports(box,'comparison');$('clearPin').onclick=()=>{pinned=null;try{localStorage.removeItem('gdvl-pinned');}catch{}renderCompare();};}
 function syncChartPlay(){
@@ -2271,6 +2276,50 @@ function toggleSweep(){
 }
 $('sweepPlay').onclick=toggleSweep;
 $('sweepRestart').onclick=()=>{stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;const p=getSweepPlan();if(p.enabled){setSweepPressure(Number($('sweepDirection').value)===1?p.min:p.max);solve({stream:true});}};
+const decimalDraftHint=document.createElement('span');
+decimalDraftHint.id='decimalDraftHint';
+decimalDraftHint.className='decimal-draft-hint';
+decimalDraftHint.setAttribute('role','status');
+function showDecimalDraft(control){
+ if(incompleteDecimalControl===control)return;
+ cancelDecimalDraft();
+ clearSolveRangeHint();
+ incompleteDecimalControl=control;
+ control.setAttribute('aria-invalid','true');
+ control.setAttribute('aria-errormessage',decimalDraftHint.id);
+ decimalDraftHint.textContent=current?'Editing input. The displayed results are from the previous input.':'Editing input. Enter a number to calculate the results.';
+ (control.closest('.number-wrap')??control).after(decimalDraftHint);
+ document.body.setAttribute('data-editing-input','');
+ $('copyCaseLink').disabled=true;
+ stopAnimation();
+ stopSweep();
+ setCurrentResultActions(current);
+}
+function finishDecimalDraft(control,resume=true){
+ if(!control||incompleteDecimalControl!==control)return;
+ incompleteDecimalControl=null;
+ control.removeAttribute('aria-invalid');
+ control.removeAttribute('aria-errormessage');
+ decimalDraftHint.remove();
+ document.body.removeAttribute('data-editing-input');
+ $('copyCaseLink').disabled=false;
+ const needsSolve=deferredDraftSolve||solvePending;
+ deferredDraftSolve=false;
+ if(resume&&needsSolve){
+  clearTimeout(timer);
+  solve();
+  return;
+ }
+ setCurrentResultActions(current);
+ if(resume&&$('status').textContent==='Check inputs')showSolveRangeHint();
+}
+function cancelDecimalDraft(resume=true){
+ const control=incompleteDecimalControl;
+ if(!control)return;
+ delete control.dataset.decimalDraft;
+ syncDecimalValue(control,control.dataset.decimalValue);
+ finishDecimalDraft(control,resume);
+}
 function pauseSweepForPressureEdit(){
  if(sweepPlaying)stopSweep();
 }
@@ -2297,16 +2346,19 @@ function bindDecimalEdit(control,update){
   const previous=control.dataset.decimalValue;
   control.dataset.decimalDraft='true';
   const value=parseDecimalInput(control.value);
-  if(!Number.isFinite(value)||value===parseDecimalInput(previous))return;
+  if(!Number.isFinite(value)){showDecimalDraft(control);return;}
+  finishDecimalDraft(control);
+  if(value===parseDecimalInput(previous))return;
   syncDecimalValue(control,value);
   update(value);
  };
- control.oninput=event=>{if(!event.isComposing)applyValue();};
+ control.oninput=event=>{if(event.isComposing){control.dataset.decimalDraft='true';showDecimalDraft(control);}else applyValue();};
  control.oncompositionend=applyValue;
  control.onblur=()=>{
   if(!control.dataset.decimalDraft)return;
   delete control.dataset.decimalDraft;
   syncDecimalValue(control,control.dataset.decimalValue);
+  finishDecimalDraft(control);
  };
  control.onkeydown=event=>{
   if(event.key==='Enter'&&!event.isComposing){
@@ -2336,6 +2388,7 @@ $('sweepEnable').onclick=()=>{stopSweep();inputs.outletCondition='Specified back
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&sweepPlaying){stopSweep();syncSweep();}});
 
 $('copyCaseLink').onclick=async()=>{
+ if(incompleteDecimalControl)return;
  const button=$('copyCaseLink'),status=$('caseLinkStatus');
  status.hidden=true;
  let href;
@@ -2368,7 +2421,7 @@ function reportScale(width,height){
 function exportFlowFigure(format){
  const button=$(format==='png'?'exportPng':'exportSvg');
  const live=$('scene').querySelector('svg');
- if(!current || !live)return;
+ if(!current||incompleteDecimalControl||!live)return;
  const svg=live.cloneNode(true),{width,height}=svg.viewBox.baseVal;
  if(svg.querySelector('image') && ['nozzleMoc','nozzleMocComparison'].includes(current.scene.kind)){
   const input={...(current.inputs??inputs),showNozzleCharacteristics:$('nozzleMocCharacteristics').checked};
@@ -2427,7 +2480,7 @@ async function saveChartImage(button,name,format,{svg,width,height}){
 
 $('chartExports').onclick=event=>{
  const button=event.target,format=button.dataset.format;
- if(!format||!displayedChart)return;
+ if(!format||incompleteDecimalControl||!displayedChart)return;
  const name=exportFilename(button,`compressible-flow-${id}-chart`,format);
  if(format==='xlsx'){
   saveChartBlob(name,chartWorkbook([displayedChart]));
@@ -2471,7 +2524,7 @@ function renderPinnedCharts(){
 }
 
 $('pinChart').onclick=()=>{
- if(!current||!displayedChart||!$('chart').querySelector('svg'))return;
+ if(!current||incompleteDecimalControl||!displayedChart||!$('chart').querySelector('svg'))return;
  const chart=structuredClone(displayedChart);
  let label=id==='foundations'?calculatorMode(current):labs[id].title;
  if(current.result.finiteTube&&(chart.heatmap||(plotSelection[id]??'').startsWith('tube-profile-'))){

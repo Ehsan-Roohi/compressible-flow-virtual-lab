@@ -24,7 +24,7 @@ test('six significant digits for values and four on the drawing, including very 
 test('input rounding preserves the exact model value, does not solve on focus or blur, and keeps typed digits until blur',()=>{
  const exact=2.9998749781623992,control={type:'number',dataset:{},value:String(exact),blur(){this.onblur();}};
  const applied=[];
- const ctx=vm.createContext({formatInput,control,applied});
+ const ctx=vm.createContext({formatInput,showDecimalDraft(){},finishDecimalDraft(){},control,applied});
  vm.runInContext(source.slice(source.indexOf('function syncDecimalValue('),source.indexOf('function syncSweep()'))+
   source.slice(source.indexOf('function parseDecimalInput('),source.indexOf('function bindBackPressureNumber('))+
   'bindDecimalEdit(control,v=>applied.push(v));',ctx);
