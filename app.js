@@ -2231,8 +2231,8 @@ function syncSweep(){
   state.insertAdjacentHTML('beforeend',backPressureHTML(` · pᵦ = ${measure(r.backPressure/1000,'kPa',6)}`));
  }else if(id==='fanno'&&current?.result.fullSystem){
   const r=current.result;
-  state.textContent=`${r.regime}${r.shockX!==null?' · xₛ = '+fmt(r.shockX,5)+' m':''}`;
-  state.insertAdjacentHTML('beforeend',backPressureHTML(` · pᵦ = ${fmt(r.backPressure/1000,6)} kPa`));
+  state.textContent=`${r.regime}${r.shockX!==null?` · xₛ = ${measure(r.shockX,'m',5)}`:''}`;
+  state.insertAdjacentHTML('beforeend',backPressureHTML(` · pᵦ = ${measure(r.backPressure/1000,'kPa',6)}`));
  }else state.textContent=plan.enabled?'Ready to vary back pressure.':plan.message;
 }
 function stopSweep(){sweepPlaying=false;clearTimeout(sweepTimer);sweepTimer=null;sweepAtEnd=false;if($('sweepPlay')){$('sweepPlay').textContent='▶ Play sweep';$('sweepPlay').setAttribute('aria-pressed','false');}}

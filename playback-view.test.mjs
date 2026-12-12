@@ -1,4 +1,5 @@
 import {formatInput,formatResult} from './display-precision.js';
+import {createUnitView} from './unit-system.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -106,7 +107,7 @@ test('Incomplete input blocks result actions and defers any in-flight solve unti
  assert.deepEqual(x.context.applied,[]);
 });
 
-test('The shared pressure slider follows the active sweep in both nozzle and Fanno labs',()=>{
+test('The shared pressure slider follows the active sweep and the Fanno readout uses the selected units',()=>{
  const template=readFileSync(new URL('./index.html',import.meta.url),'utf8');
  const sliderTag=template.match(/<input id="pressureSlider"[^>]*>/)?.[0];
  assert.ok(sliderTag);
@@ -118,13 +119,15 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
   ['nozzle',{nozzleSolve:'Specified back pressure',backRatio:.8},{enabled:false,min:.001,max:1,canEnable:true}],
  ]){
   const elements=new Map(),$=key=>{
-   if(!elements.has(key))elements.set(key,{hidden:false,dataset:{},setAttribute(){}});
+   if(!elements.has(key))elements.set(key,{hidden:false,dataset:{},setAttribute(){},insertAdjacentHTML(_,html){this.textContent+=html;}});
    return elements.get(key);
   };
+  const units=createUnitView();
+  const measure=(value,unit)=>`${formatResult(units.value(value,unit))} ${units.label(unit)}`;
   const ctx=vm.createContext({formatInput,formatResult,$,id,inputs,current:null,fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],
    nozzleSolveModes:['Specified back pressure'],nozzleUsesFlowRegime:()=>false,nozzleUsesInletMach:()=>false,
    nozzleUsesAbsoluteBackPressure:()=>false,getSweepPlan:()=>({...plan,milestones:[],message:''}),fmt:String,
-   sweepPlaying:false,sweepFinished:false});
+   sweepPlaying:false,sweepFinished:false,measure,backPressureHTML:String,fannoSolves:['Shock location / flow regime']});
   vm.runInContext(sweep+'\nsyncSweep();',ctx);
   assert.equal($('nozzleSweep').hidden,false,id);
   assert.equal($('pressureSlider').hidden,false,id);
@@ -133,6 +136,14 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
    assert.equal($(key).min,id==='fanno'?0:plan.min);
    assert.equal($(key).max,id==='fanno'?1:plan.max);
    assert.equal($(key).disabled,id!=='fanno'&&!plan.enabled);
+  }
+  if(id==='fanno'){
+   ctx.current={id,result:{fullSystem:true,regime:'Normal shock inside duct',shockX:2.44786,backPressure:50660,backRatio:50660/304000}};
+   ctx.syncSweep();
+   assert.equal($('sweepState').textContent,'Normal shock inside duct · xₛ = 2.44786 m · pᵦ = 50.66 kPa');
+   units.setSystem('US');
+   ctx.syncSweep();
+   assert.equal($('sweepState').textContent,'Normal shock inside duct · xₛ = 8.03104 ft · pᵦ = 7.34761 psia');
   }
  }
 });
