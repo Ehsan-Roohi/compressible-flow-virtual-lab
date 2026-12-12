@@ -2623,7 +2623,7 @@ function renderExamples(){
   });
  }
  if(['rayleigh','fanno'].includes(id))entries.push(
-  {value:fannoRayleighExample,label:'Fanno + Rayleigh',numbered:false,
+  {value:fannoRayleighExample,label:'Fanno + Rayleigh',
    note:'Air passes through the Fanno section and is then heated to Mach 1 in the Rayleigh section.',
    inputs:fannoRayleighPreset},
   {value:rayleighFannoExample,label:'Rayleigh → Fanno · Known heat and friction',numbered:false,

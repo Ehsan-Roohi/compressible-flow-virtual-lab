@@ -46,6 +46,7 @@ test('Subsonic outlet-pressure example is the mode default, solves correctly and
  const menu = elements.get('examplesPanel').innerHTML;
  assert.match(menu, /<option value="4–8" selected>Example 10 · Subsonic heating · Outlet pressure<\/option>/);
  assert.match(menu, /Example 9 · Outlet Mach and pressure/);
+ assert.match(menu, /Example 11 · Fanno \+ Rayleigh<\/option>/);
  elements.get('exampleSelect').onchange({target: {value: '4–8'}});
  check(context.inputs);
  assert.equal(context.defaults('rayleigh', {...selection, rayleighInput:'Outlet Mach'}).M1, 1.5);
