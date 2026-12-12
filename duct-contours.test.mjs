@@ -62,3 +62,55 @@ test('Duct and corner fields use blue-to-red rainbow scales that match their leg
  const {ductPalette}=await import('./duct-contours.js');const {cornerPalette}=await import('./corner-graphics.js');assert.deepEqual(ductPalette,cornerPalette);assert.equal(ductPalette.length,7);assert.equal(ductPalette[0],'#2536c7');assert.equal(ductPalette.at(-1),'#ee2727');
  for(const id of ['rayleigh','fanno']){const d=run(id),v=sceneSVG(d.scene,d.inputs,.001,'pressure');assert.deepEqual(v.field.palette,ductPalette);assert.ok(v.svg.includes(ductPalette[0]));assert.ok(v.svg.includes(ductPalette.at(-1)));}
 });
+
+test('Rayleigh hover probe reports only the selected contour property inside the fluid', () => {
+ const d=run('rayleigh',{ductProblem:'Single duct',rayleighInput:'Outlet pressure',M1:.5,p1:100,T1:300,targetPressure:80});
+ for(const [quantity,get] of Object.entries({pressure:s=>s.p/1000,mach:s=>s.M,temperature:s=>s.T,density:s=>s.rho,speed:s=>s.u})){
+  const view=sceneSVG(d.scene,d.inputs,.001,quantity);
+  assert.equal(view.probeValueOnly,true);
+  for(const index of [0,60,120]){
+   const point=d.result.longitudinal[index],px=65+670*point.x;
+   near(view.probe(px,130).value,get(point.state));
+   near(view.probe(px,185).value,get(point.state));
+   assert.deepEqual(Object.keys(view.probe(px,160)),['value']);
+  }
+  assert.equal(view.probe(64,160),null);
+  assert.equal(view.probe(736,160),null);
+  assert.equal(view.probe(400,104),null);
+  assert.equal(view.probe(400,216),null);
+  const a=d.result.longitudinal[60],b=d.result.longitudinal[61];
+  near(view.probe(65+670*(a.x+b.x)/2,160).value,(get(a.state)+get(b.state))/2);
+ }
+ const fanno=run('fanno');
+ assert.equal(sceneSVG(fanno.scene,fanno.inputs).probe,undefined);
+});
+
+test('Rayleigh reservoir and heat-shock-nozzle probes respect flow geometry and the shock jump', () => {
+ const reservoir=run('rayleigh',{ductProblem:'Reservoir-fed duct',ductSolve:'Specified back pressure',reservoirP0:750,reservoirT0:300,backPressure:300,q:250});
+ const rv=sceneSVG(reservoir.scene,reservoir.inputs,.001,'pressure');
+ assert.equal(rv.probe(127,160),null);
+ near(rv.probe(270,160).value,reservoir.result.s1.p/1000);
+ near(rv.probe(735,160).value,reservoir.result.s2.p/1000);
+ const d=run('rayleigh',{ductProblem:'Heat + shock + converging nozzle',systemInletType:'Static duct inlet',M1:1.6,T1:200,p1:56,backPressure:120});
+ const [pre,post]=d.result.stations.slice(1,3).map(z=>z.state);
+ const v=sceneSVG(d.scene,d.inputs,.001,'pressure');
+ near(v.probe(500-1e-7,160).value,pre.p/1000);
+ near(v.probe(500,160).value,post.p/1000);
+ near(v.probe(520,160).value,post.p/1000);
+ near(v.probe(540,160).value,post.p/1000);
+ near(v.probe(735,160).value,d.result.s2.p/1000);
+ assert.equal(v.probe(735,108),null);
+});
+
+test('Rayleigh shared duct models expose the same selected-property probe',async()=>{
+ const {fannoRayleighPreset}=await import('./fanno-rayleigh.js');
+ const {heatedFrictionPreset}=await import('./heated-friction-duct.js');
+ for(const preset of [fannoRayleighPreset,heatedFrictionPreset]){
+  const d=run('rayleigh',preset),v=sceneSVG(d.scene,d.inputs,.001,'temperature');
+  const middle=d.result.longitudinal.find(z=>z.x===.5);
+  near(v.probe(400,160).value,middle.state.T);
+  assert.equal(v.probe(400,230),null);
+  const fanno=run('fanno',preset);
+  assert.equal(sceneSVG(fanno.scene,fanno.inputs).probe,undefined);
+ }
+});

@@ -27,7 +27,7 @@ import {heatedFrictionMode,heatedFrictionExample,heatedFrictionPreset,heatedFric
 import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=20261208-fanno-textbook-defaults';
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs,changeFannoSystemFrictionInput} from './fanno-system.js?v=20261207-fanno-vacuum';
-import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261212-display-precision';
+import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261212-rayleigh-contour-probe';
 import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText,frictionHTML,frictionText} from './diagram-typography.js?v=20261212-darcy-subscript';
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
@@ -62,7 +62,7 @@ import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261212-rayleigh-gas-order';
-import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-tube-field-probe';
+import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-rayleigh-contour-probe';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -1759,7 +1759,7 @@ function bindFieldProbe(view){
    if(!sample)return hide();
    const {label,units}=view.field;
    const dimensional=units==='kPa'||units==='kg/m³';
-   const value=dimensional?measure(sample.value,units,6):units==='°'?`${fmt(sample.value,6)}°`:fmt(sample.value,6);
+   const value=(view.probeValueOnly||dimensional)?measure(sample.value,units,6):units==='°'?`${fmt(sample.value,6)}°`:fmt(sample.value,6);
    box.innerHTML=`<strong>${propertyLabelHTML(label,units)} = ${value}</strong>
     ${sample.method?`<div>${sample.method}</div>`:''}
     ${Number.isFinite(sample.x)?`<div>x = ${measure(sample.x,'m',5)} · y = ${measure(sample.y,'m',5)}</div>`:''}`;
