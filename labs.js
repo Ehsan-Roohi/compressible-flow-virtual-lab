@@ -18,6 +18,7 @@ import {ramjetMode,ramjetOrientations,solveRamjetInlet,ramjetPlots} from './ramj
 import {ductProfile} from './duct-contours.js?v=20261212-display-precision';
 import {stateInputFields,stateInputDefaults,normalizeStateInputs} from './state-inputs.js?v=20261206-converging-inlet-mach';
 import {systemFields,systemDefaults,solveDuctSystem} from './duct-systems.js?v=20261207-fanno-vacuum';
+import {heatedFrictionMode,heatedFrictionPreset,heatedFrictionInfo} from './heated-friction-duct.js?v=20261124-heated-example-label';
 import {ductInputs,fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {rayleighHeatFromInput,solveRayleighInlet} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {solveBodyLab,bodyPlots,dimensionalWedgeState,resolveWedgeInput,wedgeKnownInputs,wedgeShockFaces,wedgePressureSolutions,wedgeBaseModels,wedgeBaseExpansionEnabled} from './wedge-cone.js?v=20261210-reflection-limit-message';
@@ -109,6 +110,7 @@ export const chapters=[
  [3,'Normal shock','Sound, compression & entropy',['normal']],
  [4,'Rayleigh flow','Heat transfer & thermal choking',['rayleigh']],
  [5,'Fanno flow','Friction & sonic length',['fanno']],
+ ['heat-friction','Heat & Friction','Simultaneous heat transfer and wall friction',['heat-friction']],
  [6,'Supersonic Wave Lab','Oblique shocks, expansion & interaction',['wall','collision']],
  [7,'Unsteady waves','Shock-tube wave system',['tube']],
  [8,'Nozzle flow','Flow regimes and method-of-characteristics design',['nozzle','nozzle-design']],
@@ -140,6 +142,7 @@ export const labs={
  normal:{chapter:3,title:'Normal shock wave',tag:'RANKINE–HUGONIOT',description:'Resolve the jump in pressure, temperature, density and Mach number across a compression shock.',inputs:[inletVelocity,M(),{...input('inletSpeed','Inlet flow speed',2*Math.sqrt(1.4*287*300),0,Number.MAX_VALUE,.1,'m/s'),slider:false},T,P,g],model:'Stationary normal shock · calorically perfect gas',equation:'M₂² = [1 + (γ − 1)M₁²/2] / [γM₁² − (γ − 1)/2]',limitations:'Shock thickness is schematic. Molecular structure, viscosity and real-gas effects are not resolved.'},
  rayleigh:{chapter:4,title:'Rayleigh heat-transfer lab',tag:'THERMAL CHOKING',description:'Add or remove heat, follow the correct Mach branch, and locate the sonic heat limit.',inputs:[M('M1',.5),T,P,input('q','Heat transfer per unit mass',100,-100,1000,1,'kJ/kg'),g],model:'Steady, constant-area, frictionless flow · fixed inlet · q positive for heating',equation:'T₀₂ = T₀₁ + q/cₚ   ·   qmax = cₚ(T₀* − T₀₁)',limitations:'The numerical reference is authoritative. Neural-network predictions are not enabled. A sonic inlet under cooling requires an explicit branch; use a slightly subsonic/supersonic inlet here.'},
  fanno:{chapter:5,title:'Fanno friction lab',tag:'FRICTIONAL CHOKING',description:'Explore how wall friction drives either Mach branch toward the sonic state.',inputs:[M('M1',.5),T,P,input('lambda','Friction length fᴅ L / D',.2,0,3,.01,''),g],model:'Steady, adiabatic, constant-area flow · Darcy friction convention',equation:'F(M₂) = F(M₁) − fᴅL/D   ·   fᴅ = 4fꜰ',limitations:'Momentum flux decreases through wall shear. Constant gas properties and an imposed total friction parameter are assumed.'},
+ 'heat-friction':{chapter:'heat-friction',title:'Simultaneous heat transfer and friction',tag:'HEAT TRANSFER · WALL FRICTION',inputs:[],...heatedFrictionInfo},
  wall:{chapter:6,title:'Supersonic Wave Lab',tag:'BUILD · TURN · INSPECT',description:'Build a piecewise-straight wall from segment angles and lengths, then inspect its compression shocks, expansion fans and local flow states.',inputs:[
  {key:'wallShape',label:'Wall template',value:'Compression ramp',options:['Compression ramp','Expansion corner','Custom wall']},
  {key:'expansionCornerInput',label:'Known input',value:expansionCornerInputs.angle,options:Object.values(expansionCornerInputs)},
@@ -488,6 +491,7 @@ function groupStationInputs(fields){
  });
 }
 export function inputDefinitions(id,x={}){
+ if(id==='heat-friction')return inputDefinitions('rayleigh',{...heatedFrictionPreset,...x,ductProblem:heatedFrictionMode}).filter(f=>f.key!=='ductProblem');
  if(id==='nozzle-design'){
   const [fluid,gamma]=gasInputFields(x,id);
   const supersonic=x.nozzleMocStart===nozzleMocStarts.supersonic;
@@ -561,8 +565,9 @@ export function nozzleInfo(x){
  return {description:'Vary back pressure to find subsonic flow, choking, an internal normal shock and external pressure adjustment.',model:'Converging–diverging nozzle · reservoir inlet · isentropic sections with up to one normal shock',equation:base.equation,limitations:'The divergent area increases monotonically. Shock location Aₛ/Aₜ is calculated; x/L uses the displayed schematic area distribution. Use External waves for local lip adjustment. Full jets and flow separation are not resolved.'};
 }
 
-export function defaults(id){return {...(id==='wall'?{...spikeInletGeometry,customInteraction:'',inletFlowSide:inletFlowSides[0],inletLowerDefinition:inletLowerDefinitions[0],inletLowerHeightRatio:.5,inletLowerWallLengthRatio:1,inletLowerStartRatio:0,inletLowerCowlRatio:1,inletBottomSegments:[{angle:-8,length:1}],inletSolutionVersion:2,inletGeometryMode:inletGeometryModes[0],inletReference:2,inletHeightRatio:.5,inletCowlRatio:1,inletTerminal:'Wall reflections',inletLowerSegments:multiRampPreset.inletLowerSegments.map(p=>({...p})),inletUpperWallRatio:1,inletUpperStartRatio:0}:{}),...(id==='wall'?{fanShockAngle:10,fanExpansionAngle:10}:{}),...(id==='wall'?{ramjetOrientation:ramjetOrientations[0]}:{}),...(['airfoil','fanno','wall','tube','cone','rayleigh'].includes(id)?{bookExample:''}:{}),...stateInputDefaults,...systemDefaults,...(id==='tube'?tubeGasDefaults:{}),...Object.fromEntries(labs[id].inputs.map(x=>[x.key,x.value])),...(id==='fanno'?{fannoTemperatureRatio:1.5,fannoPressureRatio:2}:{}),...(id==='rayleigh'?{rayleighInput:'Heat transfer + Inlet Mach',targetMach:.8,targetPressure:80}:{}),...(id==='balances'?controlVolumePreset():{}),inletT0:350,outletT0:400,inletBranch:'Subsonic',targetMach:.8,fannoInput:'Friction length',fluid:'Air',gamma:1.4,R:287,...(id==='nozzle-design'?{...nozzleMocExamples[0].inputs,bookExample:nozzleMocExamples[0].value}:{}),...(['oblique','expansion'].includes(id)?{cornerView:'Analytical contours',cornerColorVersion:1}:{})};}
+export function defaults(id){if(id==='heat-friction')return {...defaults('rayleigh'),...heatedFrictionPreset};return {...(id==='wall'?{...spikeInletGeometry,customInteraction:'',inletFlowSide:inletFlowSides[0],inletLowerDefinition:inletLowerDefinitions[0],inletLowerHeightRatio:.5,inletLowerWallLengthRatio:1,inletLowerStartRatio:0,inletLowerCowlRatio:1,inletBottomSegments:[{angle:-8,length:1}],inletSolutionVersion:2,inletGeometryMode:inletGeometryModes[0],inletReference:2,inletHeightRatio:.5,inletCowlRatio:1,inletTerminal:'Wall reflections',inletLowerSegments:multiRampPreset.inletLowerSegments.map(p=>({...p})),inletUpperWallRatio:1,inletUpperStartRatio:0}:{}),...(id==='wall'?{fanShockAngle:10,fanExpansionAngle:10}:{}),...(id==='wall'?{ramjetOrientation:ramjetOrientations[0]}:{}),...(['airfoil','fanno','wall','tube','cone','rayleigh'].includes(id)?{bookExample:''}:{}),...stateInputDefaults,...systemDefaults,...(id==='tube'?tubeGasDefaults:{}),...Object.fromEntries(labs[id].inputs.map(x=>[x.key,x.value])),...(id==='fanno'?{fannoTemperatureRatio:1.5,fannoPressureRatio:2}:{}),...(id==='rayleigh'?{rayleighInput:'Heat transfer + Inlet Mach',targetMach:.8,targetPressure:80}:{}),...(id==='balances'?controlVolumePreset():{}),inletT0:350,outletT0:400,inletBranch:'Subsonic',targetMach:.8,fannoInput:'Friction length',fluid:'Air',gamma:1.4,R:287,...(id==='nozzle-design'?{...nozzleMocExamples[0].inputs,bookExample:nozzleMocExamples[0].value}:{}),...(['oblique','expansion'].includes(id)?{cornerView:'Analytical contours',cornerColorVersion:1}:{})};}
 export function calculate(id,x,publishedPressure){
+ if(id==='heat-friction')return solveDuctSystem(id,{...x,ductProblem:heatedFrictionMode});
  if(id==='nozzle-design'){
   const method=x.nozzleMocMethod??nozzleMocMethods.point;
   const compare=method===nozzleMocMethods.compare;

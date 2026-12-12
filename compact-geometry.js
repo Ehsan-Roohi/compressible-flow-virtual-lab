@@ -3,6 +3,7 @@ const cornerGeometry = ['waveGeometrySelect', 'theta', 'cornerView'];
 const geometryByLab = {
   balances: ['A1', 'A2'],
   rayleigh: ductGeometry,
+  'heat-friction': ductGeometry,
   fanno: ['systemAreaRatio', ...ductGeometry],
   wall: [
     ...cornerGeometry, 'boundaryMode', 'channelSolver', 'channelHeightInput', 'channelHeight', 'targetShockReflections', 'wallCornerRampAngle', 'wallCornerUpperAngle', 'ramjetOrientation',

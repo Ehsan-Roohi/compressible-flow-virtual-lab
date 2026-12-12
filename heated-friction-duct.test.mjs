@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {calculate, defaults, inputDefinitions} from './labs.js';
+import {calculate, chapters, labs, defaults, inputDefinitions} from './labs.js';
 import {fanno, fannoRatios, rayleigh} from './physics.js';
 import {plotOptions} from './plot-options.js';
 import {sceneSVG, chartSVG} from './graphics.js';
@@ -102,37 +102,51 @@ test('The problem menu puts the simultaneous model under Single duct and retains
  }
 });
 
-test('Top Single duct tabs switch models, retain edits, and stay hidden for two ducts', () => {
+test('Heat & Friction is a dedicated lab with the existing default example, form and solution', () => {
+ const id='heat-friction',x=defaults(id);
+ const index=chapters.findIndex(chapter=>chapter[3].includes(id));
+ assert.equal(chapters[index-1][1],'Fanno flow');
+ assert.equal(chapters[index][1],'Heat & Friction');
+ assert.deepEqual(chapters[index][3],[id]);
+ assert.equal(chapters[index+1][1],'Supersonic Wave Lab');
+ assert.equal(labs[id].title,'Simultaneous heat transfer and friction');
+ assert.equal(x.ductProblem,heatedFrictionMode);
+ assert.equal(x.bookExample,heatedFrictionPreset.bookExample);
+ const fields=inputDefinitions(id,x);
+ assert.equal(fields[0].key,'fluid');
+ assert.ok(!fields.some(f=>f.key==='ductProblem'));
+ assert.ok(fields.some(f=>f.key==='heatedWallRatio'));
+ assert.ok(fields.some(f=>f.key==='frictionFactor'));
+ const d=calculate(id,x);
+ assert.deepEqual(d.result,run('rayleigh').result);
+ assert.equal(d.id,id);
+ assert.equal(d.scene.process,id);
+ const view=sceneSVG(d.scene,d.inputs);
+ assert.match(view.svg,/data-heated-friction-duct="true"/);
+ near(view.probe(65,160).value,d.result.s1.p/1000);
+ assert.ok(plotOptions(d).some(p=>p.key==='duct-temperature-entropy'&&p.ductSetup==='entropy'));
+ assert.ok(plotOptions(d).filter(p=>p.ductSetup==='profile').length>=5);
+ const alternate={...x,heatedDuctModel:ductHeatingModes.uniform,heatedFrictionInput:ductFrictionInputs.parameter,heatedTotalHeat:35};
+ const otherFields=inputDefinitions(id,alternate);
+ assert.ok(otherFields.some(f=>f.key==='heatedTotalHeat'));
+ assert.ok(otherFields.some(f=>f.key==='heatedFrictionParameter'));
+ assert.ok(!otherFields.some(f=>f.key==='frictionFactor'));
+ assert.deepEqual(calculate(id,alternate).result,run('fanno',alternate).result);
+});
+
+test('Legacy heated-duct links and saved inputs migrate to the standalone lab without changing ordinary duct cases', () => {
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
- const controls=new Map();
- const element=key=>{
-  if(!controls.has(key))controls.set(key,{setAttribute(){},focus(){}});
-  return controls.get(key);
- };
- const context=vm.createContext({
-  heatedFrictionMode, $:element, id:'fanno', inputs:{ductProblem:'Single duct', M1:.8},
-  defaults:(id, selection)=>({...defaults(id),...(selection.ductProblem===heatedFrictionMode?heatedFrictionPreset:selection)}),
-  request:0, stopSweep(){}, renderInputs(){context.renderSingleDuctTabs();}, schedule(){},
- });
- vm.runInContext(source.slice(source.indexOf('const singleDuctTabInputs='),source.indexOf('function renderInputs(){')),context);
- for (const id of ['fanno','rayleigh']) {
-  context.id=id;
-  context.inputs={ductProblem:'Single duct',M1:.8};
-  context.renderSingleDuctTabs();
-  assert.equal(element('labTabs').hidden,false);
-  assert.match(element('labTabs').innerHTML,id==='fanno'?/Fanno flow/:/Rayleigh flow/);
-  assert.match(element('labTabs').innerHTML,/aria-pressed="false">Simultaneous heat \+ friction/);
-  element('single-duct-tab-1').onclick();
-  assert.equal(context.inputs.ductProblem,heatedFrictionMode);
-  assert.match(element('labTabs').innerHTML,/aria-pressed="true">Simultaneous heat \+ friction/);
-  context.inputs.heatedWallRatio=3.2;
-  element('single-duct-tab-0').onclick();
-  assert.equal(context.inputs.ductProblem,'Single duct');
-  assert.equal(context.inputs.M1,.8);
-  element('single-duct-tab-1').onclick();
-  assert.equal(context.inputs.heatedWallRatio,3.2);
-  context.inputs.ductProblem=fannoRayleighMode;
-  context.renderSingleDuctTabs();
-  assert.equal(element('labTabs').hidden,true);
- }
+ const context=vm.createContext({heatedFrictionMode,heatedFrictionExample:heatedFrictionPreset.bookExample});
+ vm.runInContext(source.slice(source.indexOf('function legacyHeatFrictionHash('),source.indexOf('function openLab(){')),context);
+ const legacy={...heatedFrictionPreset,heatedWallRatio:3.2};
+ const map=new Map([['gdvl-inputs-rayleigh',JSON.stringify(legacy)],['gdvl-inputs-fanno',JSON.stringify({ductProblem:'Single duct',M1:.8})]]);
+ const storage={getItem:k=>map.get(k)??null,setItem:(k,v)=>map.set(k,v)};
+ assert.equal(context.savedLabInputs('heat-friction',storage).heatedWallRatio,3.2);
+ assert.equal(context.savedLabInputs('rayleigh',storage),null);
+ assert.equal(JSON.parse(map.get('gdvl-inputs-heat-friction')).heatedWallRatio,3.2);
+ assert.equal(context.savedLabInputs('fanno',storage).M1,.8);
+ assert.equal(context.legacyHeatFrictionHash('fanno','case=token',{inputs:legacy},null),'heat-friction?case=token');
+ assert.equal(context.legacyHeatFrictionHash('rayleigh','example=shapiro-8-9',null,'shapiro-8-9'),'heat-friction?example=shapiro-8-9');
+ assert.equal(context.legacyHeatFrictionHash('rayleigh','example=4-8',null,'4-8'),null);
+ assert.doesNotMatch(source,/single-duct-tab-|renderSingleDuctTabs/);
 });

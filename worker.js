@@ -1,4 +1,4 @@
-import {calculate} from './labs.js?v=20261212-rayleigh-gas-order';
+import {calculate} from './labs.js?v=20261212-independent-heat-friction';
 import {conicalMachPlots,conicalAnglePlots} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
 import {readPublishedPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 

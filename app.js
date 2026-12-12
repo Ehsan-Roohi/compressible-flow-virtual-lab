@@ -27,7 +27,7 @@ import {heatedFrictionMode,heatedFrictionExample,heatedFrictionPreset,heatedFric
 import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=20261208-fanno-textbook-defaults';
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs,changeFannoSystemFrictionInput} from './fanno-system.js?v=20261207-fanno-vacuum';
-import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261212-rayleigh-contour-probe';
+import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261212-independent-heat-friction';
 import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText,frictionHTML,frictionText} from './diagram-typography.js?v=20261212-darcy-subscript';
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
@@ -50,19 +50,19 @@ import {isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
 import {airfoilGeometry,migrateAirfoilGeometry,diamondModes,diamondInputValues,segmentSurface,constrainedSurface,automaticSurface,connectedSurface,surfaceSegments,presetSegments} from './airfoil.js?v=20261117-multi-inlet';
 import {chartProbePoint} from './chart-probe.js?v=20261212-tube-field-probe';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
-import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261212-tube-field-probe';
+import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261212-independent-heat-friction';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-outlet';
-import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261203-geometry-controls';
-import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261212-conical-input-order';
+import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261212-independent-heat-friction';
+import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261212-independent-heat-friction';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261212-rayleigh-gas-order';
-import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-rayleigh-contour-probe';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261212-independent-heat-friction';
+import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-independent-heat-friction';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -347,7 +347,7 @@ const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
 let incompleteDecimalControl=null,deferredDraftSolve=false;
-const worker=new Worker(new URL('./worker.js?v=20261212-rayleigh-gas-order',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261212-independent-heat-friction',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -389,6 +389,29 @@ function openChapter6Example(value){
  const hash=chapter6ExampleHash(value);
  if(location.hash===hash)openLab();else location.hash=hash;
 }
+function legacyHeatFrictionHash(lab,query,shared,example){
+ // Preserve the old combined-model shared cases and example URLs.
+ if(['rayleigh','fanno'].includes(lab)&&(shared?.inputs.ductProblem===heatedFrictionMode||example===heatedFrictionExample))
+  return 'heat-friction'+(query?'?'+query:'');
+ return null;
+}
+function savedLabInputs(lab,storage){
+ const key=id=>'gdvl-inputs-'+id+(id==='balances'?'-cv2':'');
+ const read=id=>{try{return JSON.parse(storage.getItem(key(id)));}catch{return null;}};
+ let stored=read(lab);
+ // Saved simultaneous-flow inputs now belong to their independent section.
+ if(lab==='heat-friction'&&!stored){
+  for(const legacy of ['rayleigh','fanno']){
+   const candidate=read(legacy);
+   if(candidate?.ductProblem===heatedFrictionMode){stored=candidate;break;}
+  }
+ }
+ if(['rayleigh','fanno'].includes(lab)&&stored?.ductProblem===heatedFrictionMode){
+  if(!read('heat-friction'))try{storage.setItem(key('heat-friction'),JSON.stringify(stored));}catch{}
+  return null;
+ }
+ return stored;
+}
 function openLab(){
  cancelDecimalDraft(false);
  stopSweep();clearTimeout(timer);sweepPositioned=false;sweepFinished=false;
@@ -405,6 +428,8 @@ function openLab(){
  const params=new URLSearchParams(query);
  const caseToken=params.get('case'),shared=readCaseLink(caseToken);
  const requestedExample=shared?null:canonicalExample(params.get('example'));
+ const movedHeatCase=legacyHeatFrictionHash(next,query,shared,requestedExample);
+ if(movedHeatCase){location.hash=movedHeatCase;return;}
  let example=next==='wall'&&requestedExample==='mach-3-two-ramp-diffuser'?'6-P1b':requestedExample;
  if(next==='tube'){
   if(requestedExample==='7-12')example='7-1';
@@ -420,7 +445,7 @@ function openLab(){
  id=next;document.body.dataset.lab=id;setChapterLayout(id);current=null;stopAnimation();inputs=defaults(id);
  $('scene').closest('.scene-card').hidden=['critical-mach','foundations'].includes(id);
  try{
-  const stored=JSON.parse(localStorage.getItem('gdvl-inputs-'+id+(id==='balances'?'-cv2':'')));
+  const stored=savedLabInputs(id,localStorage);
   if(stored&&typeof stored==='object'){
    const saved=id==='foundations'?restoreCalculatorPitotInputs(stored):stored;
    if(id==='tube')inputs=defaults(id,saved);
@@ -494,6 +519,7 @@ function openLab(){
   }
  }
  if(id==='nozzle')inputs=normalizeNozzleSolveMode(inputs);
+ if(id==='heat-friction')inputs.ductProblem=heatedFrictionMode;
  inputs.fluid=gasInfo(inputs).name;
  if(id==='collision')inputs.geometryMode='Custom geometry';
  if(id==='wall')inputs.channelSolver=channelSolverName(openedSharedCase?inputs.channelSolver:wallSolver??inputs.channelSolver);
@@ -821,30 +847,6 @@ function showCriticalMachDataAngles(){
  note.textContent=angles.length?`Published data at 2D angles of ${angles.map(angle=>angle+'°').join(', ')}.`
   :'No published cases connected for this code. The panel method is used.';
 }
-const singleDuctTabInputs=new Map();
-
-function renderSingleDuctTabs(){
- const tabs=$('labTabs'), mode=inputs.ductProblem??'Single duct';
- tabs.hidden=!['Single duct',heatedFrictionMode].includes(mode);
- tabs.innerHTML='';
- if(tabs.hidden)return;
- tabs.setAttribute('aria-label','Single duct models');
- const choices=[
-  {mode:'Single duct',label:id==='fanno'?'Fanno flow':'Rayleigh flow'},
-  {mode:heatedFrictionMode,label:'Simultaneous heat + friction'},
- ];
- tabs.innerHTML=choices.map(({mode:choice,label},i)=>`<button id="single-duct-tab-${i}" type="button" class="${choice===mode?'active':''}" aria-pressed="${choice===mode}">${label}</button>`).join('');
- choices.forEach(({mode:choice},i)=>{
-  $('single-duct-tab-'+i).onclick=()=>{
-   if(choice===mode)return;
-   stopSweep();request++;
-   singleDuctTabInputs.set(id+':'+mode,{...inputs});
-   inputs={...(singleDuctTabInputs.get(id+':'+choice)??defaults(id,{ductProblem:choice}))};
-   renderInputs();$('single-duct-tab-'+i).focus({preventScroll:true});schedule();
-  };
- });
-}
-
 function renderInputs(){
  cancelDecimalDraft();
  const nozzleViewControl=$('nozzleViewControl');
@@ -859,10 +861,11 @@ function renderInputs(){
  if(['closed-piston-demo','sinusoidal-ten-cycles'].includes(inputs.bookExample))inputs.bookExample='';
  if(canonicalExample(inputs.bookExample)==='7-12')inputs.bookExample=tubeExamples[0].value;
  const sinusoidal=inputs.unsteadyExperiment===sinusoidalExperiment;const single=inputs.unsteadyExperiment==='Single-stage piston';const piston=pistonTypes.includes(inputs.unsteadyExperiment);const valve=inputs.unsteadyExperiment===valveExperiment;const finite=!piston&&!valve&&inputs.tubeDomain===finiteTubeMode,closed=piston&&inputs.pistonDomain===closedPistonMode;$('labTitle').textContent=sinusoidal?'Sinusoidal piston':single?'Single-stage piston':closed?'Two-stage piston · closed tube':finite?'Finite shock tube':valve?valveExperiment:piston?'Two-stage piston':'Shock tube';$('model').textContent=closed?'One-dimensional Euler equations · moving gas boundary and fixed end wall':finite?'One-dimensional Euler equations · uniform initial chamber velocities · reflecting walls':valve?'One-dimensional Euler equations · moving piston and closed valve':piston?'Initially stationary gas · two sudden piston speed increases · constant heat capacities':labs.tube.model;$('limitations').textContent=closed?'Initially stationary ideal gas. The numerical solve stops at a gas gap of 10% of the initial tube length, or at the selected end time, whichever comes first.':finite?'Inviscid constant-area tube with constant heat capacities. Numerical fronts spread across several cells.':valve?'The upstream piston continues at the gas inlet speed. The solve stops at the selected end time or when 10% of the initial gas gap remains.':piston?'Requires 0 < first speed < second speed and a positive delay. Ends at shock catch-up; post-interaction waves and end-wall reflections are not solved.':labs.tube.limitations;}if(id==='airfoil')inputs=migrateAirfoilGeometry(inputs);if(id==='airfoil'&&inputs.airfoilShape==='Diamond'&&!diamondModes.includes(inputs.geometryInput)){try{Object.assign(inputs,diamondInputValues(airfoilGeometry(inputs)));inputs.geometryInput='Angle & length ratio';}catch{}}arrangePropertyPanels();if(id==='fanno'&&![fannoRayleighMode,heatedFrictionMode].includes(inputs.ductProblem))inputs=migrateFannoInputs(inputs);if(id==='rayleigh'&&inputs.rayleighInput==='Inlet Mach + outlet stagnation temperature'){const cp=inputs.gamma*inputs.R/(inputs.gamma-1),T0=inputs.temperatureInput==='Stagnation temperature'?inputs.inletT0:inputs.T1*(1+(inputs.gamma-1)*inputs.M1*inputs.M1/2);inputs.q=cp*(inputs.outletT0-T0)/1000;inputs.rayleighInput='Heat transfer + Inlet Mach';}if(id==='rayleigh'&&inputs.ductProblem==='Reservoir-fed duct'&&!['Sonic outlet','Specified back pressure','Heat + outlet Mach','Outlet Mach + outlet pressure','Upstream reference + sonic outlet'].includes(inputs.ductSolve))inputs.ductSolve='Sonic outlet';if(id==='rayleigh'&&inputs.ductProblem==='Upstream adjustment to sonic outlet'){inputs.ductProblem='Reservoir-fed duct';inputs.ductSolve='Upstream reference + sonic outlet';}if(id==='rayleigh'&&inputs.ductProblem==='Two-stage heating to sonic outlet'){Object.assign(inputs,{ductProblem:'Single duct',rayleighInput:'Heat transfer + Inlet Mach',velocityInput:'Flow speed',temperatureInput:'Static temperature'});}if(id==='rayleigh'&&inputs.rayleighInput==='Heat transfer')inputs.rayleighInput='Heat transfer + Inlet Mach';if(id==='rayleigh'&&(inputs.ductProblem??'Single duct')==='Single duct'&&inputs.rayleighInput==='Sonic outlet'){inputs.rayleighInput='Outlet Mach';inputs.targetMach=1;}if(id==='rayleigh'&&inputs.rayleighInput==='Outlet Mach + stagnation temperatures'){inputs.q=inputs.gamma*inputs.R/(inputs.gamma-1)*(inputs.outletT0-inputs.inletT0)/1000;inputs.rayleighInput='Heat transfer + Outlet Mach';}if(id==='collision')inputs.geometryMode='Custom geometry';if(id==='wall'){inputs.channelSolver=channelSolverName(inputs.channelSolver);if(inputs.wallShape!=='Custom wall')inputs.boundaryMode='Single wall';}$('cvPresets').hidden=true;$('balancePanel').hidden=id!=='balances';$('isentropicPanel').hidden=true;if(id==='nozzle'){const info=nozzleInfo(inputs);$('model').textContent=info.model;$('limitations').textContent=info.limitations;}if(id==='cone')$('limitations').textContent=inputs.bodyGeometry==='Wedge'&&inputs.nearbyWall&&inputs.nearbyWall!=='None'?'Two attached wedge shocks and one regular wall reflection. The view ends before a further shock/body encounter. Trailing-edge waves, Mach reflection and expansion-side configurations are excluded.':inputs.bodyGeometry==='Cone'?labs.cone.limitations:'Weak attached shocks and centred expansions on the two wedge faces. Detached fields are omitted. The cone, when selected for comparison, remains at zero incidence.';if(id==='wall')$('limitations').textContent=inputs.wallShape===ramjetMode?ramjetLimit:inputs.channelSolver==='Method of characteristics'&&inputs.boundaryMode==='Channel'?'Numerical characteristics; regular fitted shocks and smooth shock–fan interactions are supported. Shock/shock/contact topology, Mach reflection and subsonic continuation stop the field. Refine resolution to assess sensitivity.':labs.wall.limitations;
- if(['rayleigh','fanno'].includes(id)){
-  const info=inputs.ductProblem===heatedFrictionMode?heatedFrictionInfo:inputs.ductProblem===fannoRayleighMode?fannoRayleighInfo:labs[id];
+ if(['rayleigh','fanno','heat-friction'].includes(id)){
+  const info=id==='heat-friction'?heatedFrictionInfo:inputs.ductProblem===fannoRayleighMode?fannoRayleighInfo:labs[id];
   for(const key of ['model','limitations'])$(key).textContent=info[key];
-  renderSingleDuctTabs();
+  $('labTabs').hidden=true;
+  $('labTabs').innerHTML='';
  }
  if(id==='tube'&&hasOpenEnd(inputs)){$('limitations').textContent='A clipped before-interaction preview, not a physical open-end boundary condition. The original closed-end model is unchanged.';}
  const definedFields=inputDefinitions(id,inputs);
@@ -1746,7 +1749,7 @@ function renderScene(){if(!current?.scene)return;
  $('nozzleMocCharacteristicsLabel').hidden=!nozzleDesign;
  if(!nozzleDesign&&(/-ratio$/.test(fieldQuantity)||fieldQuantity==='flow-angle'))fieldQuantity='pressure';
  const drawingInputs=nozzleDesign?{...(current.inputs??inputs),showNozzleCharacteristics:$('nozzleMocCharacteristics').checked}:current.inputs??inputs;
- if(current.result.tracking){if(current.inspectTrackingEvent)current.scene={kind:'wall',...current.result,inspectEvent:true};else if(current.result.finalStreamMatch)current.scene={kind:'shockFanReference',...current.result.finalStreamMatch};else current.scene={kind:'wall',...current.result};}updateDuctImageNote();let view=current.result.finiteTube?finiteTubeFlowView(current.result,current.inputs??inputs,currentPlotTime()):sceneSVG(current.scene,drawingInputs,sceneTime,fieldQuantity);$('animate').hidden=!['nozzle','tube'].includes(current.id)||!!current.result.twoStagePiston||!!current.result.valveClosure||!!current.result.acoustic;if(current.result.finiteTube&&!animation)$('animate').textContent='▶ Play';$('scene').classList.toggle('method-comparison',!!(current.result.comparison||current.result.bodyComparison));$('scene').innerHTML=view.svg;displayMeasurements($('scene'));renderWaveKey(current.result);$('scene').dataset.kind=current.scene.kind;if(fieldQuantity==='schlieren'&&view.field?.quantity!=='schlieren')fieldQuantity=view.field?.quantity??'pressure';bindFieldProbe(view);$('fieldLabel').textContent=view.label;$('sceneMeta').textContent=view.meta;$('sceneTitle').textContent=current.scene.kind==='nozzleJet'&&['matched','no-flow'].includes(current.scene.status)?current.result.regime:['jet','nozzleJet'].includes(current.scene.kind)?current.scene.title:current.result.simpleCorner?(current.result.cornerKind==='oblique'?'Compression ramp · oblique shock':'Expansion corner · Prandtl–Meyer fan'):current.scene.kind==='cone'?'Cone · axisymmetric flow':current.result.bodyLab?(current.result.bodyComparison?'Wedge vs cone':'Wedge · flow at incidence'):current.result.comparison?'Shock–Expansion vs MOC':current.id==='wall'&&current.result.tracking?'Wave propagation and reflections':current.id==='wall'&&current.result.interaction?'Wave interaction and slip line':current.id==='wall'&&current.result.moc?'Characteristic field':current.id==='airfoil'?'Surface pressure coefficient':current.scene.kind==='coneDetached'?'Detached shock':current.id==='balances'?'Control volume · endpoint states':current.id==='nozzle'?current.result.regime:['oblique','expansion'].includes(current.id)?(inputs.cornerView==='Analytical contours'?'Analytical contours':'Flow schematic'):'Analytical field';const tools=$('fieldControls');tools.hidden=!view.field||current.id==='normal'||(['rayleigh','fanno'].includes(current.id)&&!current.result.longitudinal?.length);$('sceneTitle').hidden=true;$('fieldLabel').parentElement.hidden=true;$('fieldLabel').textContent='';$('sceneMeta').textContent='';if(view.field){$('fieldControls').querySelector('.field-scale').style.display=view.field.showScale===false?'none':'';fieldQuantity=view.field.quantity;for(const o of $('fieldQuantity').options)o.hidden=!view.field.options.includes(o.value);$('fieldQuantity').value=fieldQuantity;$('fieldQuantity').querySelector('[value="cp"]').textContent=current.id==='airfoil'?'Pressure coefficient Cₚ':'Surface pressure coefficient Cₚ';setCoefficientText($('fieldMin'),`${figureValue(view.field.min,view.field.units)} ${valueUnit(view.field.units)}`.trimEnd());setCoefficientText($('fieldMax'),`${figureValue(view.field.max,view.field.units)} ${valueUnit(view.field.units)}`.trimEnd());$('fieldControls').querySelector('.field-ramp').style.background=view.field.palette?`linear-gradient(to right,${view.field.palette.join(',')})`:'';setCoefficientText($('fieldScaleLabel'),`${labelWithRatio(view.field.label,view.field.units)} · ${view.field.note}`);}}
+ if(current.result.tracking){if(current.inspectTrackingEvent)current.scene={kind:'wall',...current.result,inspectEvent:true};else if(current.result.finalStreamMatch)current.scene={kind:'shockFanReference',...current.result.finalStreamMatch};else current.scene={kind:'wall',...current.result};}updateDuctImageNote();let view=current.result.finiteTube?finiteTubeFlowView(current.result,current.inputs??inputs,currentPlotTime()):sceneSVG(current.scene,drawingInputs,sceneTime,fieldQuantity);$('animate').hidden=!['nozzle','tube'].includes(current.id)||!!current.result.twoStagePiston||!!current.result.valveClosure||!!current.result.acoustic;if(current.result.finiteTube&&!animation)$('animate').textContent='▶ Play';$('scene').classList.toggle('method-comparison',!!(current.result.comparison||current.result.bodyComparison));$('scene').innerHTML=view.svg;displayMeasurements($('scene'));renderWaveKey(current.result);$('scene').dataset.kind=current.scene.kind;if(fieldQuantity==='schlieren'&&view.field?.quantity!=='schlieren')fieldQuantity=view.field?.quantity??'pressure';bindFieldProbe(view);$('fieldLabel').textContent=view.label;$('sceneMeta').textContent=view.meta;$('sceneTitle').textContent=current.scene.kind==='nozzleJet'&&['matched','no-flow'].includes(current.scene.status)?current.result.regime:['jet','nozzleJet'].includes(current.scene.kind)?current.scene.title:current.result.simpleCorner?(current.result.cornerKind==='oblique'?'Compression ramp · oblique shock':'Expansion corner · Prandtl–Meyer fan'):current.scene.kind==='cone'?'Cone · axisymmetric flow':current.result.bodyLab?(current.result.bodyComparison?'Wedge vs cone':'Wedge · flow at incidence'):current.result.comparison?'Shock–Expansion vs MOC':current.id==='wall'&&current.result.tracking?'Wave propagation and reflections':current.id==='wall'&&current.result.interaction?'Wave interaction and slip line':current.id==='wall'&&current.result.moc?'Characteristic field':current.id==='airfoil'?'Surface pressure coefficient':current.scene.kind==='coneDetached'?'Detached shock':current.id==='balances'?'Control volume · endpoint states':current.id==='nozzle'?current.result.regime:['oblique','expansion'].includes(current.id)?(inputs.cornerView==='Analytical contours'?'Analytical contours':'Flow schematic'):'Analytical field';const tools=$('fieldControls');tools.hidden=!view.field||current.id==='normal'||(['rayleigh','fanno','heat-friction'].includes(current.id)&&!current.result.longitudinal?.length);$('sceneTitle').hidden=true;$('fieldLabel').parentElement.hidden=true;$('fieldLabel').textContent='';$('sceneMeta').textContent='';if(view.field){$('fieldControls').querySelector('.field-scale').style.display=view.field.showScale===false?'none':'';fieldQuantity=view.field.quantity;for(const o of $('fieldQuantity').options)o.hidden=!view.field.options.includes(o.value);$('fieldQuantity').value=fieldQuantity;$('fieldQuantity').querySelector('[value="cp"]').textContent=current.id==='airfoil'?'Pressure coefficient Cₚ':'Surface pressure coefficient Cₚ';setCoefficientText($('fieldMin'),`${figureValue(view.field.min,view.field.units)} ${valueUnit(view.field.units)}`.trimEnd());setCoefficientText($('fieldMax'),`${figureValue(view.field.max,view.field.units)} ${valueUnit(view.field.units)}`.trimEnd());$('fieldControls').querySelector('.field-ramp').style.background=view.field.palette?`linear-gradient(to right,${view.field.palette.join(',')})`:'';setCoefficientText($('fieldScaleLabel'),`${labelWithRatio(view.field.label,view.field.units)} · ${view.field.note}`);}}
 function bindFieldProbe(view){
  const box=$('fieldProbe'),scene=$('scene'),svg=scene.querySelector('svg');box.hidden=true;scene.onpointermove=null;scene.onpointerdown=null;scene.onpointerleave=null;if(fieldQuantity==='schlieren')return;
  if(view.probe&&svg){
@@ -2629,10 +2632,12 @@ function renderExamples(){
   {value:rayleighFannoExample,label:'Rayleigh → Fanno · Known heat and friction',numbered:false,
    note:'Add 35 kJ/kg in the Rayleigh section, then apply Fanno friction with a Fanning factor of 0.005, a length of 3.3 m and a hydraulic diameter of 0.305 m. Find the outlet Mach number.',
    inputs:rayleighFannoPreset},
-  {value:heatedFrictionExample,label:'Constant wall temperature',menuNumber:1,menuGroup:'Simultaneous heat + friction',
+ );
+ if(id==='heat-friction')entries=[
+  {value:heatedFrictionExample,label:'Constant wall temperature',
    note:'Air enters at Mach 0.5 with a wall-to-inlet stagnation temperature ratio of 4 and a Fanning factor of 0.005. The section at L/D ≈ 1.68 has T₀/T₀₁ = 1.05.',
    inputs:heatedFrictionPreset},
- );
+ ];
  if(id==='wall'||id==='collision'||id==='airfoil'){
   const cases=chapter6BookExamples.filter(e=>e.lab===(id==='airfoil'?'airfoil':'wall'));
   entries=cases;
@@ -2763,7 +2768,7 @@ function knownRayleighData(mode,group){
 
 function updateDuctImageNote(){
  const image=$('ductImageNote'),r=current.result;
- image.hidden=!['rayleigh','fanno'].includes(current.id)||!r.longitudinal?.length;
+ image.hidden=!['rayleigh','fanno','heat-friction'].includes(current.id)||!r.longitudinal?.length;
  if(image.hidden)return;
  image.textContent=r.heatedFriction?r.profileNote
   :r.inletAdjustment?`Profile from the adjusted subsonic inlet to the sonic outlet. ${rayleighDistributionNote}`
