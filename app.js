@@ -2629,7 +2629,7 @@ function renderExamples(){
   {value:fannoRayleighExample,label:'Fanno + Rayleigh',
    note:'Air passes through the Fanno section and is then heated to Mach 1 in the Rayleigh section.',
    inputs:fannoRayleighPreset},
-  {value:rayleighFannoExample,label:'Rayleigh → Fanno · Known heat and friction',numbered:false,
+  {value:rayleighFannoExample,label:'Rayleigh → Fanno · Known heat and friction',
    note:'Add 35 kJ/kg in the Rayleigh section, then apply Fanno friction with a Fanning factor of 0.005, a length of 3.3 m and a hydraulic diameter of 0.305 m. Find the outlet Mach number.',
    inputs:rayleighFannoPreset},
  );

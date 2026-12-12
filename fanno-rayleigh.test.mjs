@@ -95,7 +95,7 @@ test('Both labs load the correct default and example for each stage order', () =
   assert.equal(context.inputs.bookExample, fannoRayleighExample);
   near(calculate(id, context.inputs).result.heatAdded, 87.463111);
 
-  assert.match(byId.get('examplesPanel').innerHTML, /Rayleigh → Fanno · Known heat and friction/);
+  assert.match(byId.get('examplesPanel').innerHTML, /Example 2 · Rayleigh → Fanno · Known heat and friction<\/option>/);
   const reverse = context.defaults(id, {ductProblem: fannoRayleighMode, ductStageOrder: rayleighFannoOrder});
   assert.equal(reverse.bookExample, rayleighFannoExample);
   assert.equal(reverse.fannoRayleighOutlet, specifiedRayleighHeat);
