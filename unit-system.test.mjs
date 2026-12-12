@@ -33,6 +33,8 @@ test('English engineering units use absolute pressure and temperature and preser
   assert.equal(u.label('K'), '°R');
   near(u.value(1000, 'kPa'), 145.0377377302);
   near(u.value(300, 'K'), 540);
+  near(u.value(20, '°C'), 68);
+  near(u.input(77, '°C'), 25);
   near(u.value(500, 'cm²'), 77.50015500031);
   near(u.value(100, 'kJ/kg'), 42.9922613929);
   near(u.value(1, 'm/s'), 3.280839895);
@@ -40,6 +42,10 @@ test('English engineering units use absolute pressure and temperature and preser
   assert.equal(u.value(12, 'ms'), 12);
   assert.equal(u.value(30, '°'), 30);
   assert.equal(u.text('x = 1 m, T = 300 K, and t = 1 ms.'), 'x = 3.28084 ft, T = 540 °R, and t = 1 ms.');
+  assert.equal(u.text('Driver at 20 °C and driven gas at 25 °C.'), 'Driver at 68 °F and driven gas at 77 °F.');
+  const mass = u.row({label:'Initial gas mass per unit area',value:10,unit:'kg/m²'});
+  assert.equal(mass.unit,'lbm/ft²');
+  near(mass.value, 10 * .3048 ** 2 / .45359237);
   u.setSystem('SI');
   assert.equal(u.text('x = 1 m, T = 300 K'), 'x = 1 m, T = 300 K');
 });

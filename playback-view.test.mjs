@@ -32,7 +32,7 @@ function setup(current={id:'fanno',result:{},scene:{}}){
   incompleteDecimalControl:null,deferredDraftSolve:false,document:{querySelector:()=>null,createElement:tag=>new Element(tag),body},
   fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],getSweepPlan(){return {enabled:true,min:.4,max:.9};},
   id:'fanno',request:4,solvePending:false,updateExampleSelection:undefined,inputs:{backRatio:.6},stopAnimation(){},stopSweep(){},syncSweep(){},
-  pendingAirfoilScene(){return 'pending illustration';},worker:{postMessage(message){posted.push(message);}},clearTimeout(){},timer:null});
+  pendingAirfoilScene(){return 'pending illustration';},clearTouchProbe(){},worker:{postMessage(message){posted.push(message);}},clearTimeout(){},timer:null});
  vm.runInContext(solve+pressureValueSync,context);return {elements,$,context,posted,body,solve:options=>context.solve(options)};
 }
 test('A live pressure step preserves accepted scene, panels and status until the worker replies',()=>{
