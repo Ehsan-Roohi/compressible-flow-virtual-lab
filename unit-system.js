@@ -12,6 +12,7 @@ const usUnits = {
   MPa: ['psia', 1e6 / psi],
   bar: ['psia', 1e5 / psi],
   K: ['°R', rankine],
+  '°C': ['°F', rankine, 32],
   m: ['ft', 1 / foot],
   cm: ['in', .01 / inch],
   mm: ['in', .001 / inch],
@@ -22,6 +23,7 @@ const usUnits = {
   'm/s': ['ft/s', 1 / foot],
   'm/s²': ['ft/s²', 1 / foot],
   'kg/m³': ['lbm/ft³', foot ** 3 / pound],
+  'kg/m²': ['lbm/ft²', foot ** 2 / pound],
   'kg/s': ['lbm/s', 1 / pound],
   'kg/(m²·s)': ['lbm/(ft²·s)', foot ** 2 / pound],
   'kg/(m²s)': ['lbm/(ft²·s)', foot ** 2 / pound],
@@ -42,7 +44,7 @@ const usUnits = {
   'Pa·s': ['lbm/(ft·s)', foot / pound],
 };
 
-const dimensionalUnits = new Set([...Object.keys(usUnits), ...Object.values(usUnits).map(([name]) => name), 'kg/m²']);
+const dimensionalUnits = new Set([...Object.keys(usUnits), ...Object.values(usUnits).map(([name]) => name)]);
 const isRatioSymbol = unit => unit === 'ε' ||
   (typeof unit === 'string' && !dimensionalUnits.has(unit) && /\/\s*\(?\p{L}/u.test(unit));
 const withoutSpaces = text => text.replace(/\s/gu, '');
@@ -68,8 +70,15 @@ export function createUnitView(initial = 'SI') {
     const name = conversion(unit)[0];
     return pressureDifference && name === 'psia' ? 'psi' : name;
   };
-  const value = (number, unit) => typeof number === 'number' ? number * conversion(unit)[1] : number;
-  const input = (number, unit) => number / conversion(unit)[1];
+  const value = (number, unit) => {
+    if (typeof number !== 'number') return number;
+    const [, scale, offset = 0] = conversion(unit);
+    return number * scale + offset;
+  };
+  const input = (number, unit) => {
+    const [, scale, offset = 0] = conversion(unit);
+    return (number - offset) / scale;
+  };
   const fieldValue = (number, field) => value((field.displayScale ?? 1) * number + (field.displayOffset ?? 0), field.unit);
   const inputValue = (number, field) => (input(number, field.unit) - (field.displayOffset ?? 0)) / (field.displayScale ?? 1);
   const round = (number, digits = 7) => Number(number.toPrecision(digits));

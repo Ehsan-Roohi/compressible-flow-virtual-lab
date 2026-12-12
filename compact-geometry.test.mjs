@@ -41,6 +41,8 @@ test('nozzle and duct geometry follows the chosen design and dimensional input o
     assert.deepEqual(visibleGeometry(lab, {ductProblem:fannoRayleighMode}), ['hydraulicDiameter', 'ductLength']);
     assert.deepEqual(visibleGeometry(lab, {ductProblem:heatedFrictionMode, heatedFrictionInput:ductFrictionInputs.geometry}), ['hydraulicDiameter', 'ductLength']);
   }
+  assert.deepEqual(visibleGeometry('heat-friction'), ['hydraulicDiameter', 'ductLength']);
+  assert.deepEqual(visibleGeometry('heat-friction', {heatedFrictionInput:ductFrictionInputs.parameter}), []);
   assert.deepEqual(visibleGeometry('fanno', {
     ductProblem:fannoSystemMode, ductSection:'Rectangular', frictionInput:'Length and friction factor',
   }), ['systemAreaRatio', 'ductSection', 'ductWidth', 'ductHeight', 'ductLength', 'nozzleContraction']);

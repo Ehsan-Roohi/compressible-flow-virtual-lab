@@ -38,7 +38,7 @@ function profileValueAt(points,x,value){
  return value(a)+(value(b)-value(a))*(x-a.x)/(b.x-a.x);
 }
 export function ductContourDrawing(s,inputs,quantity='pressure'){
- if(!['rayleigh','fanno'].includes(s.process))return null;
+ if(!['rayleigh','fanno','heat-friction'].includes(s.process))return null;
  const r=s.system??s,points=r.longitudinal??s.longitudinal, heated=r.heatedFriction===true;
  if(!points?.length||!(r.s2||heated&&r.profileEnd))return null;
  const key=quantity in ductProperties?quantity:'pressure',prop=ductProperties[key],values=points.map(z=>prop.get(z.state)),min=Math.min(...values),max=Math.max(...values);
@@ -159,7 +159,7 @@ export function ductContourDrawing(s,inputs,quantity='pressure'){
  if(!compactStations)body+=text(400,377,description,'middle',12);
  // Only the colored flow region is inspectable; schematic surroundings and
  // any unresolved part of a heated duct have no local state to report.
- const probe=s.process==='rayleigh'?(px,py)=>{
+ const probe=['rayleigh','heat-friction'].includes(s.process)?(px,py)=>{
   if(!Number.isFinite(px)||!Number.isFinite(py)||px<left||px>(rayNozzle?right:filledEnd))return null;
   let x,halfHeight=55;
   if(rayNozzle){

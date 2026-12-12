@@ -17,7 +17,7 @@ const primary = byId('chapterPrimary');
 const shortcuts = byId('chapterShortcuts');
 const fields = {
   balances: ['M2'], normal: ['M1'], rayleigh: ['q'],
-  fanno: ['lambda'], wall: ['M1'], collision: ['M1'],
+  fanno: ['lambda'], 'heat-friction': ['M1'], wall: ['M1'], collision: ['M1'],
   tube: ['shockRatio', 'driverRatio', 'inducedSpeed', 'unsteadyExperiment'],
   airfoil: ['M'], cone: ['M']
 };

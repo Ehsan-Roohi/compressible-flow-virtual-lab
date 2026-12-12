@@ -310,7 +310,7 @@ function ductPlotOptions(data,time){
 
 export function plotOptions(d,time=.001,{expandNozzleWall=false,includeSurfacePlots=false}={}){
  if(d.id==='nozzle-design')return nozzleMocPlots(d.result.designs??[d.result],{expandWall:expandNozzleWall});
- if(d.id==='rayleigh'||d.id==='fanno')return ductPlotOptions(d,time);
+ if(['rayleigh','fanno','heat-friction'].includes(d.id))return ductPlotOptions(d,time);
  if(d.result.calculatorPlots)return d.result.calculatorPlots;
  if(d.id==='critical-mach')return [{key:'critical-mach',label:d.chart.title,chart:d.chart,
   note:d.result.corrections

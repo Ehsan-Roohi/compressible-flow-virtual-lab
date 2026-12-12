@@ -10,7 +10,7 @@ import {shockFanDrawing} from './shock-fan-example.js?v=20261212-display-precisi
 import {wedgeWallDrawing} from './wedge-wall.js?v=20261212-display-precision';
 import {ramjetInletDrawing} from './ramjet-inlet-graphics.js?v=20261212-display-precision';
 import {fannoSystemDrawing} from './fanno-system-graphics.js?v=20261207-fanno-shock-table';
-import {ductContourDrawing} from './duct-contours.js?v=20261212-rayleigh-contour-probe';
+import {ductContourDrawing} from './duct-contours.js?v=20261212-independent-heat-friction';
 import {uniformDiagramText,backPressureHTML,coefficientHTML} from './diagram-typography.js?v=20261212-darcy-subscript';
 import {ductSystemSVG,rayleighBoundarySVG} from './duct-system-graphics.js?v=20261212-display-precision';
 import {coneAnnotations} from './cone-annotations.js?v=20261119-cone-clean-diagram';
@@ -469,6 +469,8 @@ function renderChartSVG(c){
 }
 
 export function sceneSVG(scene,inputs,time=.001,quantity='pressure',rasterScale){
+ // Old case links can contain the retired schematic-only display preference.
+ if(inputs.cornerView==='Textbook schematic')inputs={...inputs,cornerView:'Analytical contours'};
  const supportsSchlieren=['ramjetInlet','multiRampInlet','wedge','cone','bodyCompare'].includes(scene.kind);
  const schlieren=supportsSchlieren&&quantity==='schlieren';
  if(quantity==='schlieren')quantity='pressure';

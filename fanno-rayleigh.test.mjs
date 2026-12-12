@@ -77,7 +77,7 @@ test('Both labs load the correct default and example for each stage order', () =
   fannoExamples: [], reservoirExamples: [], rayleighBookExamples: {}, request: 0, timer: 0,
   sweepFinished: false, sweepPositioned: false,
   addDataExport() {}, clearTimeout() {}, stopSweep() {}, renderInputs() {}, solve() {},
-  unitView: {text: String},
+  unitView: {text: String}, frictionHTML: String,
  });
  vm.runInContext(source.slice(source.indexOf('function defaults(id,'), source.indexOf('const $=')), context);
  vm.runInContext(source.slice(source.indexOf('function renderExamples(){'), source.indexOf('function knownRayleighData')), context);
@@ -95,7 +95,7 @@ test('Both labs load the correct default and example for each stage order', () =
   assert.equal(context.inputs.bookExample, fannoRayleighExample);
   near(calculate(id, context.inputs).result.heatAdded, 87.463111);
 
-  assert.match(byId.get('examplesPanel').innerHTML, /Rayleigh → Fanno · Known heat and friction/);
+  assert.match(byId.get('examplesPanel').innerHTML, /Example 2 · Rayleigh → Fanno · Known heat and friction<\/option>/);
   const reverse = context.defaults(id, {ductProblem: fannoRayleighMode, ductStageOrder: rayleighFannoOrder});
   assert.equal(reverse.bookExample, rayleighFannoExample);
   assert.equal(reverse.fannoRayleighOutlet, specifiedRayleighHeat);
@@ -108,13 +108,17 @@ test('Both labs load the correct default and example for each stage order', () =
   near(result.frictionLength, 4 * .005 * 3.3 / .305);
   near(result.junction.M, 2.412738325438113);
   near(result.s2.M, 1.667445471100574);
-  assert.match(byId.get('examplesPanel').innerHTML, /<optgroup label="Simultaneous heat \+ friction">.*Example 1 · Constant wall temperature<\/option><\/optgroup>/);
+  assert.doesNotMatch(byId.get('examplesPanel').innerHTML, /Constant wall temperature|Simultaneous heat \+ friction/);
   assert.doesNotMatch(byId.get('examplesPanel').innerHTML, /Shapiro|§8\.9/);
-  assert.equal(context.defaults(id, {ductProblem:heatedFrictionMode}).bookExample, heatedFrictionExample);
-  byId.get('exampleSelect').onchange({target: {value:heatedFrictionExample}});
-  assert.equal(context.inputs.ductProblem, heatedFrictionMode);
-  near(calculate(id, context.inputs).result.s2.M, .52921683144586);
  }
+ context.id='heat-friction';
+ context.inputs=context.defaults('heat-friction');
+ context.renderExamples();
+ assert.match(byId.get('examplesPanel').innerHTML, /<option value="shapiro-8-9" selected>Example 1 · Constant wall temperature<\/option>/);
+ assert.doesNotMatch(byId.get('examplesPanel').innerHTML, /Fanno \+ Rayleigh|<optgroup/);
+ byId.get('exampleSelect').onchange({target:{value:heatedFrictionExample}});
+ assert.equal(context.inputs.ductProblem,heatedFrictionMode);
+ near(calculate('heat-friction',context.inputs).result.s2.M,.52921683144586);
 });
 
 test('Changing the order switches the default examples and keeps custom inputs', () => {

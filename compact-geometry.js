@@ -1,8 +1,9 @@
 const ductGeometry = ['ductSection', 'ductWidth', 'ductHeight', 'hydraulicDiameter', 'ductArea', 'ductLength'];
-const cornerGeometry = ['waveGeometrySelect', 'theta', 'cornerView'];
+const cornerGeometry = ['waveGeometrySelect', 'theta'];
 const geometryByLab = {
   balances: ['A1', 'A2'],
   rayleigh: ductGeometry,
+  'heat-friction': ductGeometry,
   fanno: ['systemAreaRatio', ...ductGeometry],
   wall: [
     ...cornerGeometry, 'boundaryMode', 'channelSolver', 'channelHeightInput', 'channelHeight', 'targetShockReflections', 'wallCornerRampAngle', 'wallCornerUpperAngle', 'ramjetOrientation',

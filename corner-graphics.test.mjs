@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {calculate,defaults,inputDefinitions} from './labs.js';
 import {sceneSVG} from './graphics.js';
-test('Textbook corner drawings have one horizontal approach wall and one ramp without a vertical face',()=>{
+test('Analytical corner drawings retain their physical walls even with a retired schematic setting',()=>{
  for(const id of ['oblique','expansion'])for(const alpha of [-5,0,5]){
-  const x={...defaults(id),alpha,cornerView:'Textbook schematic'},d=calculate(id,x),v=sceneSVG(d.scene,x);assert.equal(x.cornerView,'Textbook schematic');assert.equal(v.field,null);assert.ok(inputDefinitions(id,x).some(f=>f.key==='cornerView'));
+  const x={...defaults(id),alpha,cornerView:'Textbook schematic'},d=calculate(id,x),v=sceneSVG(d.scene,x);assert.equal(x.cornerView,'Textbook schematic');assert.equal(v.field.quantity,'pressure');assert.ok(!inputDefinitions(id,x).some(f=>f.key==='cornerView'));
   const wall=v.svg.match(/data-corner-wall="true" points="([^"]+)"/)[1].split(' ').map(s=>s.split(',').map(Number));assert.equal(wall.length,3);assert.equal(wall[0][1],wall[1][1]);assert.ok(wall[2][0]>wall[1][0]);assert.ok(id==='oblique'?wall[2][1]<wall[1][1]:wall[2][1]>wall[1][1]);assert.match(v.svg,/data-streamline=/);assert.match(v.svg,/data-stream-arrow="true"/);assert.match(v.svg,/clip-path="url\(#cornerGas\)"/);assert.ok(!/NaN|Infinity/.test(v.svg));
  }
 });
@@ -60,6 +60,21 @@ test('Expansion streamlines have uniform inlet spacing without near-wall duplica
    const heights=lines.map(match=>Number(match[1].split(' ')[0].split(',')[1]));
    const spacings=heights.slice(1).map((height,i)=>Math.abs(height-heights[i]));
    assert.ok(spacings.every(spacing=>spacing>=20&&Math.abs(spacing-spacings[0])<1e-8));
+  }
+ }
+});
+
+test('The retired drawing-style control is absent and old links keep analytical contours for all affected wall geometries',async()=>{
+ const {ramjetPreset}=await import('./ramjet-inlet.js');
+ for(const preset of [{wallShape:'Compression ramp',theta:10},{wallShape:'Expansion corner',theta:15},ramjetPreset]){
+  const x={...defaults('wall'),...preset,cornerView:'Textbook schematic'};
+  assert.ok(!inputDefinitions('wall',x).some(f=>f.key==='cornerView'||f.label==='Drawing style'));
+  const d=calculate('wall',x);
+  for(const q of ['pressure','mach','temperature','density','speed']){
+   const legacy=sceneSVG(d.scene,x,0,q),normal=sceneSVG(d.scene,{...x,cornerView:'Analytical contours'},0,q);
+   assert.deepEqual(legacy.field,normal.field);
+   assert.equal(legacy.field.quantity,q);
+   assert.equal(legacy.svg,normal.svg);
   }
  }
 });
