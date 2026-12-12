@@ -543,8 +543,8 @@ export function inputDefinitions(id,x={}){
  }
  const fields=stateInputFields(id,x,ductInputDefinitions(id,x)).map(f=>id==='rayleigh'&&f.key==='M1'&&(x.ductSolve==='Upstream reference + sonic outlet'||x.ductProblem==='Upstream adjustment to sonic outlet')?{...f,min:.00001,max:.999999,sliderMin:.00001,sliderMax:.999999}:f);
  const ordered=id==='rayleigh'?
-  ['ductProblem','ductSolve','rayleighInput'].flatMap(key=>fields.filter(f=>f.key===key))
-   .concat(fields.filter(f=>!['ductProblem','ductSolve','rayleighInput'].includes(f.key))):
+  ['ductProblem','fluid','ductSolve','rayleighInput'].flatMap(key=>fields.filter(f=>f.key===key))
+   .concat(fields.filter(f=>!['ductProblem','fluid','ductSolve','rayleighInput'].includes(f.key))):
   fields;
  return groupStationInputs(ordered);
 }
