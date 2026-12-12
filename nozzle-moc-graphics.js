@@ -1,3 +1,4 @@
+import {formatFigure} from './display-precision.js?v=20261212-display-precision';
 import {axialFlowArrow} from './flow-arrows.js';
 import {isentropic,deg} from './physics.js';
 import {contourColor,contourRamp} from './contour-raster.js?v=20261117-closed-piston';
@@ -162,7 +163,7 @@ export function nozzleMocDrawing(design,gamma=1.4,quantity='mach',showCharacteri
   if(value===null)return null;
   return {x:x*design.halfHeight,y:y*design.halfHeight,value,method:design.method};
  };
- const inletLabel=design.inletMach>1?'Inlet · M = '+Number(design.inletMach.toPrecision(6)):'Sonic throat';
+ const inletLabel=design.inletMach>1?'Inlet · M = '+formatFigure(design.inletMach):'Sonic throat';
  const frame=(x,h)=>`<line x1="${x}" y1="${cy-h*scale}" x2="${x}" y2="${cy+h*scale}" stroke="#607773" stroke-dasharray="4 3"/>`;
  return {svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Computed minimum-length nozzle contour and characteristic net">
   <title>Minimum-length nozzle and characteristic net</title>

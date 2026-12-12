@@ -73,10 +73,10 @@ export function createUnitView(initial = 'SI') {
   const fieldValue = (number, field) => value((field.displayScale ?? 1) * number + (field.displayOffset ?? 0), field.unit);
   const inputValue = (number, field) => (input(number, field.unit) - (field.displayOffset ?? 0)) / (field.displayScale ?? 1);
   const round = (number, digits = 7) => Number(number.toPrecision(digits));
-  const text = source => {
+  const text = (source, digits=6) => {
     if (system !== 'US' || typeof source !== 'string') return source;
     return source.replace(measurement, (match, first, join, last, gap, unit) => {
-      const converted = v => round(value(Number(v.replace('−', '-')), unit));
+      const converted = v => {const n=value(Number(v.replace('−', '-')), unit);return digits===null?n:round(n,digits);};
       return `${converted(first)}${join ? join + converted(last) : ''}${gap || ' '}${label(unit)}`;
     });
   };
@@ -96,11 +96,11 @@ export function createUnitView(initial = 'SI') {
     if (system !== 'US' || (!xUnit && !yUnit)) return c;
     const x = n => value(n, xUnit), y = n => value(n, yUnit);
     const position=c.heatmap?.transposed?y:x, time=c.heatmap?.transposed?x:y;
-    const point = p => ({...p, x: x(p.x), y: y(p.y), name: text(p.name), label: text(p.label)});
+    const point = p => ({...p, x: x(p.x), y: y(p.y), name: text(p.name,4), label: text(p.label,4)});
     return {
       ...c,
       xlabel: axisLabel(c.xlabel, xUnit), ylabel: axisLabel(c.ylabel, yUnit),
-      series: c.series.map(s => ({...s, name: text(s.name), points: s.points.map(([a,b]) => [x(a),y(b)])})),
+      series: c.series.map(s => ({...s, name: text(s.name,4), points: s.points.map(([a,b]) => [x(a),y(b)])})),
       xRange: c.xRange?.map(x), yRange: c.yRange?.map(y),
       markers: c.markers?.map(point),
       xReference: c.xReference && point(c.xReference),
@@ -125,7 +125,7 @@ export function createUnitView(initial = 'SI') {
   const exportData = data => {
     if (system !== 'US' || data == null) return data;
     if (Array.isArray(data)) return data.map(exportData);
-    if (typeof data !== 'object') return text(data);
+    if (typeof data !== 'object') return text(data,null);
     return row(Object.fromEntries(Object.entries(data).map(([key, val]) => [axisLabel(key), exportData(val)])));
   };
   return {

@@ -12,7 +12,7 @@ test('Normal shock shows flow arrows and labeled Mach, pressure, and temperature
  check(v.svg);
  const sides=[...v.svg.matchAll(/data-normal-side="([^"]+)">([\s\S]*?)(?=data-normal-side=|<\/svg>)/g)];
  assert.deepEqual(sides.map(side=>side[1]),['upstream','downstream']);
- const expected=[['M₁ = 2','p₁ = 138 kPa','T₁ = 300 K'],['M₂ = 0.57735','p₂ = 621 kPa','T₂ = 506.25 K']];
+ const expected=[['M₁ = 2','p₁ = 138 kPa','T₁ = 300 K'],['M₂ = 0.5774','p₂ = 621 kPa','T₂ = 506.2 K']];
  for(const [i,[,,side]] of sides.entries()){
   assert.match(side,/data-flow-angle="0"/);
   const [,start,end]=side.match(/<line x1="(\d+)" y1="115" x2="(\d+)" y2="115"/)??[];

@@ -1,32 +1,33 @@
+import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
 import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,changeCalculatorObliqueGiven,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
 import {calculatorXAxisOptions,calculatorPlotsOnAxis,calculatorAxisFamily,parameterAxis,coneFreestreamAxis,coneAngleAxis,obliqueMachAxis} from './calculator-plot-axes.js?v=20261128-shock-cone-axes';
 import {experimentXAxisOptions,experimentPlotsOnAxis,plotCoordinateAxis} from './experiment-plot-axes.js?v=20261128-lab-axes';
-import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js?v=20261205-ratio-labels';
+import {createUnitView,labelWithRatio,unitForValue} from './unit-system.js?v=20261212-display-precision';
 import {changeWedgeInput,wedgeKnownInputs,wedgeBaseModels} from './wedge-cone.js?v=20261207-wedge-region-numbers';
 import {groupTubeResults} from './tube-result-groups.js?v=20261208-tube-mach-frames';
 import {tubeComparisonNote} from './linearized-tube.js?v=20261206-stagnation-enthalpy';
-import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261208-tube-mach-frames';
+import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261212-display-precision';
 import {endSelection,hasOpenEnd,tubeEndField,tubeEndKeys} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
 import {tubeDriverGas,tubeShockSpeedMode} from './tube-input.js?v=20261206-specified-shock-speed';
 import {valveExperiment} from './valve-closure.js';
-import {multiRampMode,multiRampProblemPreset,inletGeometryModes,useAutomaticInletGeometry,inletWallDimensions,inletDimensionsInMeters} from './multi-ramp-inlet.js?v=20261207-supercritical-spike';
+import {multiRampMode,multiRampProblemPreset,inletGeometryModes,useAutomaticInletGeometry,inletWallDimensions,inletDimensionsInMeters} from './multi-ramp-inlet.js?v=20261212-display-precision';
 import {spikeInletMode} from './spike-inlet.js?v=20261207-supercritical-spike';
 import {probeAirfoilField} from './airfoil-field.js?v=20261121-airfoil-local-field';
-import {shockFanMode} from './shock-fan-example.js?v=20261118-wave-density';
+import {shockFanMode} from './shock-fan-example.js?v=20261212-display-precision';
 import {hasWallMethodChoice} from './wall-methods.js?v=20261120-wall-methods';
 import {changeNormalVelocityInput} from './state-inputs.js?v=20261206-converging-inlet-mach';
 import {compactTypedInputs} from './typed-inputs.js?v=20261114-compact-inputs';
-import {probeWedgeWall} from './wedge-wall.js?v=20261114-region-markers';
+import {probeWedgeWall} from './wedge-wall.js?v=20261212-display-precision';
 import {ramjetMode,ramjetLimit} from './ramjet-inlet.js?v=20261114-restored-inlet-text';
-import {probeInlet} from './ramjet-inlet-graphics.js?v=20261207-inlet-auto-normal-shock';
+import {probeInlet} from './ramjet-inlet-graphics.js?v=20261212-display-precision';
 import {fannoExamples} from './fanno-examples.js?v=20261208-fanno-textbook-defaults';
 import {fannoRayleighMode,fannoRayleighPreset,fannoRayleighExample,fannoRayleighInfo,rayleighFannoPreset,rayleighFannoExample,stagedDuctDefaults,changeDuctStageOrder,changeDuctStageData,stagedRayleighCoolingChoice} from './fanno-rayleigh.js?v=20261124-duct-known-data';
 import {heatedFrictionMode,heatedFrictionExample,heatedFrictionPreset,heatedFrictionInfo,changeHeatedDuctInput} from './heated-friction-duct.js?v=20261124-heated-example-label';
 import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=20261208-fanno-textbook-defaults';
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs,changeFannoSystemFrictionInput} from './fanno-system.js?v=20261207-fanno-vacuum';
-import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261128-duct-station-labels';
+import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261212-display-precision';
 import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} from './diagram-typography.js?v=20261128-coefficients';
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
@@ -60,8 +61,8 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261210-planar-spike';
-import {sceneSVG,chartSVG,fmt,finiteTubeFlowView} from './graphics.js?v=20261210-reflection-schematic';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261212-display-precision';
+import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-display-precision';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -223,7 +224,25 @@ unitSelector.onchange=()=>{
  else if($('status').textContent==='Check inputs')showSolveRangeHint();
 };
 const setCoefficientText=(element,text)=>{element.innerHTML=coefficientHTML(String(text).replaceAll('&','&amp;').replaceAll('<','&lt;'));};
-const displayValue=(number,unit,digits)=>fmt(unitView.value(number,unit),digits);
+// Result tables are built from exact values. Round only their visible text, keeping
+// the unrounded text for the table-specific CSV/JSON exports.
+let renderingExactResults=false;
+const exactOutputText=new WeakMap();
+const fmt=number=>renderingExactResults?exactNumber(number):formatResult(number);
+const displayValue=(number,unit,digits)=>fmt(unitView.value(number,unit));
+const figureValue=(number,unit)=>formatFigure(unitView.value(number,unit));
+function formatOutputNumbers(...containers){
+ for(const container of containers){
+  if(!container)continue;
+  const walker=document.createTreeWalker(container,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+   const node=walker.currentNode;
+   if(node.parentElement?.closest('style,script,textarea,math,.export-disclosure,[data-distinct-regime-limits]'))continue;
+   const raw=exactOutputText.get(node)??node.textContent,next=formatNumericText(raw);
+   if(next!==raw){exactOutputText.set(node,raw);node.textContent=next;}
+  }
+ }
+}
 const propertyLabelHTML=(label,unit)=>backPressureHTML(coefficientHTML(labelWithRatio(label,unit)));
 const valueUnit=(unit,options)=>unitView.label(unitForValue(unit),options);
 const valueUnitHTML=(unit,options)=>backPressureHTML(coefficientHTML(valueUnit(unit,options)));
@@ -259,8 +278,7 @@ function renderGasSummary(gas,driverGas,hide){
   summary.append(' '+unitView.label(unit));
  }
 }
-const fieldNumber=(number,field)=>unitView.label(field.unit)===field.unit
- ?unitView.fieldValue(number,field):unitView.round(unitView.fieldValue(number,field),10);
+const fieldNumber=(number,field)=>unitView.fieldValue(number,field);
 const fieldLimit=(number,field)=>unitView.label(field.unit)===field.unit?number:unitView.round(unitView.value(number,field.unit),10);
 const displayProbe=([label,number])=>[unitView.axisLabel(label),unitView.value(number,unitView.axisUnit(label))];
 const nozzleWallPlotKey='nozzle-moc-wall';
@@ -299,7 +317,7 @@ function displayMeasuredTable(container){
     if(cell.tagName!=='TD')continue;
     const unit=columnUnits[i]||(head&&i>head.cellIndex&&!ratioColumns[i]?rowUnit:'');
     const raw=cell.textContent.trim().replace('−','-');
-    if(unit&&raw&&Number.isFinite(Number(raw)))cell.textContent=displayValue(Number(raw),unit,7);
+    if(unit&&raw&&Number.isFinite(Number(raw)))cell.textContent=exactNumber(unitView.value(Number(raw),unit));
    }
   }
  }
@@ -311,7 +329,8 @@ function displayMeasurements(...containers){
   while(walker.nextNode()){
    const node=walker.currentNode;
    if(node.parentElement?.closest('style,script,select,textarea'))continue;
-   const next=unitView.text(node.textContent);
+   const digits=renderingExactResults?null:container.id==='scene'?4:6;
+   const next=unitView.text(node.textContent,digits);
    if(next!==node.textContent)node.textContent=next;
   }
  }
@@ -328,7 +347,7 @@ let calculatorPlotFamily='';
 const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
-const worker=new Worker(new URL('./worker.js?v=20261210-planar-spike',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261212-display-precision',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -532,14 +551,14 @@ function bindWaveGeometrySelector(){
 }
 function inletRampEditor(key,segments,side){
  const showLength=!useAutomaticInletGeometry(inputs);
- const input=(p,i,property)=>`<input type="number" step="any" inputmode="decimal" value="${Number.isFinite(p[property])?displayValue(p[property],property==='length'?'m':'',8):''}" data-index="${i}" data-property="${property}" aria-label="${side} segment ${i+1} ${property}">`;
+ const input=(p,i,property)=>`<input type="number" step="any" inputmode="decimal" value="${Number.isFinite(p[property])?unitView.value(p[property],property==='length'?'m':''):''}" data-index="${i}" data-property="${property}" aria-label="${side} segment ${i+1} ${property}">`;
  return `<div id="editor-${key}" class="segment-editor"><table><thead><tr><th>#</th><th>Angle to horizontal (°)</th>${showLength?`<th>${unitView.axisLabel('Length (m)')}</th>`:''}<th></th></tr></thead><tbody>${segments.map((p,i)=>`<tr><th>${i+1}</th><td>${input(p,i,'angle')}</td>${showLength?`<td>${input(p,i,'length')}</td>`:''}<td><button type="button" data-remove="${i}" aria-label="Remove ${side.toLowerCase()} segment ${i+1}" ${segments.length===1?'disabled':''}>×</button></td></tr>`).join('')}</tbody></table><button type="button" class="segment-add" ${segments.length>=8?'disabled':''}>+ Add segment</button></div>`;
 }
 function wallSegmentEditor(f){
  const key=f.key,segments=inputs[key];
  if(key==='inletLowerSegments'||key==='inletBottomSegments')return inletRampEditor(key,segments,key==='inletLowerSegments'?'Upper wedge':'Lower wedge');
  const relative=key.startsWith('inlet'),side=key==='inletUpperSegments'?'Upper inlet wall':key==='upperWallSegments'?'Upper wall':inputs.wallShape==='Custom wall'&&inputs.boundaryMode==='Channel'?'Lower wall':'Wall';
- return `<div id="editor-${key}" class="segment-editor"><table><thead><tr><th>#</th><th>Angle (°)</th><th>${relative?'Lᵢ/Lref':unitView.axisLabel('Length (m)')}</th><th></th></tr></thead><tbody>${segments.map((p,i)=>`<tr><th>${i+1}</th><td><input type="number" step="any" value="${fmt(p.angle,6)}" data-index="${i}" data-property="angle" aria-label="${side} segment ${i+1} angle"></td><td><input type="number" step="any" value="${displayValue(p.length,relative?'':'m',8)}" data-index="${i}" data-property="length" aria-label="${side} segment ${i+1} length"></td><td><button type="button" data-remove="${i}" aria-label="Remove ${side.toLowerCase()} segment ${i+1}" ${segments.length===1?'disabled':''}>×</button></td></tr>`).join('')}</tbody></table><button type="button" class="segment-add" aria-label="Add ${side.toLowerCase()} segment" ${segments.length>=8?'disabled':''}>+ Add segment</button></div>`;
+ return `<div id="editor-${key}" class="segment-editor"><table><thead><tr><th>#</th><th>Angle (°)</th><th>${relative?'Lᵢ/Lref':unitView.axisLabel('Length (m)')}</th><th></th></tr></thead><tbody>${segments.map((p,i)=>`<tr><th>${i+1}</th><td><input type="number" step="any" value="${p.angle}" data-index="${i}" data-property="angle" aria-label="${side} segment ${i+1} angle"></td><td><input type="number" step="any" value="${unitView.value(p.length,relative?'':'m')}" data-index="${i}" data-property="length" aria-label="${side} segment ${i+1} length"></td><td><button type="button" data-remove="${i}" aria-label="Remove ${side.toLowerCase()} segment ${i+1}" ${segments.length===1?'disabled':''}>×</button></td></tr>`).join('')}</tbody></table><button type="button" class="segment-add" aria-label="Add ${side.toLowerCase()} segment" ${segments.length>=8?'disabled':''}>+ Add segment</button></div>`;
 }
 function bindWallSegments(f){
  const key=f.key,box=$('editor-'+key);
@@ -557,7 +576,7 @@ function bindWallSegments(f){
 
 function segmentEditor(f){
  const values=inputs[f.key]??[],chain=inputs.airfoilShape==='Connected flat plates',max=['Custom panels','Bent flat plate','Connected flat plates'].includes(inputs.airfoilShape)?20:1,side=['Bent flat plate','Connected flat plates'].includes(inputs.airfoilShape)?'Plate':f.key==='upperSegments'?'Upper':'Lower',constrained=['Custom panels','Bent flat plate'].includes(inputs.airfoilShape)&&values.length>=2,adjustAll=inputs.airfoilShape==='Bent flat plate'&&inputs.plateLengthMode!=='Keep earlier lengths';
- return `<div id="value-${f.key}" class="segment-editor" role="group" aria-label="${side} segment geometry"><table><thead><tr><th>#</th><th>Angle (°)</th><th>${chain?unitView.axisLabel('Length (m)'):adjustAll?'Target L/c':'L/c'}</th>${adjustAll?'<th>Adjusted L/c</th>':''}<th></th></tr></thead><tbody>${values.map((p,i)=>`<tr><th>${i+1}</th><td><input type="number" step="any" inputmode="decimal" data-index="${i}" data-property="angle" value="${Number.isFinite(p.angle)?fmt(p.angle,6):''}" aria-label="${side} segment ${i+1} angle"></td><td><input type="number" step="any" inputmode="decimal" data-index="${i}" data-property="length" ${!chain&&!adjustAll&&(constrained||values.length===1&&Math.abs(p.angle)<1e-12)&&i>=values.length-2?'readonly title="Calculated to close at the trailing edge"':''} value="${Number.isFinite(p.length)?displayValue(p.length,chain?'m':'',8):''}" aria-label="${side} segment ${i+1} length"></td>${adjustAll?`<td data-adjusted-length="${i}">—</td>`:''}<td><button type="button" data-remove="${i}" aria-label="Remove ${side.toLowerCase()} segment ${i+1}">×</button></td></tr>`).join('')}<tr class="segment-auto" data-closing-row><th>Closing</th><td data-closing-angle>—</td><td data-closing-length>—</td><td></td></tr></tbody></table><button type="button" class="segment-add" ${values.length>=max?'disabled':''}>+ Add segment</button><p class="control-hint" data-closure-message></p></div>`;
+ return `<div id="value-${f.key}" class="segment-editor" role="group" aria-label="${side} segment geometry"><table><thead><tr><th>#</th><th>Angle (°)</th><th>${chain?unitView.axisLabel('Length (m)'):adjustAll?'Target L/c':'L/c'}</th>${adjustAll?'<th>Adjusted L/c</th>':''}<th></th></tr></thead><tbody>${values.map((p,i)=>`<tr><th>${i+1}</th><td><input type="number" step="any" inputmode="decimal" data-index="${i}" data-property="angle" value="${Number.isFinite(p.angle)?p.angle:''}" aria-label="${side} segment ${i+1} angle"></td><td><input type="number" step="any" inputmode="decimal" data-index="${i}" data-property="length" ${!chain&&!adjustAll&&(constrained||values.length===1&&Math.abs(p.angle)<1e-12)&&i>=values.length-2?'readonly title="Calculated to close at the trailing edge"':''} value="${Number.isFinite(p.length)?unitView.value(p.length,chain?'m':''):''}" aria-label="${side} segment ${i+1} length"></td>${adjustAll?`<td data-adjusted-length="${i}">—</td>`:''}<td><button type="button" data-remove="${i}" aria-label="Remove ${side.toLowerCase()} segment ${i+1}">×</button></td></tr>`).join('')}<tr class="segment-auto" data-closing-row><th>Closing</th><td data-closing-angle>—</td><td data-closing-length>—</td><td></td></tr></tbody></table><button type="button" class="segment-add" ${values.length>=max?'disabled':''}>+ Add segment</button><p class="control-hint" data-closure-message></p></div>`;
 }
 function updateClosingSegment(key){
  const box=$('value-'+key);if(!box)return;
@@ -567,11 +586,11 @@ function updateClosingSegment(key){
  box.querySelector('[data-closing-angle]').textContent=z?.closing?fmt(z.closing.angle,6):'—';
  box.querySelector('[data-closing-length]').textContent=z?.closing?fmt(z.closing.length,6):'—';
  for(const input of box.querySelectorAll('input[data-property="length"]'))if(input.readOnly){
-  const i=Number(input.dataset.index),value=z?.lengths?.[i];input.value=Number.isFinite(value)?fmt(value,8):'';
+  const i=Number(input.dataset.index),value=z?.lengths?.[i];input.value=formatInput(Number.isFinite(value)?value:'');
   // A single flat segment displays a full chord; its entered length still defines the closing construction.
   if(constrained&&Number.isFinite(value))inputs[key][i]={...inputs[key][i],length:value};
  }
- for(const cell of box.querySelectorAll('[data-adjusted-length]')){const v=z?.lengths?.[Number(cell.dataset.adjustedLength)];cell.textContent=Number.isFinite(v)?fmt(v,8):'—';}
+ for(const cell of box.querySelectorAll('[data-adjusted-length]')){const v=z?.lengths?.[Number(cell.dataset.adjustedLength)];cell.textContent=formatResult(v);}
  box.querySelector('[data-closure-message]').textContent=error??(chain?`Angles are measured from horizontal; lengths are in ${unitView.label('m')}. Panels connect exactly as entered. No automatic closure or length adjustment.`:adjustAll?'All target lengths are editable. Adjusted lengths satisfy trailing-edge closure while retaining the target proportions as closely as possible.':constrained?'The final two lengths are calculated from the angles to meet at x/c = 1, y/c = 0. No extra panel is added.':z?.closing?'The closing panel reaches x/c = 1, y/c = 0. Its angle and length are calculated.':'Surface ends at the trailing edge; no extra panel is added.');
 }
 
@@ -890,7 +909,7 @@ function renderInputs(){
  };
  geometryPanel.dataset.inletLayout=inletLayout;
  geometryPanel.replaceChildren();
- $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.key==='nozzleBackPressureBranch'||x.sonicOutletOnly&&inputs.targetMach!==1||x.key==='sonicBranch'&&inputs.MIn!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${propertyLabelHTML(x.label,x.unit)}</label><span class="unit">${valueUnitHTML(x.unit)}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${labelWithRatio(x.label,x.unit)} ${valueUnit(x.unit)}" required></div>`}</div>`).join('');
+ $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.key==='nozzleBackPressureBranch'||x.sonicOutletOnly&&inputs.targetMach!==1||x.key==='sonicBranch'&&inputs.MIn!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${propertyLabelHTML(x.label,x.unit)}</label><span class="unit">${valueUnitHTML(x.unit)}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${x.readOnly?formatInput(fieldNumber(inputs[x.key],x)):fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${labelWithRatio(x.label,x.unit)} ${valueUnit(x.unit)}" required></div>`}</div>`).join('');
  if(id==='nozzle'&&inputs.nozzlePressureTarget===nozzlePressureTargets.exitShock){
   const backPressure=$('value-nozzleExitPressure');
   if(backPressure){
@@ -1239,7 +1258,7 @@ function showSolveRangeHint(){
  if(!key)return;
  const input=$('value-'+key);
  if(!input)return;
- const value=parseDecimalInput(input.value);
+ const value=parseDecimalInput(input.dataset.decimalDraft?input.value:input.dataset.decimalValue??input.value);
  if(!Number.isFinite(value))return;
  let message;
  if(key==='q'){
@@ -1447,9 +1466,11 @@ function renderTrackingPanel(d){
   const update=value=>{
    const fraction=Math.max(0,Math.min(1,value));
    syncDecimalValue(position,fraction);
-   $('fittedShockValues').innerHTML=fittedPointHTML(selectedFittedPoint(d.result,$('fittedShockSelect').value,fraction),fmt,d.result.R);
-   displayMeasuredTable($('fittedShockValues'));
-   displayMeasurements($('fittedShockValues'));
+   $('fittedShockValues').innerHTML=fittedPointHTML(selectedFittedPoint(d.result,$('fittedShockSelect').value,fraction),exactNumber,d.result.R);
+   if(!renderingExactResults){
+    renderingExactResults=true;
+    try{displayMeasuredTable($('fittedShockValues'));displayMeasurements($('fittedShockValues'));formatOutputNumbers($('fittedShockValues'));}finally{renderingExactResults=false;}
+   }
    addDisplayedExports($('fittedShockValues'),'fitted-shock');
   };
   $('fittedShockSelect').onchange=()=>update(0);
@@ -1506,7 +1527,7 @@ function nozzleRegimeTable(result){
   const limits=[design,exitShock,onset,1].map(ratio=>ratio*scale);
   let digits=6;
   while(digits<17&&new Set(limits.map(value=>value.toPrecision(digits))).size<limits.length)digits++;
-  return limits.map(value=>Number(value.toPrecision(digits)));
+  return limits.map(value=>`<span data-exact-value="${value}">${Number(value.toPrecision(digits))}</span>`);
  };
  const ratioLimits=formatLimits(1),pressureLimits=formatLimits(unitView.value(p0/1000,'kPa'));
  const ratio='p<sub>b</sub>/p<sub>0</sub>',pressure='p<sub>b</sub>';
@@ -1522,7 +1543,7 @@ function nozzleRegimeTable(result){
   ['Underexpanded · expansion outside the nozzle',([matched],p)=>`0 &lt; ${p} &lt; ${matched}`],
  ];
  return `<div class="region-table-scroll" tabindex="0" role="region" aria-label="Nozzle back-pressure regimes; scroll horizontally on smaller screens">
-  <table class="region-table"><caption>p<sub>0</sub> is the reservoir stagnation pressure. The design operating point is perfectly expanded.</caption>
+  <table data-distinct-regime-limits class="region-table"><caption>p<sub>0</sub> is the reservoir stagnation pressure. The design operating point is perfectly expanded.</caption>
   <thead><tr><th scope="col">Flow regime</th><th scope="col">Back-pressure ratio</th><th scope="col">Back pressure (${unitView.label('kPa')})</th></tr></thead>
   <tbody>${regimes.map(([label,range])=>`<tr><th scope="row">${label}</th><td>${range(ratioLimits,ratio)}</td><td>${range(pressureLimits,pressure)}</td></tr>`).join('')}</tbody></table></div>`;
 }
@@ -1630,7 +1651,7 @@ const coneLimitHelp=new Map([
  ['Minimum Mach for attached shock','Lowest freestream Mach number that keeps the shock attached at the current cone half-angle.'],
  ['Minimum cone Mach for attached shock','Lowest freestream Mach number that keeps the shock attached at the current cone half-angle.'],
 ]);
-function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d.result.models.length===2;
+function renderResult(){let d=current;renderingExactResults=true;try{const coefficientsOnly=d.id==='airfoil'&&d.result.models.length===2;
  if(d.inspectTrackingEvent===undefined&&d.result.tracking?.events.some(e=>e.stopsTracking&&e.index===d.result.selectedTrackingEvent))d.inspectTrackingEvent=true;
  $('results').closest('.results').hidden=coefficientsOnly;arrangeCollisionOutput(d.result);const matchingView=!!d.result.tracking&&!!d.result.finalStreamMatch&&!d.inspectTrackingEvent;if($('engineLabel'))$('engineLabel').textContent=d.result.mixedNumerical?'TWO-GAS FINITE VOLUME':d.result.contactInteraction?'ANALYTICAL CONTACT INTERACTION':d.result.analyticalReflection?'ANALYTICAL FIRST REFLECTION':d.result.analyticalPreview?'ANALYTICAL INITIAL WAVES':d.result.finiteTube?'FINITE-VOLUME EULER':d.result.bodyLab?(d.result.bodyComparison?'WEDGE vs CONE':'2D WEDGE'):d.result.comparison?'COMPARE BOTH':d.result.tracking?'SHOCK–EXPANSION':d.id==='nozzle-design'?'NUMERICAL MOC':d.result.moc?.fitted?'MOC · FITTED SHOCKS':d.result.moc?'NUMERICAL MOC':'ANALYTICAL ENGINE';if(d.result.tracking)$('limitations').textContent='Attached, downstream-supersonic waves only. Expansion fans use finite fronts; check refinement. The field stops at a physical, accuracy or event-budget limit.';else if(d.result.interaction)$('limitations').textContent='The regular shock interaction and slip direction are solved. The view ends before the next wall reflection. General shock–fan interactions and Mach reflections are outside this model.';$('model').textContent=d.model;
  renderGasSummary(d.gas,d.result.driverGas,coefficientsOnly);
@@ -1706,7 +1727,7 @@ function renderResult(){let d=current;const coefficientsOnly=d.id==='airfoil'&&d
   renderShockDetails(hasRampSummary||d.result.tracking||coefficientsOnly||!$('airfoilWavePanel').hidden?[]:d.shockDetails,
    {ratiosOnly:d.result.multiRamp===true||d.id==='cone'&&d.inputs.bodyGeometry==='Wedge',statesOnly:d.result.fullSystem===true});
  }
- renderBalanceDetails();displayMeasuredTable($('trackingEventPanel'));displayMeasuredTable($('regionTable'));displayMeasuredTable($('airfoilPanel'));displayMeasuredTable($('airfoilWavePanel'));displayMeasurements($('notice'),$('trackingEventPanel'),$('regionTable'),$('flowRelationsPanel'),$('airfoilPanel'),$('airfoilWavePanel'),$('shockResults'));renderOutputExports();setCurrentResultActions(d);if(d.scene)renderScene();updatePlotChoices();renderCompare();}
+ renderBalanceDetails();displayMeasuredTable($('trackingEventPanel'));displayMeasuredTable($('regionTable'));displayMeasuredTable($('airfoilPanel'));displayMeasuredTable($('airfoilWavePanel'));displayMeasurements($('notice'),$('trackingEventPanel'),$('regionTable'),$('flowRelationsPanel'),$('airfoilPanel'),$('airfoilWavePanel'),$('shockResults'));formatOutputNumbers(...['notice','gasResultSummary','calculatorTablePanel','isentropicPanel','regionTablePanel','flowRelationsPanel','trackingEventPanel','airfoilPanel','airfoilWavePanel','shockResults','balancePanel','results','tubePlotResults'].map($));renderOutputExports();setCurrentResultActions(d);}finally{renderingExactResults=false;}if(d.scene)renderScene();updatePlotChoices();renderCompare();}
 function renderWaveKey(result){
  const key=$('waveKey');
  key.hidden=!result.finiteTube;
@@ -1721,7 +1742,7 @@ function renderScene(){if(!current?.scene)return;
  $('nozzleMocCharacteristicsLabel').hidden=!nozzleDesign;
  if(!nozzleDesign&&(/-ratio$/.test(fieldQuantity)||fieldQuantity==='flow-angle'))fieldQuantity='pressure';
  const drawingInputs=nozzleDesign?{...(current.inputs??inputs),showNozzleCharacteristics:$('nozzleMocCharacteristics').checked}:current.inputs??inputs;
- if(current.result.tracking){if(current.inspectTrackingEvent)current.scene={kind:'wall',...current.result,inspectEvent:true};else if(current.result.finalStreamMatch)current.scene={kind:'shockFanReference',...current.result.finalStreamMatch};else current.scene={kind:'wall',...current.result};}updateDuctImageNote();let view=current.result.finiteTube?finiteTubeFlowView(current.result,current.inputs??inputs,currentPlotTime()):sceneSVG(current.scene,drawingInputs,sceneTime,fieldQuantity);$('animate').hidden=!['nozzle','tube'].includes(current.id)||!!current.result.twoStagePiston||!!current.result.valveClosure||!!current.result.acoustic;if(current.result.finiteTube&&!animation)$('animate').textContent='▶ Play';$('scene').classList.toggle('method-comparison',!!(current.result.comparison||current.result.bodyComparison));$('scene').innerHTML=view.svg;displayMeasurements($('scene'));renderWaveKey(current.result);$('scene').dataset.kind=current.scene.kind;if(fieldQuantity==='schlieren'&&view.field?.quantity!=='schlieren')fieldQuantity=view.field?.quantity??'pressure';bindFieldProbe(view);$('fieldLabel').textContent=view.label;$('sceneMeta').textContent=view.meta;$('sceneTitle').textContent=current.scene.kind==='nozzleJet'&&['matched','no-flow'].includes(current.scene.status)?current.result.regime:['jet','nozzleJet'].includes(current.scene.kind)?current.scene.title:current.result.simpleCorner?(current.result.cornerKind==='oblique'?'Compression ramp · oblique shock':'Expansion corner · Prandtl–Meyer fan'):current.scene.kind==='cone'?'Cone · axisymmetric flow':current.result.bodyLab?(current.result.bodyComparison?'Wedge vs cone':'Wedge · flow at incidence'):current.result.comparison?'Shock–Expansion vs MOC':current.id==='wall'&&current.result.tracking?'Wave propagation and reflections':current.id==='wall'&&current.result.interaction?'Wave interaction and slip line':current.id==='wall'&&current.result.moc?'Characteristic field':current.id==='airfoil'?'Surface pressure coefficient':current.scene.kind==='coneDetached'?'Detached shock':current.id==='balances'?'Control volume · endpoint states':current.id==='nozzle'?current.result.regime:['oblique','expansion'].includes(current.id)?(inputs.cornerView==='Analytical contours'?'Analytical contours':'Flow schematic'):'Analytical field';const tools=$('fieldControls');tools.hidden=!view.field||current.id==='normal'||(['rayleigh','fanno'].includes(current.id)&&!current.result.longitudinal?.length);$('sceneTitle').hidden=true;$('fieldLabel').parentElement.hidden=true;$('fieldLabel').textContent='';$('sceneMeta').textContent='';if(view.field){$('fieldControls').querySelector('.field-scale').style.display=view.field.showScale===false?'none':'';fieldQuantity=view.field.quantity;for(const o of $('fieldQuantity').options)o.hidden=!view.field.options.includes(o.value);$('fieldQuantity').value=fieldQuantity;$('fieldQuantity').querySelector('[value="cp"]').textContent=current.id==='airfoil'?'Pressure coefficient Cₚ':'Surface pressure coefficient Cₚ';setCoefficientText($('fieldMin'),measure(view.field.min,view.field.units,4));setCoefficientText($('fieldMax'),measure(view.field.max,view.field.units,4));$('fieldControls').querySelector('.field-ramp').style.background=view.field.palette?`linear-gradient(to right,${view.field.palette.join(',')})`:'';setCoefficientText($('fieldScaleLabel'),`${labelWithRatio(view.field.label,view.field.units)} · ${view.field.note}`);}}
+ if(current.result.tracking){if(current.inspectTrackingEvent)current.scene={kind:'wall',...current.result,inspectEvent:true};else if(current.result.finalStreamMatch)current.scene={kind:'shockFanReference',...current.result.finalStreamMatch};else current.scene={kind:'wall',...current.result};}updateDuctImageNote();let view=current.result.finiteTube?finiteTubeFlowView(current.result,current.inputs??inputs,currentPlotTime()):sceneSVG(current.scene,drawingInputs,sceneTime,fieldQuantity);$('animate').hidden=!['nozzle','tube'].includes(current.id)||!!current.result.twoStagePiston||!!current.result.valveClosure||!!current.result.acoustic;if(current.result.finiteTube&&!animation)$('animate').textContent='▶ Play';$('scene').classList.toggle('method-comparison',!!(current.result.comparison||current.result.bodyComparison));$('scene').innerHTML=view.svg;displayMeasurements($('scene'));renderWaveKey(current.result);$('scene').dataset.kind=current.scene.kind;if(fieldQuantity==='schlieren'&&view.field?.quantity!=='schlieren')fieldQuantity=view.field?.quantity??'pressure';bindFieldProbe(view);$('fieldLabel').textContent=view.label;$('sceneMeta').textContent=view.meta;$('sceneTitle').textContent=current.scene.kind==='nozzleJet'&&['matched','no-flow'].includes(current.scene.status)?current.result.regime:['jet','nozzleJet'].includes(current.scene.kind)?current.scene.title:current.result.simpleCorner?(current.result.cornerKind==='oblique'?'Compression ramp · oblique shock':'Expansion corner · Prandtl–Meyer fan'):current.scene.kind==='cone'?'Cone · axisymmetric flow':current.result.bodyLab?(current.result.bodyComparison?'Wedge vs cone':'Wedge · flow at incidence'):current.result.comparison?'Shock–Expansion vs MOC':current.id==='wall'&&current.result.tracking?'Wave propagation and reflections':current.id==='wall'&&current.result.interaction?'Wave interaction and slip line':current.id==='wall'&&current.result.moc?'Characteristic field':current.id==='airfoil'?'Surface pressure coefficient':current.scene.kind==='coneDetached'?'Detached shock':current.id==='balances'?'Control volume · endpoint states':current.id==='nozzle'?current.result.regime:['oblique','expansion'].includes(current.id)?(inputs.cornerView==='Analytical contours'?'Analytical contours':'Flow schematic'):'Analytical field';const tools=$('fieldControls');tools.hidden=!view.field||current.id==='normal'||(['rayleigh','fanno'].includes(current.id)&&!current.result.longitudinal?.length);$('sceneTitle').hidden=true;$('fieldLabel').parentElement.hidden=true;$('fieldLabel').textContent='';$('sceneMeta').textContent='';if(view.field){$('fieldControls').querySelector('.field-scale').style.display=view.field.showScale===false?'none':'';fieldQuantity=view.field.quantity;for(const o of $('fieldQuantity').options)o.hidden=!view.field.options.includes(o.value);$('fieldQuantity').value=fieldQuantity;$('fieldQuantity').querySelector('[value="cp"]').textContent=current.id==='airfoil'?'Pressure coefficient Cₚ':'Surface pressure coefficient Cₚ';setCoefficientText($('fieldMin'),`${figureValue(view.field.min,view.field.units)} ${valueUnit(view.field.units)}`.trimEnd());setCoefficientText($('fieldMax'),`${figureValue(view.field.max,view.field.units)} ${valueUnit(view.field.units)}`.trimEnd());$('fieldControls').querySelector('.field-ramp').style.background=view.field.palette?`linear-gradient(to right,${view.field.palette.join(',')})`:'';setCoefficientText($('fieldScaleLabel'),`${labelWithRatio(view.field.label,view.field.units)} · ${view.field.note}`);}}
 function bindFieldProbe(view){
  const box=$('fieldProbe'),scene=$('scene'),svg=scene.querySelector('svg');box.hidden=true;scene.onpointermove=null;scene.onpointerdown=null;scene.onpointerleave=null;if(fieldQuantity==='schlieren')return;
  if(view.probe&&svg){
@@ -1773,7 +1794,7 @@ function syncProfileTime(){
  const end=profileDuration(r)*1000;
  timeInput.min=r.finiteTube?0:.01*end;
  timeInput.max=end;
- syncDecimalValue(timeInput,Number((currentPlotTime()*1000).toPrecision(8)));
+ syncDecimalValue(timeInput,currentPlotTime()*1000);
 }
 function calculatorChartView(original){
  const mode=calculatorMode(current),xSelect=$('plotXAxis'),setupSelect=$('plotSetup');
@@ -1941,7 +1962,7 @@ function updateFiniteTimeCursor(){
  if(!current?.result.finiteTube)return;
  const r=current.result,time=finiteTubeFrame(r,currentPlotTime()).time;
  const scale=r.end>=1?1:1000,unit=r.end>=1?'s':'ms';
- const selected=(time*scale).toFixed(2),end=(r.end*scale).toFixed(2);
+ const selected=formatResult(time*scale),end=formatResult(r.end*scale);
  $('unsteadyTimeReadout').textContent=`${selected} / ${end} ${unit}`;
  const cursor=$('finiteTimeCursor'),hit=$('chartHit');
  if(!cursor||!hit)return;
@@ -2049,12 +2070,14 @@ function addDataExport(box,section,getData,{after,displayed=false,summary='Expor
  else box.append(disclosure);
 }
 const csvCell=value=>'"'+String(value==null?'':typeof value==='object'?JSON.stringify(value):value).replaceAll('"','""')+'"';
-function displayedText(cell){
+function displayedText(cell,{skipSmall=false}={}){
  if(!cell)return '';
+ if(cell.dataset?.exactValue!==undefined)return cell.dataset.exactValue;
  return [...cell.childNodes].map(node=>{
-  if(node.nodeType===Node.TEXT_NODE)return node.textContent;
+  if(node.nodeType===Node.TEXT_NODE)return exactOutputText.get(node)??node.textContent;
   if(node.nodeType!==Node.ELEMENT_NODE)return '';
-  const text=displayedText(node);
+  if(skipSmall&&node.tagName==='SMALL')return '';
+  const text=displayedText(node,{skipSmall});
   if(!text)return '';
   if(node.tagName==='SUB')return /^[-+0-9]+$/.test(text)
    ?[...text].map(c=>'₀₁₂₃₄₅₆₇₈₉₋₊'['0123456789-+'.indexOf(c)]).join('')
@@ -2074,10 +2097,9 @@ function displayedRows(element){
   ])};
  }
  return {columns:['Property','Value','Unit'],rows:[...element.querySelectorAll('.result-row')].map(row=>{
-  const value=row.querySelector('.result-value').cloneNode(true);
+  const value=row.querySelector('.result-value');
   const unit=displayedText(value.querySelector('small'));
-  value.querySelector('small')?.remove();
-  return [displayedText(row.querySelector('.result-label')),displayedText(value),unit];
+  return [displayedText(row.querySelector('.result-label')),displayedText(value,{skipSmall:true}),unit];
  })};
 }
 function addDisplayedExports(root,section){
@@ -2171,8 +2193,10 @@ function sweepInputRange(plan){
 }
 function syncDecimalValue(control,value){
  if(!control)return;
- const text=String(value);
- if(Object.hasOwn(control.dataset,'decimalInput'))control.dataset.decimalValue=text;
+ const raw=String(value);
+ const bound=Object.hasOwn(control.dataset,'decimalInput');
+ if(bound)control.dataset.decimalValue=raw;
+ const text=bound?formatInput(value):raw;
  if(!control.dataset.decimalDraft&&control.value!==text)control.value=text;
 }
 function syncSweep(){

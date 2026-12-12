@@ -1,3 +1,4 @@
+import {formatFigure} from './display-precision.js?v=20261212-display-precision';
 import {regularReflectedShock,rad,deg} from './physics.js?v=20261210-reflection-limit-message';
 import {requireValue} from './numerics.js';
 import {clipPolygon} from './wave-interaction.js';
@@ -34,8 +35,8 @@ export function wedgeWallDrawing(r,x,quantity='pressure'){
  inner+=poly([[viewStart,-q.H],[q.end,-q.H],[q.end,-q.H-16/scale],[viewStart,-q.H-16/scale]],'#a8adb3')+line([viewStart,-q.H],[q.end,-q.H],'#4c5964',3);
  inner+=line([0,0],[q.hit,-q.H])+line([q.hit,-q.H],[q.end,-q.H+q.mr*(q.end-q.hit)])+line([0,0],q.both?[q.upperReflection.hit,q.H]:[q.end,q.end*q.mo]);
  if(q.both){const u=q.upperReflection;inner+=poly([[viewStart,q.H],[q.end,q.H],[q.end,q.H+16/scale],[viewStart,q.H+16/scale]],'#a8adb3')+line([viewStart,q.H],[q.end,q.H],'#4c5964',3)+line([u.hit,q.H],[q.end,q.H-u.mr*(q.end-u.hit)]);}
- for(const n of Object.keys(q.regions).map(Number)){const p=regionLabelPosition(cells.filter(c=>c.n===n).map(c=>c.poly.map(V)))?.point;if(p)inner+=text([p[0],p[1]+4],String(n),'white',q.both&&n===5?12:15)+(n===1?text([p[0],p[1]+22],`M∞ = ${x.M}`,'white',13):'');}
- inner+=text(V([q.end*.72,0]),`2θ = ${2*x.thetaCone}°`,'#17212b',15);
+ for(const n of Object.keys(q.regions).map(Number)){const p=regionLabelPosition(cells.filter(c=>c.n===n).map(c=>c.poly.map(V)))?.point;if(p)inner+=text([p[0],p[1]+4],String(n),'white',q.both&&n===5?12:15)+(n===1?text([p[0],p[1]+22],`M∞ = ${formatFigure(x.M)}`,'white',13):'');}
+ inner+=text(V([q.end*.72,0]),`2θ = ${formatFigure(2*x.thetaCone)}°`,'#17212b',15);
  const wall=V([(viewStart+q.end)/2,-q.H]);inner+=text([wall[0],wall[1]+(q.mirror?-6:14)],`Wall · h = ${x.wallDistance} m`,'white',14);
  const alpha=r.wedge.alpha,ax=90,ay=150,L=65,ex=ax+L*Math.cos(alpha),ey=ay-L*Math.sin(alpha);
  inner+=`<g data-incidence-angle="${deg(alpha)}"><line x1="${ax}" y1="${ay}" x2="${ax+L}" y2="${ay}" stroke="#66788a" stroke-dasharray="4 3"/><line x1="${ax}" y1="${ay}" x2="${ex}" y2="${ey}" stroke="#ffffff" stroke-width="2"/><polygon points="${ex},${ey} ${ex-8*Math.cos(alpha)+3*Math.sin(alpha)},${ey+8*Math.sin(alpha)+3*Math.cos(alpha)} ${ex-8*Math.cos(alpha)-3*Math.sin(alpha)},${ey+8*Math.sin(alpha)-3*Math.cos(alpha)}" fill="#ffffff"/>`+text([ax+L/2,ay-25],`α = ${x.wedgeAlpha??0}°`,'#ffffff',16)+'</g>';

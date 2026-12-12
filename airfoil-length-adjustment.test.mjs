@@ -1,3 +1,4 @@
+import {formatInput,formatResult} from './display-precision.js';
 import {createUnitView} from './unit-system.js';
 import test from 'node:test';import assert from 'node:assert/strict';import vm from 'node:vm';import {readFileSync} from 'node:fs';
 import {automaticSurface,constrainedSurface,segmentSurface} from './airfoil.js';
@@ -12,7 +13,7 @@ test('All target lengths influence a positive closed plate without changing its 
 test('Every plate length field is editable and updates the separate calculated column',()=>{
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8'),elements=new Map(),cells=[0,1,2].map(i=>({dataset:{adjustedLength:String(i)}})),input={dataset:{index:'1',property:'length'},value:'.7',readOnly:false};
  const box={querySelector(s){if(!elements.has(s))elements.set(s,{});return elements.get(s);},querySelectorAll(s){return s==='input:not([readonly])'?[input]:s==='[data-adjusted-length]'?cells:[];}};
- const context=vm.createContext({unitView:createUnitView(),displayValue:value=>String(value),inputs:{airfoilShape:'Bent flat plate',plateLengthMode:'Adjust all lengths',upperSegments:[{angle:10,length:.8},{angle:0,length:.7},{angle:-15,length:.6}]},$:()=>box,fmt:String,automaticSurface,constrainedSurface,segmentSurface,request:0,schedule(){},renderInputs(){}});
+ const context=vm.createContext({formatInput,formatResult,unitView:createUnitView(),displayValue:value=>String(value),inputs:{airfoilShape:'Bent flat plate',plateLengthMode:'Adjust all lengths',upperSegments:[{angle:10,length:.8},{angle:0,length:.7},{angle:-15,length:.6}]},$:()=>box,fmt:String,automaticSurface,constrainedSurface,segmentSurface,request:0,schedule(){},renderInputs(){}});
  vm.runInContext(source.slice(source.indexOf('function syncDecimalValue('),source.indexOf('function syncSweep()'))+
   source.slice(source.indexOf('function parseDecimalInput('),source.indexOf('function bindBackPressureNumber('))+
   source.slice(source.indexOf('function segmentEditor('),source.indexOf('function changeAirfoilGeometry(')),context);

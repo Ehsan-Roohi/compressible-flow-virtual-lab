@@ -1,3 +1,4 @@
+import {formatFigure} from './display-precision.js?v=20261212-display-precision';
 import {rayleigh,fanno} from './physics.js';
 export const rayleighDistributionNote='Uniform heat transfer per unit duct length.';
 export const fannoDistributionNote='Assumes constant friction factor and hydraulic diameter along the duct. Values are uniform across each section (1D model).';
@@ -11,7 +12,7 @@ export function ductProfile(id,result,inputs){
  if(!d.s2)throw Error('No accepted interior duct state before the outlet.');return {x,state:d.s2};});
 }
 export const ductProperties={pressure:{label:'Static pressure',symbol:'p',units:'kPa',get:s=>s.p/1000},mach:{label:'Mach number',symbol:'M',units:'',get:s=>s.M},temperature:{label:'Static temperature',symbol:'T',units:'K',get:s=>s.T},density:{label:'Density',symbol:'ρ',units:'kg/m³',get:s=>s.rho},speed:{label:'Flow speed',symbol:'u',units:'m/s',get:s=>s.u}};
-const fmt=v=>Number(v.toPrecision(5)).toString();
+const fmt=formatFigure;
 export const ductPalette=['#2536c7','#0879f5','#00c8dc','#16bf59','#efe51b','#ff9718','#ee2727'];
 function color(t){const a=Math.max(0,Math.min(1,t))*(ductPalette.length-1),i=Math.min(ductPalette.length-2,Math.floor(a)),f=a-i;const rgb=h=>h.match(/[a-f\d]{2}/gi).map(x=>parseInt(x,16)),p=rgb(ductPalette[i]),q=rgb(ductPalette[i+1]);return '#'+p.map((v,k)=>Math.round(v+(q[k]-v)*f).toString(16).padStart(2,'0')).join('');}
 export function ductStationText({x,y,state,index,anchor,background,station=index==='₁'?'inlet':'outlet',machOnly=false}){
@@ -105,7 +106,7 @@ export function ductContourDrawing(s,inputs,quantity='pressure'){
      <title>Possible inlet spillage at an open intake. Streamlines are schematic.</title>
      <path d="M35 160H241m-7 -4 7 4-7 4 M75 134C151 134 185 83 241 76m-8 -3 8 3-7 5 M75 186C151 186 185 237 241 244m-7 -5 7 5-8 3"
       fill="none" stroke="#40575d" stroke-width="1.5"/>
-    </g>`+text(135,108,`Inlet spillage ≈ ${(100*r.spillFraction).toFixed(1)}% total`,'middle',12);
+    </g>`+text(135,108,`Inlet spillage ≈ ${formatFigure(100*r.spillFraction)}% total`,'middle',12);
    }else body+=arrow(127);
    body+='</g>';
   }else if(entryNozzle){

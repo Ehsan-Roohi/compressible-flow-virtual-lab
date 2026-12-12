@@ -1,17 +1,18 @@
+import {formatFigure as fmt,formatSvgLabels,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {schlierenOutline} from './schlieren.js?v=20261118-schlieren-outline';
-import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261201-full-two-gas-tube';
+import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261212-display-precision';
 import {contourColor as rasterColor,contourRamp as ramp,contourRasterURL} from './contour-raster.js?v=20261117-closed-piston';
-import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=report-images';
+import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=20261212-display-precision';
 import {valveClosureDrawing} from './valve-closure.js?v=20261128-wave-direction';
-import {pistonShocksDrawing} from './piston-shocks.js?v=20261121-piston-menu';
-import {multiRampDrawing} from './multi-ramp-inlet.js?v=20261207-supercritical-spike';
-import {shockFanDrawing} from './shock-fan-example.js?v=20261120-example-sequence';
-import {wedgeWallDrawing} from './wedge-wall.js?v=20261114-region-markers';
-import {ramjetInletDrawing} from './ramjet-inlet-graphics.js?v=20261120-region-numbers';
+import {pistonShocksDrawing} from './piston-shocks.js?v=20261212-display-precision';
+import {multiRampDrawing} from './multi-ramp-inlet.js?v=20261212-display-precision';
+import {shockFanDrawing} from './shock-fan-example.js?v=20261212-display-precision';
+import {wedgeWallDrawing} from './wedge-wall.js?v=20261212-display-precision';
+import {ramjetInletDrawing} from './ramjet-inlet-graphics.js?v=20261212-display-precision';
 import {fannoSystemDrawing} from './fanno-system-graphics.js?v=20261207-fanno-shock-table';
-import {ductContourDrawing} from './duct-contours.js?v=20261128-duct-station-labels';
+import {ductContourDrawing} from './duct-contours.js?v=20261212-display-precision';
 import {uniformDiagramText,backPressureHTML,coefficientHTML} from './diagram-typography.js?v=20261128-coefficients';
-import {ductSystemSVG,rayleighBoundarySVG} from './duct-system-graphics.js?v=20261114-region-markers';
+import {ductSystemSVG,rayleighBoundarySVG} from './duct-system-graphics.js?v=20261212-display-precision';
 import {coneAnnotations} from './cone-annotations.js?v=20261119-cone-clean-diagram';
 import {wedgeDrawing} from './wedge-graphics.js?v=20261205-complete-wedge-view';
 import {trackingDrawing} from './wave-tracker-graphics.js?v=20261210-reflection-schematic';
@@ -25,7 +26,7 @@ import {regionLabelPosition,calloutSlot} from './region-labels.js?v=20261109-wed
 import {readableSceneLabels} from './scene-labels.js?v=20261112-diagram-labels';
 import {rad,deg,linspace,prandtlMeyer} from './physics.js?v=20261110-rayleigh-audit';
 export const colors=['#167c70','#dc9b52','#779bb7','#9c84b4'];
-export const fmt=(x,d=5)=>x===null||x===undefined?'—':!Number.isFinite(x)?'—':Math.abs(x)>1e5||Math.abs(x)>0&&Math.abs(x)<1e-4?x.toExponential(3):Number(x.toPrecision(d)).toString();
+export {formatResult as fmt} from './display-precision.js?v=20261212-display-precision';
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const txt=(x,y,s,fill='#24313c',size=11,anchor='start')=>`<text x="${x}" y="${y}" fill="${fill}" font-size="${Math.max(12,size)}" text-anchor="${anchor}" font-family="${diagramFontFamily}">${esc(s)}</text>`;
 const line=(x1,y1,x2,y2,color='#739889',width=1,dash='')=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${width}" ${dash?`stroke-dasharray="${dash}"`:''}/>`;
@@ -430,7 +431,7 @@ function renderChartSVG(c){
  const {x,y,label}=c.xReference,px=X(x),axis=H-B;
  const labelX=Math.max(L+44,Math.min(W-R-44,px)),color='#17383b';
  inner+=`<g ${label?"data-chart-axis-reference":"data-slip-angle-axis"}="true">`+line(px,Y(y),px,axis,color,1,'4 3')+
-  line(px,axis,px,axis+6,color,1.4)+txt(labelX,axis+38,label??`φ = ${Number(x.toFixed(2))}°`,color,14,'middle')+'</g>';
+  line(px,axis,px,axis+6,color,1.4)+txt(labelX,axis+38,label??`φ = ${fmt(x)}°`,color,14,'middle')+'</g>';
  }
  c.series.forEach((s,i)=>{
   const points=s.points.filter(p=>p.every(Number.isFinite));
@@ -486,13 +487,13 @@ export function sceneSVG(scene,inputs,time=.001,quantity='pressure',rasterScale)
   view.field={...view.field,options:[...new Set([...view.field.options,'schlieren'])]};
   if(schlieren)view=schlierenOutline(view)??view;
  }
- return {...view,svg:uniformDiagramText(view.svg)};
+ return {...view,svg:uniformDiagramText(formatSvgLabels(view.svg))};
 }
-export function chartSVG(...args){const view=renderChartSVG(...args);return {...view,svg:uniformDiagramText(view.svg)};}
+export function chartSVG(...args){const view=renderChartSVG(...args);return {...view,svg:uniformDiagramText(formatSvgLabels(view.svg)),legend:view.legend?.replace(/>([^<>]+)</g,(_,label)=>'>'+formatNumericText(label,fmt)+'<')??view.legend};}
 
 
 export function finiteTubeFlowView(result,_inputs,time){
- return finiteTubeDrawing(result,time);
+ const view=finiteTubeDrawing(result,time);return {...view,svg:formatSvgLabels(view.svg)};
 }
 
 

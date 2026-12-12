@@ -1,3 +1,4 @@
+import {formatFigure} from './display-precision.js?v=20261212-display-precision';
 import {normalShock,state,conservation} from './physics.js';
 import {gas,positive,requireValue} from './numerics.js';
 
@@ -52,7 +53,7 @@ export function solvePistonShocks(x){
 }
 
 export function pistonShocksDrawing(r){
- const f=v=>Number(v.toPrecision(6)).toString();
+ const f=formatFigure;
  const text=(x,y,t,size=14,fill='#17383b')=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="${size}" fill="${fill}">${t}</text>`;
  let inner='<defs><marker id="pistonArrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M0 0 L7 3.5 L0 7" fill="#17383b"/></marker></defs>';
  inner+=text(320,27,'Two-stage piston · before catch-up',17);

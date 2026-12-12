@@ -78,7 +78,7 @@ test('Nozzle station properties and design back-pressure regimes are shown separ
     assert.ok(!labels(design).includes(label),label);
 
   const {result}=bookCase('8-3',{nozzleDesignMach:1.75,p0:5000});
-  const supersonicRow=()=>view.nozzleRegimeTable(result).match(/<tr><th scope="row">Supersonic exit[^<]*<\/th>.*?<\/tr>/)?.[0];
+  const supersonicRow=()=>view.nozzleRegimeTable(result).match(/<tr><th scope="row">Supersonic exit[^<]*<\/th>.*?<\/tr>/)?.[0]?.replace(/<span data-exact-value="[^"]*">|<\/span>/g,'');
   assert.ok(supersonicRow()?.includes('0 &lt; p<sub>b</sub>/p<sub>0</sub> &lt; 0.639775'));
   assert.ok(supersonicRow()?.includes('0 &lt; p<sub>b</sub> &lt; 3198.88'));
   unitView.setSystem('US');

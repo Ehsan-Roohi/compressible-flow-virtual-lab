@@ -1,3 +1,4 @@
+import {formatFigure} from './display-precision.js?v=20261212-display-precision';
 import {regionLabelPosition,regionNumber} from './region-labels.js?v=20261120-region-numbers';
 import {state,obliqueShock,expansion,rad,deg} from './physics.js';
 import {centeredFanRays,clipPolygon,interactionPair} from './wave-interaction.js?v=20261120-shock-fan-contours';
@@ -113,7 +114,7 @@ export function shockFanDrawing(s,quantity='pressure'){
  const wallTop=[[start,1],upperCorner,[end,top(end)]],wallBottom=[[start,0],lowerCorner,[end,bottom(end)]];
  const wall=(points,edge)=>`<polygon points="35,${edge} ${points.map(point).join(' ')} 605,${edge}" fill="#b1b7bc"/>`;
  svg+=wall(wallTop,12)+wall(wallBottom,276);
- svg+=regions.map((polys,i)=>`<g data-shock-fan-region="${i+1}"><title>Region ${i+1} · ${label} ${get(r[i+1]).toPrecision(6)} ${units}</title>${polys.map(poly=>fill(poly,get(r[i+1]))).join('')}</g>`).join('');
+ svg+=regions.map((polys,i)=>`<g data-shock-fan-region="${i+1}"><title>Region ${i+1} · ${label} ${formatFigure(get(r[i+1]))} ${units}</title>${polys.map(poly=>fill(poly,get(r[i+1]))).join('')}</g>`).join('');
  svg+=fanColors(above,upperCorner,fan);
  for(const [w,group]of [[outgoing[0],lower],[outgoing[1],upper]])if(w.kind==='Expansion fan')svg+=fanColors(downstream,meet,group);
  for(const points of [wallTop,wallBottom])svg+=`<polyline points="${points.map(point).join(' ')}" fill="none" ${solid}/>`;
@@ -127,10 +128,10 @@ export function shockFanDrawing(s,quantity='pressure'){
   return position?regionNumber(position.point,i+1,color(get(r[i+1]))):'';
  }).join('');
  const text=(x,y,content,fill='#17212b')=>`<text x="${x}" y="${y}" fill="${fill}" font-size="15">${content}</text>`;
- svg+=text(50,Y(1)+24,`M₁ = ${r[1].M.toFixed(3)}`,readableInk(color(get(r[1]))))+
-  text(X(0)+12,Y(1)-10,`θᵤ = ${deg(r[3].theta).toFixed(1)}°`)+
-  text(X(lowerCorner[0])+12,Y(0)+16,`θₗ = ${deg(r[2].theta).toFixed(1)}°`);
- svg+=text(35,294,`φ = ${s.slipAngle.toFixed(4)}° to horizontal · schematic`)+'</svg>';
+ svg+=text(50,Y(1)+24,`M₁ = ${formatFigure(r[1].M)}`,readableInk(color(get(r[1]))))+
+  text(X(0)+12,Y(1)-10,`θᵤ = ${formatFigure(deg(r[3].theta))}°`)+
+  text(X(lowerCorner[0])+12,Y(0)+16,`θₗ = ${formatFigure(deg(r[2].theta))}°`);
+ svg+=text(35,294,`φ = ${formatFigure(s.slipAngle)}° to horizontal · schematic`)+'</svg>';
  return {svg,densityCells,label:'Shock–expansion matching',meta:'Solid: shock · fine rays: expansion fan · dashed: slip line',
   field:{quantity:key,options,label,min,max,units,palette:cornerPalette,note:'Uniform regions and isentropic fan states · schematic'}};
 }

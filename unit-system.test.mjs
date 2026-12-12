@@ -73,7 +73,7 @@ test('chart values, overlay labels and maps are converted on display without mut
   const c = u.plot({chart:source}).chart;
   assert.equal(c.xlabel, 'Position x (ft)');
   assert.equal(c.ylabel, 'Pressure (psia)');
-  assert.equal(c.series[0].name, 'Initial 14.50377 psia');
+  assert.equal(c.series[0].name, 'Initial 14.5 psia');
   near(c.series[0].points[1][0], u.value(1,'m'));
   near(c.markers[0].y, c.yRange[1]);
   assert.deepEqual(source.series[0].points, [[0,100],[1,200]]);

@@ -3,7 +3,7 @@ import {gasInfo} from './gas-properties.js';
 import {bisect, requireValue, positive} from './numerics.js';
 import {ductData, ductStageDefaults, ductStageValue, fannoStageFriction, rayleighStageAtMach, rayleighStageFromData} from './duct-stage-data.js?v=20261124-duct-known-data';
 import {temperatureEntropyPlot} from './duct-entropy.js?v=20261124-duct-entropy';
-import {ductProfile, ductLongitudinalPlots} from './duct-contours.js?v=20261124-duct-stage-order';
+import {ductProfile, ductLongitudinalPlots} from './duct-contours.js?v=20261212-display-precision';
 
 export const fannoRayleighMode = 'Fanno + Rayleigh duct';
 export const fannoRayleighOrder = 'Fanno → Rayleigh';

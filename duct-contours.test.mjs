@@ -1,3 +1,4 @@
+import {formatFigure} from './display-precision.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {calculate,defaults} from './labs.js';import {sceneSVG} from './graphics.js';import {plotOptions} from './plot-options.js';import {fannoRatios,conservation} from './physics.js';import {rayleighDistributionNote} from './duct-contours.js';
 const near=(a,b,t=2e-8)=>assert.ok(Math.abs(a-b)<t*Math.max(1,Math.abs(a),Math.abs(b)),`${a} != ${b}`);
@@ -29,7 +30,7 @@ test('Duct contours show the correct properties beside their marked inlet and ou
      assert.equal(Number(x),x1);
      assert.equal(Number(y),y1+i*17);
      assert.ok(text.startsWith(`${['M','p','T'][i]}${index} = `));
-     near(Number(text.split(' = ')[1].split(' ')[0]),values[i],5e-5);
+     assert.equal(text.split(' = ')[1].split(' ')[0],formatFigure(values[i]));
     }
     assert.ok(Math.abs(x1-expectedX)<=8);
    }

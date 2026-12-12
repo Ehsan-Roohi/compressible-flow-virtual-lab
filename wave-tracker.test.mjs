@@ -86,7 +86,7 @@ test('A subsonic reflected state remains inspectable while marching ends at the 
   assert.ok(view.svg.includes(`data-local-reflection-schematic="${event.side}"`));
   assert.match(view.svg,/Region 2 · upstream/);
   assert.match(view.svg,/Region 3 · downstream/);
-  assert.match(view.svg,/M = 0\.974023/);
+  assert.match(view.svg,/M = 0\.974/);
   assert.doesNotMatch(view.svg,/NaN|undefined|Infinity/);
   assert.equal(probeTracking(r,coordinates.X(event.x/2),coordinates.height+70),null);
   assert.ok(view.field.max<event.after.p/1000);

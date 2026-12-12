@@ -1,4 +1,4 @@
-import {chartSVG,colors as chartColors} from './graphics.js?v=20261128-cone-freestream';
+import {chartSVG,colors as chartColors} from './graphics.js?v=20261212-display-precision';
 
 const colors=['#167c70','#a5531d','#376fa2','#784693','#a93a50','#597127','#9b6e00','#505e76'];
 const escape=text=>String(text).replace(/[<>&"']/g,char=>({

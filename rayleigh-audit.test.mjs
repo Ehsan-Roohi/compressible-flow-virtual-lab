@@ -1,3 +1,4 @@
+import {formatFigure} from './display-precision.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as p from './physics.js';
@@ -73,7 +74,7 @@ test('Initial upstream adjustment ignores stale supply selector and identifies r
  close(a.result.s1.M,b.result.s1.M);close(a.result.s2.p,b.result.s2.p);
  assert.equal(b.result.stations.length,3);assert.match(b.result.referenceTable.note,/initial|operating/i);
  close(b.result.spillFraction,1-b.rows.find(row=>row.label==='Mass flux / original mass flux').value);
- assert.match(sceneSVG(b.scene,b.inputs).svg,/Inlet spillage ≈ 53.4% total/);
+ assert.ok(sceneSVG(b.scene,b.inputs).svg.includes(`Inlet spillage ≈ ${formatFigure(100*b.result.spillFraction)}% total`));
  const lowHeat=run({...x,outletT0:235});
  assert.equal(lowHeat.result.spillFraction,undefined);
  assert.match(sceneSVG(lowHeat.scene,lowHeat.inputs).svg,/data-rayleigh-intake="open"/);

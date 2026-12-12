@@ -1,3 +1,4 @@
+import {formatInput,formatResult} from './display-precision.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -21,7 +22,7 @@ function setup(current={id:'fanno'}){
   return elements.get(key);
  };
  for(const k of ['scene','chart','legend','chartTitle','regionTablePanel','flowRelationsPanel','trackingEventPanel','ductImageNote','ductChartNote','comparison','results','status','isentropicPanel','exportSvg'])$(k);
- const context=vm.createContext({$,current,displayedChart:{title:'Accepted chart'},document:{querySelector:()=>null},
+ const context=vm.createContext({formatInput,formatResult,$,current,displayedChart:{title:'Accepted chart'},document:{querySelector:()=>null},
   fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],getSweepPlan(){return {enabled:true,min:.4,max:.9};},
   id:'fanno',request:4,solvePending:false,updateExampleSelection:undefined,inputs:{backRatio:.6},stopAnimation(){},stopSweep(){},syncSweep(){},
   pendingAirfoilScene(){return 'pending illustration';},worker:{postMessage(message){posted.push(message);}}});
@@ -76,7 +77,7 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
    if(!elements.has(key))elements.set(key,{hidden:false,dataset:{},setAttribute(){}});
    return elements.get(key);
   };
-  const ctx=vm.createContext({$,id,inputs,current:null,fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],
+  const ctx=vm.createContext({formatInput,formatResult,$,id,inputs,current:null,fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],
    nozzleSolveModes:['Specified back pressure'],nozzleUsesFlowRegime:()=>false,nozzleUsesInletMach:()=>false,
    nozzleUsesAbsoluteBackPressure:()=>false,getSweepPlan:()=>({...plan,milestones:[],message:''}),fmt:String,
    sweepPlaying:false,sweepFinished:false});
@@ -95,7 +96,7 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
 test('Pressure changes solve as typed and preserve localized and incomplete decimal drafts',()=>{
  const applied=[];
  const control={type:'text',dataset:{},value:'.8',blur(){this.onblur();}};
- const context=vm.createContext({control,sweepPlaying:false,applied});
+ const context=vm.createContext({formatInput,formatResult,control,sweepPlaying:false,applied});
  vm.runInContext(pressureValueSync+decimalInputHandlers+
   'commitBackPressureRatio=value=>applied.push(value);bindBackPressureNumber(control);',context);
  for(const [draft,expected] of [['',[]],['0',[0]],['0.',[0]],['0.3',[0,.3]],['۰٫۳۶',[0,.3,.36]]]){
@@ -136,7 +137,7 @@ test('Fanno outlet Mach solves while typing and updates the sonic branch immedia
  const branch=new Element('inletBranch');
  branch.hidden=true;
  const inputs={targetMach:1.5},scheduled=[];
- const context=vm.createContext({control,inputs,request:0,$:key=>key==='value-inletBranch'?branch:null,
+ const context=vm.createContext({formatInput,formatResult,control,inputs,request:0,$:key=>key==='value-inletBranch'?branch:null,
   schedule:stream=>scheduled.push(stream)});
  vm.runInContext(pressureValueSync+decimalInputHandlers+'bindDecimalEdit(control,commitFannoOutletMach);',context);
  for(const [draft,expected] of [['',1.5],['0',0],['0.',0],['0.9',.9],['0.94',.94],['۱',1],['۰٫۹۴',.94],['0,95',.95],['.',.95]]){
@@ -154,7 +155,7 @@ test('Fanno outlet Mach solves while typing and updates the sonic branch immedia
 
 test('Localized input composition applies its completed value without blur',()=>{
  const applied=[],control={type:'number',dataset:{},value:'2'};
- const context=vm.createContext({control,applied});
+ const context=vm.createContext({formatInput,formatResult,control,applied});
  vm.runInContext(pressureValueSync+decimalInputHandlers+'bindDecimalEdit(control,value=>applied.push(value));',context);
  control.value='۰٫۹۴';
  control.oninput({isComposing:true});
@@ -177,7 +178,7 @@ test('Geometry form rebuilds keep draft text and keyboard focus',()=>{
   const $=key=>segment?(assert.equal(key,'editor-wallSegments'),{
    querySelector(selector){assert.equal(selector,'input[data-index="1"][data-property="angle"]');return replacement;}
   }):(assert.equal(key,'value-thetaUpper'),replacement);
-  const context=vm.createContext({control,document,$,renderInputs(){}});
+  const context=vm.createContext({formatInput,formatResult,control,document,$,renderInputs(){}});
   vm.runInContext(renderer+'renderInputsKeepingDecimal(control);',context);
   assert.equal(replacement.value,'12.30');
   assert.equal(replacement.dataset.decimalDraft,'true');

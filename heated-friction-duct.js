@@ -1,7 +1,7 @@
 import {gasInfo} from './gas-properties.js';
 import {positive, requireValue} from './numerics.js';
 import {isentropic, state} from './physics.js';
-import {ductLongitudinalPlots} from './duct-contours.js?v=20261124-heated-friction-duct';
+import {ductLongitudinalPlots} from './duct-contours.js?v=20261212-display-precision';
 
 export const heatedFrictionMode = 'Heat transfer + wall friction';
 export const heatedFrictionExample = 'shapiro-8-9';

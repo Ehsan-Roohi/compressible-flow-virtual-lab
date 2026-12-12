@@ -1,4 +1,4 @@
-import {ductProperties,ductPalette,ductStationText} from './duct-contours.js?v=20261207-fanno-shock-table';
+import {ductProperties,ductPalette,ductStationText} from './duct-contours.js?v=20261212-display-precision';
 function tint(t){const a=Math.max(0,Math.min(1,t))*(ductPalette.length-1),i=Math.min(ductPalette.length-2,Math.floor(a)),f=a-i,rgb=h=>h.match(/[a-f\d]{2}/gi).map(x=>parseInt(x,16)),p=rgb(ductPalette[i]),q=rgb(ductPalette[i+1]);return '#'+p.map((v,k)=>Math.round(v+(q[k]-v)*f).toString(16).padStart(2,'0')).join('');}
 export function fannoSystemDrawing(s,inputs,quantity='pressure'){
  const r=s.system,g=r.geometry,key=quantity in ductProperties?quantity:'pressure',prop=ductProperties[key],samples=r.fullProfile,values=samples.map(z=>prop.get(z.state)),min=Math.min(...values),max=Math.max(...values),X=x=>135+610*x/g.totalLength,cy=126,areaMax=Math.max(g.area,g.area*g.contraction/g.areaRatio),H=a=>64*Math.sqrt(a/areaMax),half=H(g.area),join=X(g.ductStart),throat=X(g.throat),end=X(g.totalLength);

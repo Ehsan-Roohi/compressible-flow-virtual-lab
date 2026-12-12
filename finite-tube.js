@@ -1,7 +1,8 @@
+import {formatFigure} from './display-precision.js?v=20261212-display-precision';
 import {contourColor} from './contour-raster.js?v=20261117-closed-piston';
 import {gas, positive, requireValue} from './numerics.js';
 import {normalShock,state} from './physics.js';
-import {pistonShockJump,solvePistonShocks} from './piston-shocks.js?v=20261121-piston-menu';
+import {pistonShockJump,solvePistonShocks} from './piston-shocks.js?v=20261212-display-precision';
 import {solveValveClosure} from './valve-closure.js';
 import {solveTube,tubeExpansionSound,tubeSimilarityProfile,tubeShockSpeedMode,postShockMachRows} from './tube-input.js?v=20261208-tube-mach-frames';
 import {endSelection,hasOpenEnd,closedEnd} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
@@ -565,7 +566,7 @@ function resolvedShockMarks(r,frame,X,arrows){
 function pistonShockMarks(r,t,X,arrows){
  if(r.sinusoidal){
   const velocity=sinusoidalVelocity(r.motion,t),position=sinusoidalPosition(r.motion,t);
-  return `<text x="320" y="245" text-anchor="middle" font-size="11">Piston · u = ${velocity.toFixed(2)} m/s · x = ${position.toFixed(4)} m</text>`;
+  return `<text x="320" y="245" text-anchor="middle" font-size="11">Piston · u = ${formatFigure(velocity)} m/s · x = ${formatFigure(position)} m</text>`;
  }
  if(r.closedValve){
   if(t>=r.valveEncounter)return '';
@@ -741,7 +742,7 @@ export function finiteTubeDrawing(r,time){
  const tubeOutline=r.endPreview?`M${leftOpen?gasX:40} 92H600 M${leftOpen?gasX:40} 197H600${leftOpen?'':' M40 92V197'}${rightOpen?'':' M600 92V197'}`:'M40 92H600V197H40Z';
  const cells=analytical?analyticalTubePressure(r,frame.time,shock,reflected,interaction,X,color):`<defs><linearGradient id="finitePressure">${stops}</linearGradient></defs><rect x="${gasX}" y="92" width="${600-gasX}" height="105" fill="url(#finitePressure)"/>`;
  return {label:r.analyticalPreview?'Analytical pressure field':'Numerical pressure field',meta:r.mixedNumerical?'Material contact · closed walls':interaction?'Shock–contact interaction':r.analyticalReflection?'Analytical first reflection':r.analyticalPreview?'Initial waves before wall arrival':r.endPreview?'Before open-end interaction':'Closed walls',svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250" role="img" aria-label="Pressure distribution in the tube">
- <text x="320" y="35" text-anchor="middle">Pressure field · t = ${(frame.time*1000).toFixed(2)} ms</text>
+ <text x="320" y="35" text-anchor="middle">Pressure field · t = ${formatFigure(frame.time*1000)} ms</text>
  ${interaction?'<text x="600" y="64" text-anchor="end" font-size="12">Waves after contact interaction</text>':reflected?'<text x="600" y="64" text-anchor="end" font-size="12">Region 5 · reflected shock</text>':''}
  ${cells}${expansion}${expansionBoundaryMarks(boundaries)}${motionCaption}${overlay}${waveDirectionArrows(arrows)}${r.sample==null?'':tubeSampleMark(X(r.sample),92,197)}<path d="${tubeOutline}" fill="none" stroke="#20394a" stroke-width="3"/>
  ${r.movingPiston?(leftOpen?'':`<path d="M${gasX} 88V202" stroke="#20394a" stroke-width="5"/>`):`<path data-contact-surface="" d="M${contactX} 92V197" stroke="#fff" stroke-width="1.5" stroke-dasharray="8 5"/>`}

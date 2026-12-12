@@ -41,7 +41,7 @@ test('Example 4 pressure–deflection diagram connects all four shocks in every 
   assert.deepEqual(polar.chart.markers.map(m=>m.name),['1','2','3','4′ / 4']);
   near(opposingShockSlipAngle(d.result),9.54488816868);
   const svg=chartSVG(polar.chart).svg;
-  assert.match(svg,/data-slip-angle-axis="true"[\s\S]*?φ = 9\.54°/);
+  assert.match(svg,/data-slip-angle-axis="true"[\s\S]*?φ = 9\.545°/);
   assert.doesNotMatch(svg,/NaN|undefined|Infinity/);
  }
 });
