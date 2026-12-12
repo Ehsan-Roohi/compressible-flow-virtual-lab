@@ -85,6 +85,7 @@ const rayleighBookExamples={
  '4–4':{ductProblem:'Reservoir-fed duct',ductSolve:'Upstream reference + sonic outlet',M1:.41,p1:68.95,inletT0:229.4,outletT0:1666.7},
  '4–5':{ductProblem:'Single duct',rayleighInput:'Heat transfer + Inlet Mach',velocityInput:'Flow speed',inletSpeed:122.5,T1:222.2,p1:68.95,q:116.3},
  '4–7':{ductProblem:'Heat + shock + converging nozzle',systemInletType:'Static duct inlet',M1:1.6,T1:200,p1:56,backPressure:120},
+ '4–8':{ductProblem:'Single duct',rayleighInput:'Outlet pressure',fluid:'Air',velocityInput:'Mach number',inletPressureType:'Static pressure',temperatureInput:'Static temperature',M1:.5,p1:100,T1:300,targetPressure:80},
 };
 function rayleighModeDefaults(base,selection){
  const {ductProblem,ductSolve,rayleighInput,systemInletType}=selection;
@@ -102,9 +103,7 @@ function rayleighModeDefaults(base,selection){
  }
  const machExample=rayleighBookExamples['4–2'];
  if(rayleighInput==='Outlet pressure'){
-  const {M1,targetMach,p1}=machExample;
-  const targetPressure=p1*(1+base.gamma*M1**2)/(1+base.gamma*targetMach**2);
-  return {...base,...machExample,rayleighInput,targetPressure};
+  return {...base,...rayleighBookExamples['4–8'],bookExample:'4–8'};
  }
  if(rayleighInput==='Outlet Mach'||rayleighInput==='Sonic outlet'){
   return {...base,...machExample,targetMach:rayleighInput==='Sonic outlet'?1:machExample.targetMach};
@@ -2603,8 +2602,9 @@ function renderExamples(){
  if(id==='nozzle-design')entries=nozzleMocExamples;
  if(id==='fanno')entries=fannoExamples.map(e=>({value:'5–'+e.number,label:e.title,note:e.note,inputs:e.inputs}));
  if(id==='rayleigh'){
-  const cases=Object.entries(rayleighBookExamples);
-  cases.push(...reservoirExamples.filter(([,preset])=>preset.ductSolve!=='Sonic outlet'));
+  const cases=Object.entries(rayleighBookExamples).filter(([name])=>name!=='4–8');
+  cases.push(...reservoirExamples.filter(([,preset])=>preset.ductSolve!=='Sonic outlet'),
+   ...Object.entries(rayleighBookExamples).filter(([name])=>name==='4–8'));
   const descriptions={
    '4–1':{title:'Supersonic heating',note:'Air enters a constant-area duct at Mach 3. Add 300 kJ/kg of heat and find the outlet Mach number and flow properties.'},
    '4–2':{title:'Supersonic cooling',note:'Air enters at Mach 1.5 and leaves at Mach 3. Find the heat that must be removed and the outlet flow properties.'},
@@ -2612,6 +2612,7 @@ function renderExamples(){
    '4–4':{title:'Sonic outlet temperature',note:'The upstream reference Mach number is 0.41. Find the adjusted duct-inlet state and the sonic outlet state when the outlet stagnation temperature reaches 1666.7 K.'},
    '4–5':{title:'Heating with inlet speed',note:'Air enters at 122.5 m/s, 68.95 kPa and 222.2 K. Add 116.3 kJ/kg of heat and find the outlet Mach number, pressure and temperature.'},
    '4–7':{title:'Heat, shock and nozzle',note:'Air enters at Mach 1.6. Find the heat transfer and the states across the normal shock and through the converging nozzle for a back pressure of 120 kPa.'},
+   '4–8':{title:'Subsonic heating · Outlet pressure',note:'Air enters a frictionless constant-area duct at M₁ = 0.5, p₁ = 100 kPa and T₁ = 300 K. The outlet static pressure is 80 kPa. Find the outlet Mach number, temperature and required heat transfer.'},
    'R2 · Specified back pressure':{title:'Reservoir back pressure',note:'Add 100 kJ/kg with a specified back pressure. Find the inlet and outlet Mach numbers consistent with that pressure.'},
    'R3 · Heat + outlet Mach':{title:'Heat and outlet Mach',note:'Given the heat added and the outlet Mach number, find the duct-inlet state and the outlet pressure.'},
    'R4 · Outlet Mach + outlet pressure':{title:'Outlet Mach and pressure',note:'Given the outlet Mach number and pressure, find the heat added and the duct-inlet state.'},
