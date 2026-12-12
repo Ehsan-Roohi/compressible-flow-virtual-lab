@@ -48,6 +48,12 @@ test('Unified UI geometry always exposes dimensions and produces finite contours
   assert.equal(d.shockDetails.filter(s=>s.kind!=='cumulative').length,interactionType==='Opposing shocks'?4:3);
   for(const q of ['pressure','mach','temperature','density']){
    const v=sceneSVG(d.scene,x,.001,q);assert.ok(Number.isFinite(v.field.min)&&Number.isFinite(v.field.max));assert.ok(!/NaN|Infinity/.test(v.svg));
+   if(q==='pressure'){
+    const pressures=d.scene.geometry.fields.map(({state})=>state.p/1000);
+    assert.equal(v.field.units,'kPa');
+    near(v.field.min,Math.min(...pressures));
+    near(v.field.max,Math.max(...pressures));
+   }
   }
  }
 });

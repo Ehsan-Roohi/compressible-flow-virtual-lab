@@ -75,7 +75,8 @@ function regionalField(s,inputs,quantity){
  if(['jet','nozzleJet'].includes(s.kind))options.push('density');
  const key=options.includes(quantity)?quantity:options[0],g=inputs.gamma??1.4;
  let values=[],units='',note='Analytical uniform regions';
- const read=z=>key==='mach'?z.M:key==='temperature'?z.T:key==='density'?z.rho:key==='speed'?z.u:s.kind==='collision'&&s.interaction?z.p/1000:z.p;
+ const pressureScale=s.kind==='collision'?1000:1;
+ const read=z=>key==='mach'?z.M:key==='temperature'?z.T:key==='density'?z.rho:key==='speed'?z.u:z.p/pressureScale;
  if(['balance','state','normal','duct'].includes(s.kind)){
   const a=s.kind==='balance'?s.a:s.s1,b=s.kind==='balance'?s.b:s.kind==='state'?{M:0,p:a.p0,T:a.T0,rho:a.rho*(a.p0/a.p)*(a.T/a.T0)}:s.s2;
   values=[read(a),...(b?[read(b)]:[])];units=key==='mach'?'M':key==='temperature'?'K':key==='density'?'kg/m³':'Pa';
@@ -87,7 +88,7 @@ function regionalField(s,inputs,quantity){
   const at=m=>{const t=(1+(g-1)*s.M*s.M/2)/(1+(g-1)*m*m/2);return key==='mach'?m:key==='temperature'?t:key==='density'?t**(1/(g-1)):key==='speed'?(m/s.M)*Math.sqrt(t):t**(g/(g-1));};
   values=linspace(s.M,s.M2,45).map(at);units=key==='mach'?'M':key==='temperature'?'T/T₁':key==='density'?'ρ/ρ₁':key==='speed'?'u/u₁':'p/p₁';return {key,options,values,units,note:'Analytical centered expansion',at,read};
  }else if(s.kind==='linear'){values=[s.CpUF,s.CpUR,s.CpLF,s.CpLR];units='Cp';note='Surface pressure only · linearized theory';
- }else if(s.kind==='collision'){values=s.geometry.fields.map(c=>read(c.state));units=key==='mach'?'M':key==='temperature'?'K':key==='density'?'kg/m³':key==='speed'?'m/s':s.interaction?'kPa':'Pa';note='Analytical states · sampled centered fans · equal geometric scale';
+ }else if(s.kind==='collision'){values=s.geometry.fields.map(c=>read(c.state));units=key==='mach'?'M':key==='temperature'?'K':key==='density'?'kg/m³':key==='speed'?'m/s':'kPa';note='Analytical states · sampled centered fans · equal geometric scale';
  }else if(s.kind==='tube'){values=[inputs.p1*1000,inputs.p4*1000,s.p];units='Pa';note='Analytical pressure · before wall reflection';
  }else if(['jet','nozzleJet'].includes(s.kind)){
   const jetRead=key==='density'?z=>z.rho:z=>(z.P??z.p)/1000;
