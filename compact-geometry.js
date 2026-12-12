@@ -1,5 +1,5 @@
 const ductGeometry = ['ductSection', 'ductWidth', 'ductHeight', 'hydraulicDiameter', 'ductArea', 'ductLength'];
-const cornerGeometry = ['waveGeometrySelect', 'theta', 'cornerView'];
+const cornerGeometry = ['waveGeometrySelect', 'theta'];
 const geometryByLab = {
   balances: ['A1', 'A2'],
   rayleigh: ductGeometry,

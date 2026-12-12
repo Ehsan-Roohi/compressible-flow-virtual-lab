@@ -469,6 +469,8 @@ function renderChartSVG(c){
 }
 
 export function sceneSVG(scene,inputs,time=.001,quantity='pressure',rasterScale){
+ // Old case links can contain the retired schematic-only display preference.
+ if(inputs.cornerView==='Textbook schematic')inputs={...inputs,cornerView:'Analytical contours'};
  const supportsSchlieren=['ramjetInlet','multiRampInlet','wedge','cone','bodyCompare'].includes(scene.kind);
  const schlieren=supportsSchlieren&&quantity==='schlieren';
  if(quantity==='schlieren')quantity='pressure';
