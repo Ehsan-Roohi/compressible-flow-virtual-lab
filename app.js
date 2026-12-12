@@ -1513,6 +1513,16 @@ function hasFannoFrictionAnswer(d){
  return d.result.fullSystem&&(d.result.solvedFor==='Friction parameter'||d.inputs.fannoSystemSolve===fannoSolves[2]);
 }
 function resultSidebarRows(d){
+ if(d.result.simpleCorner&&d.result.cornerKind==='oblique'){
+  const {1:a,2:b}=d.result.regions;
+  const properties=[
+   ['Mach number ratio','M₂/M₁','M'],['Normal Mach number ratio','Mₙ₂/Mₙ₁','normalMach'],
+   ['Static pressure ratio','p₂/p₁','p'],['Static temperature ratio','T₂/T₁','T'],
+   ['Density ratio','ρ₂/ρ₁','rho'],['Speed ratio','u₂/u₁','u'],
+   ['Stagnation pressure ratio','p₀₂/p₀₁','p0'],['Stagnation temperature ratio','T₀₂/T₀₁','T0']
+  ];
+  return properties.map(([label,unit,key])=>({label,unit,value:b[key]/a[key]}));
+ }
  if(d.id==='nozzle'&&d.result.referenceTable){
   const stationRows=['Inlet Mach','Throat Mach','Exit Mach','Exit static pressure','Exit temperature'];
   const regimeRows=hasNozzleDesignRegimes(d)?[
@@ -1598,6 +1608,10 @@ function renderRegionTable(d){
  if(d.result.cornerKind==='oblique')properties.splice(1,0,['Mach normal to shock','Mₙ','',z=>z.normalMach]);
  if(d.result.interaction||d.result.tracking)properties.push(['Entropy rise from inlet','Δs','J/(kg·K)',z=>-(d.result.R??d.inputs.R??287)*Math.log(z.p0/d.result.s1.p0)]);
  $('regionTable').innerHTML=`<div class="region-table-scroll" tabindex="0" role="region" aria-label="Flow properties for all regions; scroll horizontally on smaller screens"><table class="region-table"${d.inspectTrackingEvent?' aria-label="Flow properties by region"':''}>${d.inspectTrackingEvent?'':`<caption>${d.result.finalStreamMatch?'Final-stream matching reference':d.result.tracking?(d.result.status==='partial'?'Last accepted states · incomplete field':'Final accepted states'):d.result.moc&&!d.result.moc.slip?'Inlet and outlet samples':'Analytical states · '+regions.length+' regions'}</caption>`}<thead><tr><th scope="col">Property</th>${regions.map(([n])=>`<th scope="col">${d.result.moc&&!d.result.moc.slip||d.result.tracking||d.result.spikeInlet?n:'Region '+(d.result.regionLabels?.[n]??n)}</th>`).join('')}</tr></thead><tbody>${properties.map(([name,symbol,unit,get])=>`<tr><th scope="row">${name} <span>${symbol}${unit?` · ${unitView.label(unit)}`:''}</span></th>${regions.map(([,z])=>`<td>${displayValue(get(z),unit,6)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+ if(d.result.simpleCorner&&d.result.cornerKind==='oblique'){
+  const waveFacts=d.rows.filter(r=>!r.panel&&['Shock angle β','Maximum attached turn','Entropy rise Δs'].includes(r.label));
+  $('regionTable').insertAdjacentHTML('beforeend',`<p class="control-hint" data-compression-wave-summary>${waveFacts.map(r=>`${propertyLabelHTML(r.label,r.unit)} = ${measure(r.value,r.unit,6)}`).join(' · ')}</p>`);
+ }
 }
 function renderFlowRelations(d){
  const box=$('flowRelationsPanel'),t=d.result.fannoRelations??(d.result.ductSystem||d.result.twoStagePiston||d.result.valveClosure?null:d.result.referenceTable);box.hidden=!t;
