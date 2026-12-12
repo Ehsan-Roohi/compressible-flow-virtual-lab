@@ -52,7 +52,7 @@ import {chartProbePoint} from './chart-probe.js?v=20261212-tube-field-probe';
 import {probeCone} from './cone-probe.js?v=20261109-wedge-cone';
 import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v=20261212-independent-heat-friction';
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
-import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261128-wall-coordinates-detail';
+import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261212-moc-fan-guide';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-outlet';
 import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261212-independent-heat-friction';
 import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261212-contours-only';
@@ -61,7 +61,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261212-contours-only';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261212-moc-fan-guide';
 import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-contours-only';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -347,7 +347,7 @@ const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
 let incompleteDecimalControl=null,deferredDraftSolve=false;
-const worker=new Worker(new URL('./worker.js?v=20261212-contours-only',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261212-moc-fan-guide',import.meta.url),{type:'module'});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -524,6 +524,7 @@ function openLab(){
  if(id==='collision')inputs.geometryMode='Custom geometry';
  if(id==='wall')inputs.channelSolver=channelSolverName(openedSharedCase?inputs.channelSolver:wallSolver??inputs.channelSolver);
  const l=labs[id],chapter=chapters.find(x=>x[0]===l.chapter);
+ $('modelGuideLink').href=id==='nozzle-design'?'./guide.html#nozzle-moc-fan':'./guide.html';
  $('labTitle').textContent=l.chapter===6?'Supersonic Wave Lab':l.title;
  $('model').textContent=l.model;setCoefficientText($('limitations'),l.limitations);
  const hideTabs=l.chapter===6||chapter[3].length<2;
@@ -675,7 +676,7 @@ function arrangeGeometryInputs(fields,{editorsOpen,settingsOpen}){
  $('profileStationControls').innerHTML='';$('profileStationControls').hidden=true;
  panel.classList.toggle('cone-setup',id==='cone'&&inputs.bodyGeometry==='Cone');
  panel.hidden=!active;panel.classList.toggle('collision-setup',id==='collision'||id==='wall'&&inputs.customInteraction===multiRampMode);if(!active)return;
- panel.innerHTML=`<div class="card-head"><h2>${['wall','airfoil'].includes(id)?'Geometry & solution':'Geometry'}</h2></div><div id="wallSetupControls" class="wall-setup-grid"></div><div class="wall-setup-details"><details id="wallEditors" ${editorsOpen?'open':''}><summary>${id==='airfoil'?'Edit surface geometry':'Edit wall segments'}</summary><div id="wallEditorControls" class="wall-editor-grid"></div></details><details id="wallSolverSettings" ${settingsOpen?'open':''}><summary>Solver settings</summary><div id="wallSolverControls" class="wall-setup-grid"></div></details></div>`;
+ panel.innerHTML=`${id==='cone'?'':`<div class="card-head"><h2>${['wall','airfoil'].includes(id)?'Geometry & solution':'Geometry'}</h2></div>`}<div id="wallSetupControls" class="wall-setup-grid"></div><div class="wall-setup-details"><details id="wallEditors" ${editorsOpen?'open':''}><summary>${id==='airfoil'?'Edit surface geometry':'Edit wall segments'}</summary><div id="wallEditorControls" class="wall-editor-grid"></div></details><details id="wallSolverSettings" ${settingsOpen?'open':''}><summary>Solver settings</summary><div id="wallSolverControls" class="wall-setup-grid"></div></details></div>`;
  $('wallSetupControls').append(...groups);
  if(id==='wall'&&inputs.customInteraction===multiRampMode&&inputs.inletTerminal!==spikeInletMode){
   const angles=document.createElement('div');angles.className='inlet-ramp-angles';

@@ -76,7 +76,7 @@ export const nozzleMocExamples = [
   note:'Expand air to Mach 2.4 and find the wall contour that gives parallel flow at the exit. Based on Anderson, Example 11.1.'},
  {value:'nasa-x-1502', menuNumber:3, label:'Mach 4.05 nozzle',
   inputs:{mocExitMach:4.05, fluid:'Custom gas', gamma:1.36, mocFanRays:330},
-  note:'Design for Mach 4.05 with γ = 1.36 and a fan increment of about 0.1°. Based on NASA TM X-1502, Table I.'},
+  note:'Design for Mach 4.05 with γ = 1.36 and a fan increment of about 0.1°. Based on NASA TM X-1502 (1968).'},
  {value:'supersonic-inlet', menuNumber:4, label:'Mach 1.5 to 2.4 expansion',
   inputs:{nozzleMocStart:nozzleMocStarts.supersonic,mocInletMach:1.5,mocExitMach:2.4,fluid:'Air',gamma:1.4,mocFanRays:30},
   note:'Design a downstream contour that expands uniform air from Mach 1.5 to Mach 2.4 with parallel exit flow.'},
