@@ -492,6 +492,16 @@ test('shock input menus show only the numeric field relevant to the selected rel
   }
 });
 
+test('conical known input and its active numeric field follow inlet Mach in the input column',()=>{
+  for(const [given,key] of [[conicalInputs.cone,'calculatorConeAngle'],[conicalInputs.wave,'calculatorConeBeta'],[conicalInputs.surfaceMach,'calculatorConeSurfaceMach']]){
+    const fields=inputDefinitions('foundations',{...defaults('foundations'),calculatorMode:calculatorModes.conical,calculatorConeGiven:given});
+    const keys=fields.map(f=>f.key);
+    assert.deepEqual(keys.slice(keys.indexOf('M'),keys.indexOf('inletPressureType')),['M','calculatorConeGiven',key]);
+    assert.ok(fields.find(f=>f.key==='calculatorConeGiven').stationInput);
+    assert.ok(fields.find(f=>f.key===key).stationInput);
+  }
+});
+
 test('each calculator can plot its compatible properties against a selected horizontal axis',()=>{
   const defaultXAxis={
     [calculatorModes.isentropic]:'Mach number M',

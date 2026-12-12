@@ -22,7 +22,7 @@ test('airfoil reference dimensions and cone body angles belong to geometry, with
   assert.deepEqual(visibleGeometry('normal'), []);
   assert.deepEqual(visibleGeometry('foundations', {calculatorKnownInput:'area'}), []);
   assert.deepEqual(visibleGeometry('foundations', {calculatorKnownInput:'pressure'}), []);
-  assert.deepEqual(visibleGeometry('foundations', {calculatorMode:calculatorModes.conical, calculatorConeGiven:conicalInputs.cone}), ['calculatorConeAngle']);
+  assert.deepEqual(visibleGeometry('foundations', {calculatorMode:calculatorModes.conical, calculatorConeGiven:conicalInputs.cone}), []);
   assert.deepEqual(visibleGeometry('foundations', {calculatorMode:calculatorModes.conical, calculatorConeGiven:conicalInputs.wave}), []);
   assert.deepEqual(visibleGeometry('cone', {bodyGeometry:'Wedge', nearbyWall:'Below wedge'}), ['bodyGeometry', 'nearbyWall', 'wallDistance', 'thetaCone']);
   assert.deepEqual(visibleGeometry('airfoil', {airfoilShape:'Flat plate'}), ['airfoilShape', 'airfoilMethod', 'bookAirfoilChord', 'airfoilSpan']);

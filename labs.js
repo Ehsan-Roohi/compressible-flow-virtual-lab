@@ -469,7 +469,7 @@ return fields.flatMap(f=>f.key==='lambda'?[{key:'frictionInput',label:'Friction 
  ...(x.frictionInput==='Length and friction factor'?singleFannoFrictionFields(x,true):[f])]:[f]);}
 // Keep each station's known data together, including the selectors attached to it.
 const stationInputGroups=[
- ['velocityInput','M','M1','inletSpeed','inletPressureType','referencePressureType','p1','temperatureInput','inverseTemperatureType','referenceTemperatureType','T1','inletT0','inletBranch'],
+ ['velocityInput','M','calculatorConeGiven','calculatorConeAngle','calculatorConeBeta','calculatorConeSurfaceMach','M1','inletSpeed','inletPressureType','referencePressureType','p1','temperatureInput','inverseTemperatureType','referenceTemperatureType','T1','inletT0','inletBranch'],
  ['driverPressureType','p4','driverTemperatureType','T4'],
  ['supplyReferenceMach','reservoirPressureType','reservoirP0','supplyTemperatureType','reservoirT0'],
  ['MIn','nozzlePressureType','p0','nozzleTemperatureType','T0'],

@@ -1,7 +1,6 @@
 const ductGeometry = ['ductSection', 'ductWidth', 'ductHeight', 'hydraulicDiameter', 'ductArea', 'ductLength'];
 const cornerGeometry = ['waveGeometrySelect', 'theta', 'cornerView'];
 const geometryByLab = {
-  foundations: ['calculatorConeAngle'],
   balances: ['A1', 'A2'],
   rayleigh: ductGeometry,
   fanno: ['systemAreaRatio', ...ductGeometry],
