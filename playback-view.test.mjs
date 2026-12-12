@@ -6,27 +6,33 @@ import vm from 'node:vm';
 const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
 const solve=source.slice(source.indexOf('function setCurrentResultActions('),source.indexOf('function renderShockDetails('));
 const pressureValueSync=source.slice(source.indexOf('function syncDecimalValue('),source.indexOf('function syncSweep()'));
+const decimalDraftUI=source.slice(source.indexOf('const decimalDraftHint='),source.indexOf('function pauseSweepForPressureEdit('));
 const decimalInputHandlers=source.slice(source.indexOf('function pauseSweepForPressureEdit('),source.indexOf("bindBackPressureNumber($('pressureScrub'))"));
 class Element{
  constructor(key){
-  Object.assign(this,{hidden:false,disabled:false,innerHTML:'accepted '+key,textContent:'accepted '+key,className:'status',dataset:{}});
+  Object.assign(this,{hidden:false,disabled:false,innerHTML:'accepted '+key,textContent:'accepted '+key,className:'status',dataset:{},attributes:{}});
  }
  replaceChildren(){this.innerHTML='';this.textContent='';}
  closest(){return this;}
+ setAttribute(name,value){this.attributes[name]=value;}
+ removeAttribute(name){delete this.attributes[name];}
+ after(node){node.attached=true;}
+ remove(){this.attached=false;}
 }
-function setup(current={id:'fanno'}){
- const elements=new Map(),posted=[];
+function setup(current={id:'fanno',result:{},scene:{}}){
+ const elements=new Map(),posted=[],body=new Element('body');
  const $=key=>{
   if(key==='solveRangeHint')return null;
   if(!elements.has(key))elements.set(key,new Element(key));
   return elements.get(key);
  };
  for(const k of ['scene','chart','legend','chartTitle','regionTablePanel','flowRelationsPanel','trackingEventPanel','ductImageNote','ductChartNote','comparison','results','status','isentropicPanel','exportSvg'])$(k);
- const context=vm.createContext({formatInput,formatResult,$,current,displayedChart:{title:'Accepted chart'},document:{querySelector:()=>null},
+ const context=vm.createContext({formatInput,formatResult,$,current,displayedChart:{title:'Accepted chart'},
+  incompleteDecimalControl:null,deferredDraftSolve:false,document:{querySelector:()=>null,createElement:tag=>new Element(tag),body},
   fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],getSweepPlan(){return {enabled:true,min:.4,max:.9};},
   id:'fanno',request:4,solvePending:false,updateExampleSelection:undefined,inputs:{backRatio:.6},stopAnimation(){},stopSweep(){},syncSweep(){},
-  pendingAirfoilScene(){return 'pending illustration';},worker:{postMessage(message){posted.push(message);}}});
- vm.runInContext(solve+pressureValueSync,context);return {elements,$,context,posted,solve:options=>context.solve(options)};
+  pendingAirfoilScene(){return 'pending illustration';},worker:{postMessage(message){posted.push(message);}},clearTimeout(){},timer:null});
+ vm.runInContext(solve+pressureValueSync,context);return {elements,$,context,posted,body,solve:options=>context.solve(options)};
 }
 test('A live pressure step preserves accepted scene, panels and status until the worker replies',()=>{
  const x=setup(),before=structuredClone([...x.elements]);
@@ -60,6 +66,44 @@ test('A rejected live step hides all accepted results and clears their export st
  assert.equal(x.$('results').innerHTML,'');
  assert.equal(x.$('status').textContent,'Check inputs');
  assert.equal(x.$('notice').textContent,'Invalid state');
+});
+
+test('Incomplete input blocks result actions and defers any in-flight solve until the draft ends',()=>{
+ const x=setup(),control=new Element('Mach');
+ x.context.control=control;
+ x.context.applied=[];
+ control.value='2';
+ vm.runInContext(decimalDraftUI+decimalInputHandlers+'bindDecimalEdit(control,value=>applied.push(value));',x.context);
+ control.value='';
+ control.oninput({});
+ assert.ok(x.$('exportJson').disabled);
+ control.onblur();
+ assert.equal(control.value,'2');
+ assert.ok(!x.$('exportJson').disabled);
+ assert.equal(x.posted.length,0);
+ x.solve({stream:true});
+ control.value='1e-';
+ control.oninput({});
+ assert.equal(control.attributes['aria-invalid'],'true');
+ assert.equal(x.body.attributes['data-editing-input'],'');
+ assert.ok(x.$('exportJson').disabled);
+ assert.ok(x.$('copyCaseLink').disabled);
+ assert.equal(x.$('chart').innerHTML,'accepted chart');
+ x.context.worker.onmessage({data:{request:5,ok:false,error:'Old request'}});
+ x.solve({stream:true});
+ assert.equal(x.posted.length,1);
+ assert.equal(x.context.deferredDraftSolve,true);
+ assert.equal(x.$('status').textContent,'accepted status');
+ control.onblur();
+ assert.equal(control.value,'2');
+ assert.equal(control.attributes['aria-invalid'],undefined);
+ assert.ok(x.$('exportJson').disabled);
+ assert.ok(!x.$('copyCaseLink').disabled);
+ assert.equal(x.body.attributes['data-editing-input'],undefined);
+ assert.equal(x.$('status').textContent,'Solving…');
+ assert.equal(x.posted.length,2);
+ assert.equal(x.posted[1].request,6);
+ assert.deepEqual(x.context.applied,[]);
 });
 
 test('The shared pressure slider follows the active sweep in both nozzle and Fanno labs',()=>{
@@ -96,7 +140,7 @@ test('The shared pressure slider follows the active sweep in both nozzle and Fan
 test('Pressure changes solve as typed and preserve localized and incomplete decimal drafts',()=>{
  const applied=[];
  const control={type:'text',dataset:{},value:'.8',blur(){this.onblur();}};
- const context=vm.createContext({formatInput,formatResult,control,sweepPlaying:false,applied});
+ const context=vm.createContext({formatInput,formatResult,control,sweepPlaying:false,applied,showDecimalDraft(){},finishDecimalDraft(){}});
  vm.runInContext(pressureValueSync+decimalInputHandlers+
   'commitBackPressureRatio=value=>applied.push(value);bindBackPressureNumber(control);',context);
  for(const [draft,expected] of [['',[]],['0',[0]],['0.',[0]],['0.3',[0,.3]],['۰٫۳۶',[0,.3,.36]]]){
@@ -138,7 +182,7 @@ test('Fanno outlet Mach solves while typing and updates the sonic branch immedia
  branch.hidden=true;
  const inputs={targetMach:1.5},scheduled=[];
  const context=vm.createContext({formatInput,formatResult,control,inputs,request:0,$:key=>key==='value-inletBranch'?branch:null,
-  schedule:stream=>scheduled.push(stream)});
+  schedule:stream=>scheduled.push(stream),showDecimalDraft(){},finishDecimalDraft(){}});
  vm.runInContext(pressureValueSync+decimalInputHandlers+'bindDecimalEdit(control,commitFannoOutletMach);',context);
  for(const [draft,expected] of [['',1.5],['0',0],['0.',0],['0.9',.9],['0.94',.94],['۱',1],['۰٫۹۴',.94],['0,95',.95],['.',.95]]){
   control.value=draft;
@@ -155,7 +199,7 @@ test('Fanno outlet Mach solves while typing and updates the sonic branch immedia
 
 test('Localized input composition applies its completed value without blur',()=>{
  const applied=[],control={type:'number',dataset:{},value:'2'};
- const context=vm.createContext({formatInput,formatResult,control,applied});
+ const context=vm.createContext({formatInput,formatResult,control,applied,showDecimalDraft(){},finishDecimalDraft(){}});
  vm.runInContext(pressureValueSync+decimalInputHandlers+'bindDecimalEdit(control,value=>applied.push(value));',context);
  control.value='۰٫۹۴';
  control.oninput({isComposing:true});

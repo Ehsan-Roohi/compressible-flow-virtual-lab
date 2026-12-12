@@ -20,7 +20,7 @@ test('View fits elevated or descending chains and invalid panel data is rejected
 test('Chain editor has editable length fields and appends rather than rescaling panels',()=>{
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8'),elements=new Map(),button={},input={dataset:{index:'1',property:'length'},value:'.4',readOnly:false};
  const box={querySelector(s){if(s==='.segment-add')return button;if(!elements.has(s))elements.set(s,{});return elements.get(s);},querySelectorAll(s){return s==='input:not([readonly])'?[input]:[];}};
- const context=vm.createContext({formatInput,formatResult,unitView:createUnitView(),displayValue:value=>String(value),inputs:structuredClone(preset),$:()=>box,fmt:String,connectedSurface,automaticSurface,constrainedSurface,segmentSurface,migrateAirfoilGeometry,airfoilGeometry,request:0,schedule(){},renderInputs(){}});
+ const context=vm.createContext({formatInput,showDecimalDraft(){},finishDecimalDraft(){},formatResult,unitView:createUnitView(),displayValue:value=>String(value),inputs:structuredClone(preset),$:()=>box,fmt:String,connectedSurface,automaticSurface,constrainedSurface,segmentSurface,migrateAirfoilGeometry,airfoilGeometry,request:0,schedule(){},renderInputs(){}});
  vm.runInContext(source.slice(source.indexOf('function syncDecimalValue('),source.indexOf('function syncSweep()'))+
   source.slice(source.indexOf('function parseDecimalInput('),source.indexOf('function bindBackPressureNumber('))+
   source.slice(source.indexOf('function segmentEditor('),source.indexOf('function changeAirfoilGeometry(')),context);

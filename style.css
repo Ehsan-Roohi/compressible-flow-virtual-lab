@@ -642,3 +642,14 @@ input:is([type="number"],[data-decimal-input]),
   padding: 4px 8px;
   font-size: 13px;
 }
+
+#decimalDraftStatus { display: none; }
+body[data-editing-input] #decimalDraftStatus { display: inline; }
+body[data-editing-input] :is(#status, #pinChart, .export-disclosure:not(#pinnedChartExports)) { display: none; }
+.decimal-draft-hint {
+  display: block;
+  margin: 4px 0;
+  color: #854616;
+  font-size: 13px;
+  line-height: 1.4;
+}
