@@ -1,3 +1,4 @@
+import {frictionHTML} from './diagram-typography.js';
 import {createUnitView} from './unit-system.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -415,7 +416,7 @@ test('Example 7–2 uses a moving piston and generates one shock in stationary a
 test('every browser example opens the closed model and the separate demo is gone',()=>{
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
  const elements=new Map();
- const context=vm.createContext({unitView:createUnitView(),id:'tube',inputDefinitions,structuredClone,updateExampleSelection:undefined,experimentDefaults:defaults,inputs:{},plotSelection:{},profileTimeFraction:1,experimentXSelections:new Map(),sinusoidalExperiment:'Sinusoidal piston',finiteTubeMode,closedPistonMode:'Finite tube · closed far end',
+ const context=vm.createContext({frictionHTML,setCoefficientText:(el,text)=>{el.textContent=text;},unitView:createUnitView(),id:'tube',inputDefinitions,structuredClone,updateExampleSelection:undefined,experimentDefaults:defaults,inputs:{},plotSelection:{},profileTimeFraction:1,experimentXSelections:new Map(),sinusoidalExperiment:'Sinusoidal piston',finiteTubeMode,closedPistonMode:'Finite tube · closed far end',
   tubeShockSpeedMode,valveExperiment:'Sudden valve closure',request:0,sweepFinished:false,sweepPositioned:false,timer:undefined,clearTimeout(){},
   $:key=>{if(!elements.has(key))elements.set(key,{});return elements.get(key);},
   stopAnimation(){},stopSweep(){},renderInputs(){},solve(){}});

@@ -1,3 +1,4 @@
+import {frictionHTML} from './diagram-typography.js';
 import {createUnitView} from './unit-system.js';
 import {readFileSync} from 'node:fs';import vm from 'node:vm';
 import test from 'node:test';import assert from 'node:assert/strict';
@@ -25,7 +26,7 @@ test('Bent geometry allows an off-center bend and rejects invalid height or posi
 test('Airfoil example dropdown loads the flat plate, connected plate and triangular airfoil',()=>{
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8'),start=source.indexOf('function renderExamples(){'),end=source.indexOf('\nfunction knownRayleighData',start),elements=new Map();
  const $=id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);};let solves=0;
- const context=vm.createContext({unitView:createUnitView(),$,inputDefinitions,structuredClone,updateExampleSelection:undefined,id:'airfoil',inputs:defaults('airfoil'),defaults,presetSegments,chapter6BookExamples,stopSweep(){},renderInputs(){},solve(){solves++;},sweepFinished:false,sweepPositioned:false,request:0,timer:undefined,clearTimeout(){}});
+ const context=vm.createContext({frictionHTML,setCoefficientText:(el,text)=>{el.textContent=text;},unitView:createUnitView(),$,inputDefinitions,structuredClone,updateExampleSelection:undefined,id:'airfoil',inputs:defaults('airfoil'),defaults,presetSegments,chapter6BookExamples,stopSweep(){},renderInputs(){},solve(){solves++;},sweepFinished:false,sweepPositioned:false,request:0,timer:undefined,clearTimeout(){}});
  context.addDataExport=()=>{};
  vm.runInContext(source.slice(source.indexOf('const chapter9TriangleGeometry='),source.indexOf('\nfunction chapter6WallDefaults')),context);
  vm.runInContext(source.slice(start,end),context);context.renderExamples();
@@ -90,7 +91,7 @@ test('Multiple-panel plate shares one zero-thickness path and exposes one segmen
 test('Switching to multiple panels and adding a panel preserves the plate geometry',()=>{
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8'),elements=new Map(),button={};
  const box={querySelector(s){if(s==='.segment-add')return button;if(!elements.has(s))elements.set(s,{});return elements.get(s);},querySelectorAll(){return [];}};
- const context=vm.createContext({unitView:createUnitView(),$:()=>box,inputs:structuredClone(preset),airfoilGeometry,constrainedSurface,automaticSurface,segmentSurface,surfaceSegments,fmt:String,renderInputs(){},schedule(){},request:0});
+ const context=vm.createContext({frictionHTML,setCoefficientText:(el,text)=>{el.textContent=text;},unitView:createUnitView(),$:()=>box,inputs:structuredClone(preset),airfoilGeometry,constrainedSurface,automaticSurface,segmentSurface,surfaceSegments,fmt:String,renderInputs(){},schedule(){},request:0});
  const functions=source.slice(source.indexOf('function segmentEditor('),source.indexOf('function arrangeGeometryInputs('));
  vm.runInContext(functions,context);const before=airfoilGeometry(preset);
  context.changeAirfoilGeometry('plateDefinition','Multiple panels');

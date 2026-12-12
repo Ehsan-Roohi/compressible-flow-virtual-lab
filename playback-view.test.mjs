@@ -22,7 +22,7 @@ function setup(current={id:'fanno'}){
   return elements.get(key);
  };
  for(const k of ['scene','chart','legend','chartTitle','regionTablePanel','flowRelationsPanel','trackingEventPanel','ductImageNote','ductChartNote','comparison','results','status','isentropicPanel','exportSvg'])$(k);
- const context=vm.createContext({formatInput,formatResult,$,current,displayedChart:{title:'Accepted chart'},document:{querySelector:()=>null},
+ const context=vm.createContext({formatInput,formatResult,setCoefficientText:(el,text)=>{el.textContent=text;},$,current,displayedChart:{title:'Accepted chart'},document:{querySelector:()=>null},
   fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],getSweepPlan(){return {enabled:true,min:.4,max:.9};},
   id:'fanno',request:4,solvePending:false,updateExampleSelection:undefined,inputs:{backRatio:.6},stopAnimation(){},stopSweep(){},syncSweep(){},
   pendingAirfoilScene(){return 'pending illustration';},worker:{postMessage(message){posted.push(message);}}});

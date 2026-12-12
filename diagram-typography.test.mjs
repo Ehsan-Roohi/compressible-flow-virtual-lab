@@ -40,3 +40,12 @@ test('Cone flow arrows are confined to the freestream and MOC shows axial flow',
  assert.deepEqual(angles(cone),[0,0]);
  assert.deepEqual(angles(moc),[0,0,0]);
 });
+
+test('Darcy and Fanning factors use true subscripts in HTML and SVG, including legacy notation',()=>{
+ const html=coefficientHTML('Friction parameter fᴅL/D = 4fꜰL/D; f_D L*/D');
+ assert.equal(html,'Friction parameter f<sub>D</sub>L/D = 4f<sub>F</sub>L/D; f<sub>D</sub> L*/D');
+ const svg=uniformDiagramText('<svg><text>fᴅL*/D = 4fꜰL*/D</text><text>f_DL/D</text></svg>');
+ assert.equal((svg.match(/f<tspan baseline-shift="sub" font-size="75%">D<\/tspan>/g)??[]).length,2);
+ assert.match(svg,/f<tspan baseline-shift="sub" font-size="75%">F<\/tspan>L\*\/D/);
+ assert.equal(uniformDiagramText(svg),svg);
+});

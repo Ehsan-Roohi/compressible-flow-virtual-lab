@@ -28,7 +28,7 @@ import {fannoModeDefaults,fannoModeSelection} from './fanno-defaults.js?v=202612
 import {fannoInletMachModes} from './duct-input.js?v=20261124-fanno-inverse-ratios';
 import {fannoSystemMode,fannoSolves,fannoConditions,fannoPressurePlan,migrateFannoInputs,changeFannoSystemFrictionInput} from './fanno-system.js?v=20261207-fanno-vacuum';
 import {rayleighDistributionNote,fannoDistributionNote} from './duct-contours.js?v=20261212-display-precision';
-import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText} from './diagram-typography.js?v=20261128-coefficients';
+import {uniformDiagramText,backPressureHTML,coefficientHTML,coefficientText,frictionHTML,frictionText} from './diagram-typography.js?v=20261212-darcy-subscript';
 import {rayleighHeatBounds} from './rayleigh-input.js?v=20261205-rayleigh-inlet-adjustment';
 import {reservoirExamples} from './reservoir-examples.js?v=20261119-open-intake';
 import {chartWorkbook} from './chart-export.js';
@@ -62,7 +62,7 @@ import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261212-display-precision';
-import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-display-precision';
+import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-darcy-subscript';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -1292,7 +1292,7 @@ function showSolveFailure(status,message){
  $('status').textContent=status;
  $('status').className='status error';
  $('notice').hidden=false;
- $('notice').textContent=message;
+ setCoefficientText($('notice'),message);
  $('scene').innerHTML='<div class="error-display">No field is displayed for these inputs.<br>The selected physical model has no accepted solution.</div>';
  $('fieldLabel').textContent='No accepted flow field';
  $('sceneMeta').textContent='';
@@ -1565,9 +1565,9 @@ function renderRegionTable(d){
  }
  const showShockGuide=d.id==='fanno'&&d.result.fullSystem&&d.inputs.fannoCondition===fannoConditions[0];
  const shockGuide=showShockGuide?'<p class="control-hint">Enter a back-pressure ratio above to set the shock location. The station properties in this table depend on the selected location.</p>':'';
- if(d.result.ductSystem||d.result.twoStagePiston||d.result.valveClosure){const t=d.result.referenceTable;$('regionTablePanel').hidden=false;$('regionTableTitle').textContent=d.result.valveClosure?'Flow properties across the shock':d.result.twoStagePiston?'Flow properties before catch-up':'Properties at every station';$('regionTable').innerHTML=`${shockGuide}<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th>${t.columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr><th>${unitView.axisLabel(r.label)}</th>${r.values.map(v=>`<td>${displayValue(v,unitView.axisUnit(r.label),6)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${t.note?`<p class="control-hint">${backPressureHTML(t.note)}</p>`:''}`;const highlights=hasFannoFrictionAnswer(d)?t.highlights?.filter(r=>r.label!=='Friction length'):t.highlights;if(highlights?.length){
+ if(d.result.ductSystem||d.result.twoStagePiston||d.result.valveClosure){const t=d.result.referenceTable;$('regionTablePanel').hidden=false;$('regionTableTitle').textContent=d.result.valveClosure?'Flow properties across the shock':d.result.twoStagePiston?'Flow properties before catch-up':'Properties at every station';$('regionTable').innerHTML=`${shockGuide}<div class="region-table-scroll"><table class="region-table"><thead><tr><th>Property</th>${t.columns.map(c=>`<th>${c}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr><th>${frictionHTML(unitView.axisLabel(r.label))}</th>${r.values.map(v=>`<td>${displayValue(v,unitView.axisUnit(r.label),6)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${t.note?`<p class="control-hint">${frictionHTML(backPressureHTML(t.note))}</p>`:''}`;const highlights=hasFannoFrictionAnswer(d)?t.highlights?.filter(r=>r.label!=='Friction length'):t.highlights;if(highlights?.length){
   const summary=document.createElement('p');summary.className='control-hint';
-  summary.textContent=highlights.map(r=>`${labelWithRatio(r.label,r.unit)} ${measure(r.value,r.unit,6)}`.trim()).join(' · ');
+  setCoefficientText(summary,highlights.map(r=>`${labelWithRatio(r.label,r.unit)} ${measure(r.value,r.unit,6)}`.trim()).join(' · '));
   $('regionTable').append(summary);
  }return;}
 
@@ -1595,7 +1595,7 @@ function renderFlowRelations(d){
  const box=$('flowRelationsPanel'),t=d.result.fannoRelations??(d.result.ductSystem||d.result.twoStagePiston||d.result.valveClosure?null:d.result.referenceTable);box.hidden=!t;
  if(!t){box.innerHTML='';return;}
  const heading=d.id==='fanno'?'':`<h3>${t.title}</h3>`;
- box.innerHTML=`${heading}<div class="flow-relations-scroll"><table><thead><tr><th scope="col">Parameter</th>${t.columns.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr><th scope="row">${unitView.axisLabel(r.label)}</th>${r.values.map(v=>`<td>${displayValue(v,unitView.axisUnit(r.label),8)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${t.note&&!hasNozzleDesignRegimes(d)?`<p>${t.note}</p>`:''}`;
+ box.innerHTML=`${heading}<div class="flow-relations-scroll"><table><thead><tr><th scope="col">Parameter</th>${t.columns.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r=>`<tr><th scope="row">${frictionHTML(unitView.axisLabel(r.label))}</th>${r.values.map(v=>`<td>${displayValue(v,unitView.axisUnit(r.label),8)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${t.note&&!hasNozzleDesignRegimes(d)?`<p>${frictionHTML(t.note)}</p>`:''}`;
  addDataExport(box,'relations',()=>({
   relations:t.rows.map(r=>({property:unitView.axisLabel(r.label),unit:unitView.label(unitView.axisUnit(r.label)),...Object.fromEntries(t.columns.map((c,i)=>[c,unitView.value(r.values[i],unitView.axisUnit(r.label))]))}))
  }));
@@ -1669,7 +1669,7 @@ function renderResult(){let d=current;renderingExactResults=true;try{const coeff
   const limit=maximumLength?measure(maximumLength.value,maximumLength.unit):fmt(d.result.limit);
   notice=`Reduce the ${inputLabel} to the sonic limit (about ${limit}) or below. The outlet is sonic at this limit.`;
  }
- $('status').textContent=d.result.endPreview?'Preview':['heat-limit','length-limit','cooling-limit'].includes(d.result.status)?'Limit exceeded':d.result.inletAdjustment?'Inlet adjusted':d.result.status==='sonic-limit'?'Sonic limit':d.result.status==='detached'?'Detached shock':d.result.status==='unsupported'?'Model limit':d.result.status==='partial'?'Local solution':d.result.tracking&&d.result.tracking.hasFanApproximation?'Mixed solution':'Solved';$('status').className='status'+(['heat-limit','length-limit','cooling-limit','detached','unsupported'].includes(d.result.status)?' error':'');if(d.result.external&&!d.result.external.outlet){$('status').textContent=d.result.external.status==='no-flow'?'No flow':'Model limit';$('status').className=d.result.external.status==='no-flow'?'status':'status error';}$('notice').hidden=matchingView||!notice;$('notice').textContent=d.result.tracking&&notice?'Event-driven solution: '+notice:notice??'';if(matchingView){$('status').textContent='Matched reference';$('status').className='status';$('model').textContent='Uniform final-stream matching · schematic reference';}renderIsentropicRelations(d);renderTrackingPanel(d);renderRegionTable(d);renderFlowRelations(d);renderAirfoilPanel(d,coefficientsOnly);const sidebar=resultSidebarRows(d);const slip=opposingShockSlipRows(d);
+ $('status').textContent=d.result.endPreview?'Preview':['heat-limit','length-limit','cooling-limit'].includes(d.result.status)?'Limit exceeded':d.result.inletAdjustment?'Inlet adjusted':d.result.status==='sonic-limit'?'Sonic limit':d.result.status==='detached'?'Detached shock':d.result.status==='unsupported'?'Model limit':d.result.status==='partial'?'Local solution':d.result.tracking&&d.result.tracking.hasFanApproximation?'Mixed solution':'Solved';$('status').className='status'+(['heat-limit','length-limit','cooling-limit','detached','unsupported'].includes(d.result.status)?' error':'');if(d.result.external&&!d.result.external.outlet){$('status').textContent=d.result.external.status==='no-flow'?'No flow':'Model limit';$('status').className=d.result.external.status==='no-flow'?'status':'status error';}$('notice').hidden=matchingView||!notice;setCoefficientText($('notice'),d.result.tracking&&notice?'Event-driven solution: '+notice:notice??'');if(matchingView){$('status').textContent='Matched reference';$('status').className='status';$('model').textContent='Uniform final-stream matching · schematic reference';}renderIsentropicRelations(d);renderTrackingPanel(d);renderRegionTable(d);renderFlowRelations(d);renderAirfoilPanel(d,coefficientsOnly);const sidebar=resultSidebarRows(d);const slip=opposingShockSlipRows(d);
  const results=sidebar.filter(r=>(!slip.length||r.label!=='Signed slip-line angle φ')&&(d.result.ductSystem||!['rayleigh','fanno'].includes(d.id)||['Initial inlet Mach','Heat limit at initial inlet','Adjusted inlet Mach','Maximum heat to sonic state','Remaining heat to sonic state','Required duct length','Maximum duct length','Friction length','Available sonic friction length','Required friction parameter','Maximum friction parameter (sonic exit)','Inlet Mach number','Static-temperature ratio','Static-pressure ratio','Density ratio','Heat transfer','Total-pressure ratio','Entropy change'].includes(r.label))&&(d.id!=='normal'||['Pressure ratio','Temperature ratio','Density ratio','Total-pressure recovery','Pitot pressure ratio','Entropy increase'].includes(r.label))&&!['airfoil','foundations'].includes(d.id)&&!d.result.tracking&&!r.panel&&!(d.id==='collision'&&r.label!=='Signed slip-line angle φ')&&!(d.id==='cone'&&['Conical shock angle β','Recovered cone angle','Surface Mach','Surface pressure','Surface temperature'].includes(r.label)));
  if(slip.length)results.unshift(...slip);
  results.unshift(...d.rows.filter(r=>r.panel==='channel-height'));
@@ -1833,7 +1833,7 @@ function calculatorChartView(original){
  const axes=family.axisLabel?[{key:family.key,label:family.axisLabel},...originalAxes.slice(1)]:originalAxes;
  const selected=calculatorXSelections.get(calculatorPlotFamily);
  const axis=axes.some(option=>option.key===selected)?selected:family.key;
- xSelect.replaceChildren(...axes.map(({label,key})=>new Option(label,key)));
+ xSelect.replaceChildren(...axes.map(({label,key})=>new Option(frictionText(label),key)));
  xSelect.value=axis;
  if(family.request&&!family.state){
   coneSweeps.set(family.name,{key:family.request.coneSweep});
@@ -1866,9 +1866,9 @@ function experimentChartView(original,fixedAxes){
  const preferredPlot=plots.includes(preferred)?preferred:plots[0];
  activeExperimentXAxis=axes.some(o=>o.key===selected)?selected:preferredPlot&&plotCoordinateAxis(preferredPlot);
  const setupSelect=$('plotSetup');
- setupSelect.replaceChildren(...setups.map(({key,label})=>new Option(label,key)));
+ setupSelect.replaceChildren(...setups.map(({key,label})=>new Option(frictionText(label),key)));
  if(setup)setupSelect.value=setup.key;
- const options=axes.map(({key,label})=>new Option(label.split(' · ').map(s=>unitView.axisLabel(s)).join(' · '),key));
+ const options=axes.map(({key,label})=>new Option(frictionText(label.split(' · ').map(s=>unitView.axisLabel(s)).join(' · ')),key));
  const xSelect=$('plotXAxis');
  xSelect.replaceChildren(...options);
  xSelect.value=activeExperimentXAxis??'';
@@ -1905,7 +1905,7 @@ function updatePlotChoices(){
  if(!chartChoices.length){
   select.replaceChildren();select.hidden=label.hidden=true;
   $('chart').innerHTML='';$('legend').innerHTML='';
-  $('chartTitle').textContent='Property map';$('plotNote').hidden=false;$('plotNote').textContent=view?.note??'';
+  $('chartTitle').textContent='Property map';$('plotNote').hidden=false;setCoefficientText($('plotNote'),view?.note??'');
   $('chartActions').hidden=true;displayedChart=null;
   return;
  }
@@ -1946,7 +1946,7 @@ function renderSelectedPlot(){
  displayedChart=option.chart;
  const chart=chartSVG(displayedChart);
  setCoefficientText($('chartTitle'),displayedChart.title);
- $('chart').innerHTML=chart.svg;$('legend').innerHTML=chart.legend;
+ $('chart').innerHTML=chart.svg;$('legend').innerHTML=frictionHTML(chart.legend);
  $('chartActions').hidden=!chart.svg;
  $('chartExports').querySelector('[data-format="xlsx"]').hidden=!!displayedChart.heatmap;
  const note=option.note===rayleighDistributionNote?'':option.note;
@@ -2615,7 +2615,7 @@ function renderExamples(){
  const option=e=>`<option value="${e.value}" ${selected===e?'selected':''}>${e.menuLabel}</option>`;
  const heatedExamples=cases.filter(e=>e.menuGroup);
  const heatedOptions=heatedExamples.length?`<optgroup label="${heatedExamples[0].menuGroup}">${heatedExamples.map(option).join('')}</optgroup>`:'';
- box.innerHTML=`<div class="input-group"><div class="input-top"><label for="exampleSelect">Examples</label></div><select id="exampleSelect"><option value="" disabled ${selected?'':'selected'}>Custom case</option>${cases.filter(e=>!e.menuGroup).map(option).join('')}${heatedOptions}</select><p id="exampleNote" class="control-hint" ${selected?.note?'':'hidden'}>${selected?.note?unitView.text(selected.note):''}</p></div>`;
+ box.innerHTML=`<div class="input-group"><div class="input-top"><label for="exampleSelect">Examples</label></div><select id="exampleSelect"><option value="" disabled ${selected?'':'selected'}>Custom case</option>${cases.filter(e=>!e.menuGroup).map(option).join('')}${heatedOptions}</select><p id="exampleNote" class="control-hint" ${selected?.note?'':'hidden'}>${selected?.note?frictionHTML(unitView.text(selected.note)):''}</p></div>`;
  const select=$('exampleSelect');
  updateExampleSelection=()=>{
   const entry=selectedCase(),value=entry?.value??'';
@@ -2623,7 +2623,7 @@ function renderExamples(){
   select.value=value;
   const note=$('exampleNote');
   note.hidden=!entry?.note;
-  note.textContent=entry?.note?unitView.text(entry.note):'';
+  setCoefficientText(note,entry?.note?unitView.text(entry.note):'');
  };
  select.onchange=e=>{
   const entry=cases.find(x=>x.value===e.target.value);if(!entry)return;

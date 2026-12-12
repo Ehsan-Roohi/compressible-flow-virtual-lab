@@ -1,0 +1,21 @@
+/* Two lowered capital glyphs for native option labels.
+   Derived from STIX under the SIL OFL; see STIX-FONT-LICENSE.txt.
+   Regenerate with generate-friction-subscript-font.py. */
+@font-face {
+  font-family: "Lab Friction Subscripts";
+  src: url("data:font/woff;base64,d09GRgABAAAAAASEAAoAAAAABogAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABPUy8yAAABZAAAADAAAABgYgkKkWNtYXAAAAGgAAAAMwAAADwxbJM3Z2x5ZgAAAdwAAADRAAAA2OFhxttoZWFkAAAA9AAAADYAAAA2L5GvdWhoZWEAAAEsAAAAHwAAACQFFwE3aG10eAAAAZQAAAAMAAAADAWMABRsb2NhAAAB1AAAAAgAAAAIADcAbG1heHAAAAFMAAAAFwAAACAABgAnbmFtZQAAArAAAAGmAAADkJvgv49wb3N0AAAEWAAAACwAAABI9mRHBAABAAAAAQAAInxay18PPPUAAwPoAAAAAOdCtvwAAAAA50K2/AAI/2AB7QE9AAAAAwACAAAAAAAAeJxjYGRgYFb4r8LAwMTBwMHAzviWASiCApgBOoMCUwB4nGNgZGBgYGZQZWBiAAEIiQQABH0ALgB4nGNgZrzJOIGBlYGFgQBQYGAQQObbAwEDgyzrcgNmhf8qDAzMCgx3MLUAAAczBgIB9AAAAggADAGQAAh4nGNgYGBiYGBgBmIRIMkIplkYNIA0G5BmZGCSZV1u8P8/AwOEfvQn4hJYFRAAAJ4NCWIAAAAAAAA3AGx4nGNgYuD5n8D4ltGWQYhBmYFB2NhIXExUhJ1NWdnUzMxU0ERNXVxQRMzYyMzczNREXU1NWYmN51CPj3uSe94pTTExzQ4+UQtXBW9XeU8LESFGWyfbvGZ7PT5mcW1GSy0xZu1/M4T5+MWMqjKtZcR4GRgYGTiAtnUCbVNhYFBVBhoHNE9UFGS8sSiYKyoiJi4Kt9tUkbFTiEPNMZ6fM01XnlVQkEVOP01cC2izqCZj7TVDKW7BOVJay3UkZ2lKMPHxMUvqM5qoSzDzMQAAvlsmyQAAAHicnVI/S8NAHH2JrSKiOOkkns4m2MXBwcG2gcLRgini4tCmVw3UpCTXUtx18mM4uLn5EZz8LM6OvlzOPxQdNJDL+71/dxwBsI5nOCifgG+JHWxyKrGLJZxbvIAdDCyuYBs3FlexgnuLF7GFR4tXsYsXppzKMqc7vFrswHeuLXax5jxYvIBj58niCo6cN4ur2HAPLF7EoSstXkXDvW2oLJ6qgRhm6ZXQl0rESTSaDMiE3daZGKaJFvmknyvti1Apw3pBp931ZKvebIdNX8+0L3t9EWRxpOM0ESHtURaPdX6iLiajXkb1Q/zSPCt6NX//l7iwllOV5YVSOn+vCltSdMYqEUFxahlHKsnVnviK19CAQoYYU34HEBhySnFFpHFJTlBLEGGECfXSE6KLFs6MO6WqiXLqfa6Kk288yqQ/vB7/gA7anDxIMnU0OYVcfSZmJiXRY4egszhRRC42/UVL2R4ZZUwlxwn7L8iPmMpsdj75U86bS3qoce/9P+4u5lpOzT3mn5nvnf85Vcg7kuzpUFemMfi8a2naCra47z0yP+1eewdMsbcqAAB4nGNgYsAPmBkYGJkYmflSEouSK4NLk4qTizILSgTSEvPyMvPS4QIAynsMnQ==") format("woff");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+1D05, U+A730;
+}
+body, select, select option, select optgroup {
+  font-family: "Lab Friction Subscripts", Georgia, "Times New Roman", serif;
+}
+:root[data-font-preview] {
+  --preview-sans: "Lab Friction Subscripts", "Segoe UI", Arial, sans-serif;
+  --preview-serif: "Lab Friction Subscripts", Georgia, "Times New Roman", serif;
+}
+:root[data-font-preview="readable"] {
+  --preview-interface: "Lab Friction Subscripts", "Source Sans 3", "Segoe UI", Arial, sans-serif;
+}
