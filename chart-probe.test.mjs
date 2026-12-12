@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 import {chartProbePoint,nearestChartPoint} from './chart-probe.js';
 import {chartSVG} from './graphics.js';
 import {createUnitView} from './unit-system.js';
@@ -48,4 +50,32 @@ test('The moving-piston map hides the probe outside the gas and samples the shif
  assert.equal(probe(chart,.5,5),null);
  near(probe(chart,1.75,5).field.value,200);
  near(probe(chart,3.25,5).field.value,800);
+});
+
+test('Touch holds both plot and field probes until a new tap or gesture dismisses them',()=>{
+ const source=readFileSync(new URL('./app.js',import.meta.url),'utf8');
+ let pointerDown;
+ const context=vm.createContext({document:{addEventListener(type,listener){assert.equal(type,'pointerdown');pointerDown=listener;}}});
+ vm.runInContext(source.slice(source.indexOf('let touchedProbe;'),source.indexOf('function bindProbe(a,')),context);
+ const bind=()=>{
+  const child={},target={contains:node=>node===child},box={hidden:true};
+  context.bindProbePointer(target,box,()=>{box.hidden=false;},()=>{box.hidden=true;});
+  return {child,target,box};
+ };
+ const chart=bind(),field=bind(),touch={pointerType:'touch'},mouse={pointerType:'mouse'};
+ chart.target.onpointerdown(touch);
+ chart.target.onpointerleave(touch);
+ assert.equal(chart.box.hidden,false);
+ pointerDown({target:chart.child});
+ assert.equal(chart.box.hidden,false);
+ pointerDown({target:field.child});
+ assert.equal(chart.box.hidden,true);
+ field.target.onpointerdown(touch);
+ field.target.onpointerleave(touch);
+ assert.equal(field.box.hidden,false);
+ field.target.onpointercancel(touch);
+ assert.equal(field.box.hidden,true);
+ field.target.onpointermove(mouse);
+ field.target.onpointerleave(mouse);
+ assert.equal(field.box.hidden,true);
 });
