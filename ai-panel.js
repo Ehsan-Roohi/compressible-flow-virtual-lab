@@ -1,5 +1,5 @@
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261214-sciml-rayleigh-modes';
+import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261214-sciml-more-modes';
 import {formatResult} from './display-precision.js';
 import {chartSVG} from './graphics.js?v=20261212-collision-contour-kpa';
 const names={rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
@@ -24,7 +24,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
  }
  function controls(id,exp){
   const duct=['rayleigh','fanno'].includes(id),task=tasks.get(id)??'inverse',property=properties.get(id)??'p';
-  return '<div class="ai-controls">'+(duct?'<label>Neural task<select id="aiTask"><option value="inverse" '+(task==='inverse'?'selected':'')+'>'+(id==='rayleigh'?'Duct solution · known data':'Inverse · duct solution')+'</option><option value="forward" '+(task==='forward'?'selected':'')+'>Forward · sonic ratios</option></select></label>':'')+
+  return '<div class="ai-controls">'+(duct?'<label>Neural task<select id="aiTask"><option value="inverse" '+(task==='inverse'?'selected':'')+'>'+'Duct solution · known data'+'</option><option value="forward" '+(task==='forward'?'selected':'')+'>Forward · sonic ratios</option></select></label>':'')+
    (exp?.choices?'<label>Plot property<select id="aiProperty">'+exp.choices.map(([key,label])=>'<option value="'+esc(key)+'" '+(key===property?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>':'')+
    '<button type="button" id="aiBenchmarkCase" class="text-btn">Load AI benchmark case</button></div>';
  }

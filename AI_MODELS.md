@@ -46,22 +46,34 @@ guaranteed.
   three exported Rayleigh networks are used; no additional training is needed.
   Inferred inlet Mach uses the original specified outlet and thermal data, not
   the inlet Mach already obtained by the reference solver.
-- Fanno: single fixed-inlet constant-area ducts with specified friction length,
-  and direct sonic ratios. Both duct benchmarks use gamma 1.4 and Mach 0.2–5.
+- Fanno: single constant-area duct with known inlet and friction, both Mach
+  numbers (required and maximum friction / dimensional length), known outlet Mach
+  and friction, or known outlet Mach and static temperature/pressure ratio.
+  The latter formulations invert the trained forward ratio on the physical
+  upstream Mach branch; the friction formulation uses the trained branch inverse.
+  Both duct benchmarks use gamma 1.4 and Mach 0.2–5.
   Exact sonic endpoints are imposed; near-sonic inversion can be sensitive.
   Coupled systems and reservoir-fed or adjusted-inlet cases remain analytical.
 - Oblique: planar attached compression ramp; inverse domain Mach 1.25–8 and
-  normalized turning angle 0.02–0.96. Direct plot uses the hard endpoint envelope.
+  normalized turning angle 0.02–0.96. The compression ramp also accepts known
+  wave angle, static pressure ratio or downstream Mach. These use the existing
+  direct learned deflection manifold (Mach 1.2–8, including exact endpoints);
+  known downstream Mach numerically inverts that manifold with the shock jump.
 - Nozzle: only canonical internal normal shocks in C–D laboratory geometries,
   area ratio 1.5–5 with back pressure restricted to the learned internal band.
+  A specified interior shock section can be used to invert the neural relation
+  for back pressure; the original analytical geometry is not changed.
 - Shock tube: the initial nonlinear Riemann problem, equal gas properties,
-  stationary initial states, pressure ratio 1.5–300 and temperature ratio 0.5–2.
-  No learned prediction of piston, valve, or reflected waves.
+  pressure ratio 1.5–300 and temperature ratio 0.5–2. A common initial gas
+  velocity is handled through Galilean translation. Prescribed incident shock
+  strength, shock speed, or induced velocity allow inversion of the neural
+  pressure relation for the required driver pressure. Outside the trained
+  ratio band, no prediction is reported. No piston, valve, or reflected waves.
 - Exact output bounds do not guarantee all physical identities. The panel
   reports closure residuals and approximate predictions separately from the
   reference. The displayed analytical results elsewhere on the page are unchanged.
 - Neural Network and Compare Methods list only curated compatible examples;
   the complete original example menu and its numbering remain in Analytical.
-  The nozzle has a separate canonical internal-shock benchmark example.
+  The nozzle and compression ramp have additional canonical AI examples.
 - Classical interpolation, user training, and timing studies are subsequent
   phases, not included here.

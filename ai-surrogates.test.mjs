@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {calculate,defaults} from './labs.js';
+import {calculate,defaults,inputDefinitions} from './labs.js';
 import {chapter6BookExamples} from './chapter6-book.js';
-import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js';
+import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js';
 import {fannoExamples} from './fanno-examples.js';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {nozzleExamples} from './nozzle-book.js';
@@ -112,9 +112,11 @@ test('Curated AI examples preserve original IDs and have supported neural predic
   ['rayleigh','4–3',{rayleighInput:'Heat transfer + Outlet Mach',targetMach:.93,inletT0:373.15,q:200.9,p1:101}],
   ['rayleigh','4–5',{rayleighInput:'Heat transfer + Inlet Mach',velocityInput:'Flow speed',inletSpeed:122.5,T1:222.2,p1:68.95,q:116.3}],
   ['rayleigh','4–8',{rayleighInput:'Outlet pressure',M1:.5,p1:100,T1:300,targetPressure:80}],
-  ['fanno','5–1',fannoExamples[0].inputs],
+  ...fannoExamples.filter(e=>[1,2,7].includes(e.number)).map(e=>['fanno','5–'+e.number,e.inputs]),
   ...chapter6BookExamples.slice(0,3).map(e=>[e.lab,e.value,e.inputs]),
-  ['nozzle',aiNozzleExample.value,aiNozzleExample.inputs],
+  ...aiNozzleExamples.map(e=>['nozzle',e.value,e.inputs]),
+  ...aiWallExamples.map(e=>['wall',e.value,e.inputs]),
+  ['tube','moving-normal-shock-speed',{unsteadyExperiment:'Shock tube',tubeInput:'Incident shock speed',tubeShockSpeed:600,p1:101.3,T1:293.15,T4:293.15,finiteEndTime:8}],
   ['tube','7–13',{unsteadyExperiment:'Shock tube',tubeInput:'Chamber pressures',tubeDomain:'Finite tube · closed ends',p4:200,p1:5,T4:293.15,T1:298.15,finiteDriverLength:4,finiteDrivenLength:6}],
  ];
  for(const [id,value,preset] of listed){
@@ -124,8 +126,69 @@ test('Curated AI examples preserve original IDs and have supported neural predic
   assert.ok(pred.rows.length>=5,value);
  }
  for(const e of nozzleExamples)assert.equal(aiExampleAllowed('nozzle',e.value),false);
- for(const e of fannoExamples.slice(1))assert.equal(aiExampleAllowed('fanno','5–'+e.number),false);
+ for(const e of fannoExamples.filter(e=>![1,2,7].includes(e.number)))assert.equal(aiExampleAllowed('fanno','5–'+e.number),false);
  for(const e of chapter6BookExamples.slice(3))assert.equal(aiExampleAllowed(e.lab,e.value),false);
  for(const e of ['4–4','4–7','R2 · Specified back pressure','R3 · Heat + outlet Mach','R4 · Outlet Mach + outlet pressure'])assert.equal(aiExampleAllowed('rayleigh',e),false);
- for(const e of ['7–1','7–2','7–3','7–4','7–7','7–10','tube-helium-air','moving-normal-shock-speed'])assert.equal(aiExampleAllowed('tube',e),false);
+ for(const e of ['7–1','7–2','7–3','7–4','7–7','7–10','tube-helium-air'])assert.equal(aiExampleAllowed('tube',e),false);
+});
+
+
+test('Fanno new data modes predict unknowns without reusing the analytically solved inlet',()=>{
+ const cases=[fannoExamples[1].inputs,fannoExamples[6].inputs,
+  {fannoInput:'Outlet Mach + friction length',targetMach:1,inletBranch:'Supersonic',lambda:.15,frictionInput:'Dimensionless'},
+  {fannoInput:'Outlet Mach + pressure ratio',targetMach:.8,fannoPressureRatio:.6},
+  {fannoInput:'Outlet Mach',M1:.5,targetMach:1}];
+ for(const preset of cases){
+  const raw={...defaults('fanno'),...preset},d=calculate('fanno',raw),models=load('fanno'),a=aiExperiment(d,models,{rawInputs:raw});
+  const first=a.rows[0];assert.ok(Math.abs(first.ai-first.exact)<.04*Math.max(1,Math.abs(first.exact)));
+  assert.doesNotMatch(chartSVG(a.chart).svg,/NaN|undefined|Infinity/);
+  if(preset.fannoInput.includes(' + ')){
+   const changed={...d,result:{...d.result,s1:{...d.result.s1,M:4.5,T:123,p:22000}}};
+   assert.equal(aiExperiment(changed,models,{rawInputs:raw}).rows[0].ai,first.ai);
+   assert.equal(aiExperiment(d,models,{rawInputs:raw,task:'forward'}).inputs[0].exact,raw.targetMach);
+  }
+  assert.ok(a.residuals.every(r=>Number.isFinite(r.value)&&r.value>=0));
+ }
+});
+test('New compression-corner known data modes preserve the exact reference and learned outputs',()=>{
+ const models=load('wall');
+ for(const e of aiWallExamples){
+  const raw={...defaults('wall'),...e.inputs},d=calculate('wall',raw),a=aiExperiment(d,models,{rawInputs:raw});
+  assert.equal(d.result.simpleCorner,true);
+  assert.ok(Math.abs(a.rows[0].ai-a.rows[0].exact)<.1);
+  assert.doesNotMatch(chartSVG(a.chart).svg,/NaN|undefined|Infinity/);
+  assert.equal(inputDefinitions('wall',raw).some(f=>f.key==='theta'),false);
+  const changed={...d,result:{...d.result,effectiveTurn:2,beta:1,M2:1}};
+  assert.equal(aiExperiment(changed,models,{rawInputs:raw}).rows[0].ai,a.rows[0].ai);
+ }
+ for(const shape of ['Expansion corner','Custom wall']){
+  assert.equal(inputDefinitions('wall',{...defaults('wall'),wallShape:shape}).some(f=>f.key==='compressionCornerInput'),false);
+ }
+ const raw={...defaults('wall'),wallShape:'Compression ramp',M1:3,compressionCornerInput:'Wave angle',compressionWaveAngle:90};
+ const d=calculate('wall',raw),a=aiExperiment(d,models,{rawInputs:raw});
+ near(a.rows[0].ai,0);near(d.result.effectiveTurn,0);assert.equal(d.result.branch,'strong');
+});
+test('Known internal shock section is inverted independently using the trained pressure relation',()=>{
+ const raw={...defaults('nozzle'),...aiNozzleExamples[1].inputs},d=calculate('nozzle',raw),models=load('nozzle');
+ const a=aiExperiment(d,models,{rawInputs:raw});
+ assert.ok(Math.abs(a.rows[0].ai-a.rows[0].exact)<.001);
+ assert.ok(a.residuals[0].value<1e-8);
+ assert.equal(aiExperiment({...d,result:{...d.result,backRatio:.7}},models,{rawInputs:raw}).rows[0].ai,a.rows[0].ai);
+ assert.doesNotMatch(chartSVG(a.chart).svg,/NaN|undefined|Infinity/);
+});
+test('Shock tube inverse inputs infer the driver pressure and honor the learned range',()=>{
+ const models=load('tube');
+ for(const preset of [
+  {tubeInput:'Incident shock speed',tubeShockSpeed:600,p1:101.3,T1:293.15,T4:293.15},
+  {tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:3,p1:100,T1:300,T4:300},
+  {tubeInput:'Induced gas speed',inducedSpeed:200,tubeInitialVelocity:50,p1:101,T1:300,T4:300},
+ ]){
+  const raw={...defaults('tube'),...preset},d=calculate('tube',raw),a=aiExperiment(d,models,{rawInputs:raw});
+  assert.ok(Math.abs(a.rows[0].ai/a.rows[0].exact-1)<.015);
+  assert.ok(a.residuals[0].value<1e-8);
+  assert.equal(aiExperiment({...d,inputs:{...d.inputs,p4:d.inputs.p4*1.2}},models,{rawInputs:raw}).rows[0].ai,a.rows[0].ai);
+  assert.doesNotMatch(chartSVG(a.chart).svg,/NaN|undefined|Infinity/);
+ }
+ const raw={...defaults('tube'),tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,p1:100,T1:300,T4:300};
+ assert.throws(()=>aiExperiment(calculate('tube',raw),models,{rawInputs:raw}),/trained domain/);
 });

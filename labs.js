@@ -1,3 +1,4 @@
+import {compressionModes,compressionFromInputs} from './compression-input.js?v=20261214-sciml-more-modes';
 import {calculateAppendix,calculatorMachRange,calculatorModes,isentropicCalculatorOutput,obliqueInputs,conicalInputs,calculatorKnownDefaults,calculatorKnownFields,calculatorObliqueRatioField,obliqueRatioInput,resolveCalculatorMach} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
 import {solveSingleWall} from './single-wall-interaction.js';
 import {hasWallMethodChoice,wallMethodDomain} from './wall-methods.js?v=20261120-moc-slip-angle';
@@ -145,6 +146,11 @@ export const labs={
  wall:{chapter:6,title:'Supersonic Wave Lab',tag:'BUILD · TURN · INSPECT',description:'Build a piecewise-straight wall from segment angles and lengths, then inspect its compression shocks, expansion fans and local flow states.',inputs:[
  {key:'wallShape',label:'Wall template',value:'Compression ramp',options:['Compression ramp','Expansion corner','Custom wall']},
  {key:'expansionCornerInput',label:'Known input',value:expansionCornerInputs.angle,options:Object.values(expansionCornerInputs)},
+ {key:'compressionCornerInput',label:'Known input',value:compressionModes.turn,options:Object.values(compressionModes)},
+ {...input('compressionWaveAngle','Wave angle',40,0,90,.1,'°'),slider:false},
+ {...input('compressionPressureRatio','Static pressure ratio',3,1,1000,.01,'p₂/p₁'),slider:false},
+ {...input('compressionDownstreamMach','Downstream Mach',2,0,50,.01,'M₂'),slider:false},
+
  {...input('expansionPressureRatio','Static pressure ratio',.5,0,1,'any','p₂/p₁'),slider:false},
  input('theta','Turn angle',12,0,60,.1,'°'),{key:'branch',label:'Shock branch',value:'weak',options:['weak','strong']},
  {key:'boundaryMode',label:'Boundary layout',value:'Single wall',options:['Single wall','Channel']},
@@ -353,12 +359,17 @@ function experimentInputs(id,x={}){
   if(isWallCornerReflection(x))return labs.wall.inputs.filter(f=>['boundaryMode','channelHeightInput','wallCornerRampAngle','wallCornerUpperAngle','M1','T1','p1'].includes(f.key));
   const channel=x.wallShape==='Custom wall'&&x.boundaryMode==='Channel';
   const expansionCorner=x.wallShape==='Expansion corner';
+  const compressionCorner=x.wallShape==='Compression ramp',compressionMode=x.compressionCornerInput??compressionModes.turn;
   const byPressure=expansionCorner&&x.expansionCornerInput===expansionCornerInputs.pressure;
   const keys=wallSolverFields(x,channel).map(f=>f.key);
   const heightDesign=channelSupportsHeightDesign(x);
   const fromReflections=heightDesign&&x.channelHeightInput===channelHeightModes.reflections;
-  return labs.wall.inputs.filter(f=>!['wallCornerRampAngle','wallCornerUpperAngle'].includes(f.key)&&(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall'&&!byPressure)&&(f.key!=='branch'||x.wallShape==='Compression ramp')&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&
+  return labs.wall.inputs.filter(f=>!['wallCornerRampAngle','wallCornerUpperAngle'].includes(f.key)&&(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall'&&!byPressure&&(!compressionCorner||compressionMode===compressionModes.turn))&&(f.key!=='branch'||compressionCorner&&compressionMode===compressionModes.turn)&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&
    (f.key!=='expansionCornerInput'||expansionCorner)&&(f.key!=='expansionPressureRatio'||byPressure)&&
+   (f.key!=='compressionCornerInput'||compressionCorner)&&
+   (f.key!=='compressionWaveAngle'||compressionCorner&&compressionMode===compressionModes.wave)&&
+   (f.key!=='compressionPressureRatio'||compressionCorner&&compressionMode===compressionModes.pressure)&&
+   (f.key!=='compressionDownstreamMach'||compressionCorner&&compressionMode===compressionModes.downstream)&&
    (f.key!=='channelHeightInput'||heightDesign)&&(f.key!=='channelHeight'||!fromReflections)&&
    (f.key!=='targetShockReflections'||fromReflections)&&(f.key!=='wallSide'||!channel)).map(f=>f.key==='theta'?{...f,label:x.wallShape==='Expansion corner'?'Expansion turn angle':'Ramp turn angle',max:expansionCorner?expansionAngleLimit(x):40}:f.key==='wallSegments'?{...f,label:channel?'Lower wall segments':'Wall segments'}:f);
  }
@@ -743,6 +754,10 @@ export function calculate(id,x,publishedPressure){
   const geometryNote=result.automaticGeometry?'The schematic uses automatically sized ramp and wall geometry.':'';
   return {id,inputs:x,gas:workingGas,model:result.wallReflections?'Computed supersonic wall waves and regular reflections':'Sequential wall shocks/expansions + optional terminal normal shock',result,rows,shockDetails,chart,scene,checks,notice:[notice,geometryNote].filter(Boolean).join(' ')};
  }
+ if(id==='wall'&&x.wallShape==='Compression ramp'&&x.compressionCornerInput&&x.compressionCornerInput!==compressionModes.turn){
+  const jump=compressionFromInputs(x,g);
+  x={...x,theta:p.deg(jump.theta),branch:jump.branch};
+ }
  const wallMethod=id==='wall'&&hasWallMethodChoice(x)&&!isWallCornerReflection(x)?channelSolverName(x.channelSolver):'Shock–Expansion';
  const derivedWall=id==='wall'&&wallMethod!=='Shock–Expansion'&&!(x.wallShape==='Custom wall'&&x.boundaryMode==='Channel');
  if(id==='wall'&&x.wallShape===shockFanMode&&!derivedWall){const solved=solveShockFan(x),r=solved.result;const rows=[row('Slip-line angle φ · to horizontal',r.slipAngle,'°'),row('Common pressure p₄ = p₅',r.regions[4].p/1000,'kPa')];return {id,inputs:x,gas:workingGas,model:'Uniform-stream shock–expansion matching',result:r,rows,shockDetails:[],chart:{title:'Pressure–deflection diagram',xlabel:'θ (°)',ylabel:'p/p₁',series:[]},scene:{kind:'shockFanReference',...r},checks:{pressure:Math.abs(r.residual)},notice:solved.notice};}
@@ -837,11 +852,11 @@ export function calculate(id,x,publishedPressure){
  else if(id==='oblique'||id==='expansion'){
   const oblique=id==='oblique';
   const byPressure=!oblique&&x.expansionCornerInput===expansionCornerInputs.pressure;
-  if(!byPressure&&x.theta<0)throw new p.PhysicsError('wrong-wave',oblique?'The lower face turns away from the incident flow. Use the expansion experiment.':'The lower face compresses the incident flow. Use the oblique-shock experiment.');
-  result=oblique?p.obliqueShock(x.M1,p.rad(x.theta),g,x.branch):
+  if(!byPressure&&(!oblique||!x.compressionCornerInput||x.compressionCornerInput===compressionModes.turn)&&x.theta<0)throw new p.PhysicsError('wrong-wave',oblique?'The lower face turns away from the incident flow. Use the expansion experiment.':'The lower face compresses the incident flow. Use the oblique-shock experiment.');
+  result=oblique?compressionFromInputs(x,g):
    byPressure?p.expansionFromPressureRatio(x.M1,x.expansionPressureRatio,g):p.expansion(x.M1,p.rad(x.theta),g);
-  const effective=byPressure?p.deg(result.nu2-result.nu1):x.theta;
-  if(byPressure)x={...x,theta:effective};
+  const effective=oblique&&x.compressionCornerInput&&x.compressionCornerInput!==compressionModes.turn?p.deg(result.theta):byPressure?p.deg(result.nu2-result.nu1):x.theta;
+  if(byPressure||oblique)x={...x,theta:effective,...(oblique?{branch:result.branch}:{})};
   result.alpha=0;
   result.effectiveTurn=effective;
   rows=[

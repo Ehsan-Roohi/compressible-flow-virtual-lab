@@ -1,5 +1,5 @@
-import {createAIView} from './ai-panel.js?v=20261214-sciml-rayleigh-modes';
-import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261214-sciml-rayleigh-modes';
+import {createAIView} from './ai-panel.js?v=20261214-sciml-more-modes';
+import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js?v=20261214-sciml-more-modes';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
 import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,changeCalculatorObliqueGiven,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
@@ -63,7 +63,7 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261212-moc-fan-guide';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261214-sciml-more-modes';
 import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-collision-contour-kpa';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
@@ -182,7 +182,7 @@ function defaults(id,selection={}){
  if(id==='foundations'&&selection.calculatorMode)return {...inputs,calculatorMode:selection.calculatorMode};
  if(id==='rayleigh')return rayleighModeDefaults(inputs,selection);
  if(id==='fanno')return fannoModeDefaults(inputs,selection);
- if(id==='nozzle')return selection.bookExample===aiNozzleExample.value?{...inputs,...aiNozzleExample.inputs,bookExample:aiNozzleExample.value}:nozzleModeDefaults(inputs,selection);
+ if(id==='nozzle'){const aiPreset=aiNozzleExamples.find(e=>e.value===selection.bookExample);return aiPreset?{...inputs,...aiPreset.inputs,bookExample:aiPreset.value}:nozzleModeDefaults(inputs,selection);}
  if(id==='nozzle-design'){
   const preset=nozzleMocExamples.find(entry=>entry.value===selection.bookExample);
   const example=preset??nozzleMocExamples.find(entry=>entry.inputs.nozzleMocStart===selection.nozzleMocStart)??nozzleMocExamples[0];
@@ -350,7 +350,7 @@ const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
 let incompleteDecimalControl=null,deferredDraftSolve=false;
 let acceptedAIInputs=null;
-const worker=new Worker(new URL('./worker.js?v=20261212-moc-fan-guide',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261214-sciml-more-modes',import.meta.url),{type:'module'});
 const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,onModeChange:()=>renderExamples(),loadPreset:lab=>{
  if(lab!==id)return;
  stopSweep();clearTimeout(timer);sweepFinished=false;sweepPositioned=false;
@@ -1198,7 +1198,7 @@ if(id==='rayleigh'&&x.key==='ductProblem'){
 }if(id==='airfoil'&&['airfoilShape','geometryInput','plateDefinition','plateLengthMode'].includes(x.key)){changeAirfoilGeometry(x.key,n.value);return;}stopSweep();sweepFinished=false;sweepPositioned=x.key==='backRatio';request++;if(id==='rayleigh'&&x.key==='referenceTemperatureType'){const factor=1+(inputs.gamma-1)*inputs.M1*inputs.M1/2;if(n.value==='Static temperature')inputs.T1=inputs.inletT0/factor;else inputs.inletT0=inputs.T1*factor;}const previousFirst=inputs.thetaUpper;inputs[x.key]=numeric?unitView.inputValue(value,x):n.value;if(id==='collision'&&inputs.interactionType==='Same-direction shocks'&&x.key==='thetaUpper')inputs.thetaLower+=previousFirst-inputs.thetaUpper;if(id==='foundations')syncCalculatorMachBranch();if(id==='tube'&&['tubeInput','tubeSolutionMethod','driverGas',...tubeEndKeys].includes(x.key)){
  if(x.key==='tubeSolutionMethod')plotSelection.tube=n.value==='Nonlinear'?undefined:'tube-method-waves';
  stopAnimation();renderInputs();$('value-'+x.key)?.focus();
-}if(id==='critical-mach'&&x.key==='criticalPressureSource')renderInputs();if(id==='critical-mach'&&x.key==='criticalNacaCode')showCriticalMachDataAngles();if(x.key==='fluid'){inputs=selectGas(inputs,n.value);renderInputs();$('value-fluid').focus();}if(id==='nozzle'&&x.key==='nozzleView'){renderInputs();$('value-'+x.key)?.focus();}if(['temperatureInput','inletPressureType','nozzlePressureType','nozzleTemperatureType','driverPressureType','driverTemperatureType','supplyTemperatureType','reservoirPressureType','inverseTemperatureType','outletTemperatureType','outletPressureType'].includes(x.key))renderInputs();if(['rayleigh','fanno'].includes(id)&&['rayleighInput','fannoInput','ductProblem','ductSolve','shockCase','fannoSystemSolve','fannoCondition','fannoUnknown','systemInletType','referenceTemperatureType','referencePressureType','reservoirPressureType','inletPressureType','velocityInput','temperatureInput','frictionInput','ductSection','frictionConvention'].includes(x.key)){renderInputs();}if(id==='cone'&&['bodyGeometry','nearbyWall'].includes(x.key)){renderInputs();$('value-bodyGeometry')?.focus();}if(id==='wall'&&['inletTerminal','inletFlowSide','inletLowerDefinition','inletGeometryMode'].includes(x.key)){renderInputs();}if(id==='wall'&&['channelSolver','branch','expansionCornerInput'].includes(x.key)){renderInputs();$('value-'+x.key)?.focus();}if(id==='wall'&&x.key==='boundaryMode'){if(inputs.boundaryMode==='Channel')inputs.wallShape='Custom wall';renderInputs();}if(id==='wall'&&x.key==='wallSide'){renderInputs();}if(id==='balances'&&x.key==='balanceMode'||id==='collision'&&['interactionType','geometryMode'].includes(x.key)||id==='airfoil'&&['airfoilShape','airfoilMethod'].includes(x.key))renderInputs();syncExpansionTurnLimit();syncRayleighHeat();schedule(numeric);};
+}if(id==='critical-mach'&&x.key==='criticalPressureSource')renderInputs();if(id==='critical-mach'&&x.key==='criticalNacaCode')showCriticalMachDataAngles();if(x.key==='fluid'){inputs=selectGas(inputs,n.value);renderInputs();$('value-fluid').focus();}if(id==='nozzle'&&x.key==='nozzleView'){renderInputs();$('value-'+x.key)?.focus();}if(['temperatureInput','inletPressureType','nozzlePressureType','nozzleTemperatureType','driverPressureType','driverTemperatureType','supplyTemperatureType','reservoirPressureType','inverseTemperatureType','outletTemperatureType','outletPressureType'].includes(x.key))renderInputs();if(['rayleigh','fanno'].includes(id)&&['rayleighInput','fannoInput','ductProblem','ductSolve','shockCase','fannoSystemSolve','fannoCondition','fannoUnknown','systemInletType','referenceTemperatureType','referencePressureType','reservoirPressureType','inletPressureType','velocityInput','temperatureInput','frictionInput','ductSection','frictionConvention'].includes(x.key)){renderInputs();}if(id==='cone'&&['bodyGeometry','nearbyWall'].includes(x.key)){renderInputs();$('value-bodyGeometry')?.focus();}if(id==='wall'&&['inletTerminal','inletFlowSide','inletLowerDefinition','inletGeometryMode'].includes(x.key)){renderInputs();}if(id==='wall'&&['channelSolver','branch','expansionCornerInput','compressionCornerInput'].includes(x.key)){renderInputs();$('value-'+x.key)?.focus();}if(id==='wall'&&x.key==='boundaryMode'){if(inputs.boundaryMode==='Channel')inputs.wallShape='Custom wall';renderInputs();}if(id==='wall'&&x.key==='wallSide'){renderInputs();}if(id==='balances'&&x.key==='balanceMode'||id==='collision'&&['interactionType','geometryMode'].includes(x.key)||id==='airfoil'&&['airfoilShape','airfoilMethod'].includes(x.key))renderInputs();syncExpansionTurnLimit();syncRayleighHeat();schedule(numeric);};
 if(numeric&&!n.readOnly){
  bindDecimalEdit(n,value=>{
   applyInput(value);
@@ -2648,12 +2648,12 @@ function renderExamples(){
  if(id==='critical-mach')entries=[{
   value:'naca-0012',label:'NACA 0012',note:'At zero angle of attack, low-speed wind-tunnel data give a minimum pressure coefficient of −0.43.',inputs:defaults(id),
  }];
- if(id==='tube')entries=aiOnly?tubeExamples.map(e=>e.value==='7–13'?{...e,note:e.note+' AI predicts the initial incident and expansion waves only, before wall reflections. The full finite-tube response remains analytical/numerical.'}:e):tubeExamples;
+ if(id==='tube')entries=aiOnly?tubeExamples.map(e=>e.value==='7–13'?{...e,note:e.note+' AI predicts the initial waves only, before wall reflections.'}:e.value==='moving-normal-shock-speed'?{...e,note:e.note+' AI also predicts the required driver pressure by numerical inversion of the learned shock-tube relation.'}:e):tubeExamples;
  if(id==='normal')entries=[
   {value:normalBookPreset.bookExample,label:'Downstream shock state',note:'For air at M₁ = 2, p₁ = 137.9 kPa and T₁ = 277.78 K, find the downstream state, stagnation-pressure loss and entropy increase.',inputs:normalBookPreset},
   {value:'3-2',label:'Shock ratios and entropy',note:'Find the shock property ratios and entropy increase for air at M₁ = 1.8. The dimensional results use p₁ = 101 kPa and T₁ = 300 K.',inputs:{M1:1.8,p1:101,T1:300}},
  ];
- if(id==='nozzle')entries=aiOnly?[...nozzleExamples,aiNozzleExample]:nozzleExamples;
+ if(id==='nozzle')entries=aiOnly?[...nozzleExamples,...aiNozzleExamples]:nozzleExamples;
  if(id==='nozzle-design')entries=nozzleMocExamples;
  if(id==='fanno')entries=fannoExamples.map(e=>({value:'5–'+e.number,label:e.title,note:e.note,inputs:e.inputs}));
  if(id==='rayleigh'){
@@ -2704,6 +2704,7 @@ function renderExamples(){
    note:'Air at Mach 3, 101.325 kPa and 300 K encounters a 14° lower ramp. The upper wall turns down 10° at the incident shock impact. Find the flow properties behind the reflected shock.'});
  }
 
+ if(id==='wall'&&aiOnly)entries.push(...aiWallExamples);
  if(id==='airfoil')entries.push({value:'9-7',label:'Linearized triangular airfoil',note:'At Mach 2, the upper surface peaks at x/c = 0.5 and y/c = 0.1 above a flat lower surface. Vary incidence from −10° to +10° and compare lift and wave drag.',inputs:chapter9Triangle});
  if(id==='cone')entries=[{
   value:'10-1',label:'Conical shock',
@@ -2751,8 +2752,7 @@ function renderExamples(){
   const entry=cases.find(x=>x.value===e.target.value);if(!entry)return;
   stopSweep();sweepFinished=false;sweepPositioned=false;request++;clearTimeout(timer);
   if(entry.lab&&id!==entry.lab){openChapter6Example(entry.value);return;}
-  if(entry.aiBenchmark)selectNozzleInputs({bookExample:entry.value});
-  else if(id==='nozzle')selectNozzleInputs({bookExample:entry.value});
+  if(id==='nozzle')selectNozzleInputs({bookExample:entry.value});
   else if(entry.apply)entry.apply();
   else inputs=structuredClone(entry.preset);
   if(id==='tube')setTubeExampleView(entry.value);
