@@ -77,7 +77,9 @@ guaranteed.
   Forward sonic-ratio tasks do not determine a spatial field; the shock-tube
   field is the initial similarity solution only. Contour values use the selected
   unit system, and hovering or tapping shows the selected property. Compare
-  Methods retains the original analytical field and tables as reference. The neural
+  Methods retains the analytical reference field and a single paired-output
+  comparison table; identical prescribed inputs are omitted. Model-validation
+  metrics and closure residuals are shown only in Neural Network. The neural
   view shares the analytical diagram geometry and typography where the models
   describe the same physical domain. Both AI views offer selectable axes at the
   bottom of the page; comparison overlays learned/reconstructed and analytical

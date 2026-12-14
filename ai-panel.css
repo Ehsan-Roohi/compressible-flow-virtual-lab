@@ -10,11 +10,6 @@
 .ai-note,.ai-warning{margin:8px 14px 12px;font-size:.9rem;line-height:1.4}
 .ai-note{color:var(--muted)}
 .ai-warning{padding:9px;background:#fff4df;color:#80531e;border:1px solid #ecd5aa;border-radius:6px}
-.ai-chart{padding:0 10px;min-width:0}
-.ai-chart svg{width:100%;height:auto;display:block}
-.ai-legend{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:0 14px 8px}
-.ai-legend span{display:inline-flex;align-items:center;gap:5px;font-size:.85rem}
-.ai-legend i{width:12px;height:12px;display:inline-block;border-radius:2px}
 .ai-table th small{font-weight:400;color:var(--muted);white-space:nowrap}
 .ai-table td{font-variant-numeric:tabular-nums;white-space:nowrap}
 .ai-summary-table{width:calc(100% - 28px);margin:4px 14px 10px;border-collapse:collapse}
@@ -29,6 +24,19 @@
 body[data-ai-view="compare"] #flowChartPanel,
 body[data-ai-view="compare"] #surfacePlotToggle,
 body[data-ai-view="compare"] #pinnedChartCard{display:none!important}
+
+/* Compare Methods presents a single table of paired outputs, not another
+   copy of the analytical station tables or the network validation card. */
+body[data-ai-view="compare"] #regionTablePanel,
+body[data-ai-view="compare"] .output-column>.results,
+body[data-ai-view="compare"] #calculatorTablePanel,
+body[data-ai-view="compare"] #balancePanel,
+body[data-ai-view="compare"] #shockResults,
+body[data-ai-view="compare"] #aiSummary{display:none!important}
+.ai-result-only[hidden],body[data-ai-view="analytical"] .ai-result-only{display:none!important}
+.ai-result-only{min-width:0;overflow:hidden}
+#aiStatePanel .card-head{padding:12px 14px 4px}
+#aiStatePanel .ai-summary-table{margin-top:8px}
 
 /* A neural-only result has its own field, station table and computed state. */
 .ai-neural-only[hidden]{display:none!important}

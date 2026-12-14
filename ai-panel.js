@@ -3,7 +3,8 @@ import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261215-ai
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
 import {neuralProperties,renderNeuralField} from './ai-field.js?v=20261215-ai-shared-graphics';
-import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261215-rayleigh-guide';
+import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261215-ai-compare-clean';
+import {comparisonRows} from './ai-comparison.js?v=20261215-ai-compare-clean';
 import {chartSVG} from './graphics.js?v=20261215-ai-shared-graphics';
 const names={rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
@@ -30,7 +31,7 @@ export function rayleighOutputNote(exp){
 export const rayleighGuideAnchor='./guide.html#scientific-ml-rayleigh';
 
 
-export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset,onModeChange}){
+export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset,onModeChange,bindChartProbe}){
  const tabs=document.getElementById('aiMethodTabs'),panel=document.getElementById('aiPanel'),summary=document.getElementById('aiSummary');
  const modes=new Map(),tasks=new Map(),fieldProperties=new Map(),plotSelections=new Map();
  const plotPanel=document.getElementById('aiPlotPanel');
@@ -46,19 +47,20 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   // Keep the reference chart state intact; only suppress its redundant display in comparison mode.
   document.body.dataset.aiView=enabled?mode(id):'analytical';
   const guide=document.getElementById('modelGuideLink');
-  if(id==='rayleigh'&&guide)guide.href=mode(id)==='analytical'?'./guide.html':rayleighGuideAnchor;
+  if(enabled&&guide)guide.href=mode(id)==='analytical'?'./guide.html':id==='rayleigh'?rayleighGuideAnchor:'./guide.html#scientific-ml';
   tabs.querySelectorAll('button').forEach(b=>{
    const active=b.dataset.aiMethod===mode(id);
    b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
   });
   if(!enabled){panel.hidden=true;summary.hidden=true;}
-  if(!enabled||mode(id)!=='neural')clearNeuralDetails();
+  if(!enabled||mode(id)==='analytical')clearNeuralDetails();
   if(plotPanel&&(!enabled||mode(id)==='analytical')){plotPanel.hidden=true;plotPanel.replaceChildren();}
  }
  function controls(id,exp){
   const duct=['rayleigh','fanno'].includes(id),task=tasks.get(id)??'inverse';
+  if(mode(id)==='compare'&&exp&&!duct)return '';
   return '<div class="ai-controls">'+(duct?'<label>Neural task<select id="aiTask"><option value="inverse" '+(task==='inverse'?'selected':'')+'>'+'Duct solution · known data'+'</option><option value="forward" '+(task==='forward'?'selected':'')+'>Forward · sonic ratios</option></select></label>':'')+
-   '<button type="button" id="aiBenchmarkCase" class="text-btn">Load AI benchmark case</button></div>';
+   (mode(id)==='neural'||!exp?'<button type="button" id="aiBenchmarkCase" class="text-btn" title="Load a supported preconfigured example; this does not retrain the network.">Load AI benchmark case</button>':'')+'</div>';
  }
  function renderControls(id){
   const task=document.getElementById('aiTask');
@@ -69,7 +71,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
  function unit(unit){return unitView.label(unit??'')??'';}
  const title=(text)=>'<div class="card-head"><h2>'+esc(text)+'</h2></div>';
  function table(rows,compare){
-  const headings=['Property',...(compare?['Analytical']:[]),'AI prediction',...(compare?['Abs. error','Rel. error']:[])];
+  const headings=['Property',...(compare?['Analytical']:[]),'AI prediction',...(compare?['Abs. difference','Rel. difference']:[])];
   return '<div class="region-table-scroll" tabindex="0" role="region" aria-label="Neural surrogate results"><table class="region-table ai-table"><thead><tr>'+headings.map(t=>'<th scope="col">'+esc(t)+'</th>').join('')+'</tr></thead><tbody>'+
    rows.map(r=>{
     const u=unit(r.unit),e=unitView.value(r.exact,r.unit),a=unitView.value(r.ai,r.unit);
@@ -143,6 +145,16 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
    rows.map(r=>'<tr><th scope="row">'+esc(r.label)+(unit(r.unit)?' <small>'+esc(unit(r.unit))+'</small>':'')+'</th><td>'+esc(display(r.ai,r.unit))+'</td></tr>').join('')+'</tbody></table>'+
    (id==='rayleigh'?'<p class="ai-note">'+esc(rayleighOutputNote(exp))+'</p>':'');
  }
+ function renderComparisonDetails(id,d,exp){
+  if(!regionPanel||!statePanel)return;
+  const rows=comparisonRows(d,exp);
+  regionPanel.hidden=false;
+  regionPanel.innerHTML=title('Comparison of computed results')+
+   (rows.length?table(rows,true):'<p class="ai-note">No distinct computed quantities to compare for these prescribed conditions.</p>');
+  statePanel.hidden=false;
+  statePanel.innerHTML=title('Computed state · comparison')+'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p>'+
+   (id==='rayleigh'?'<p class="ai-note">'+esc(rayleighOutputNote(exp))+'</p>':'');
+ }
  function renderBottomPlots(id,d,exp,models,compare){
   if(!plotPanel)return;
   const families=aiPlotFamilies(d,exp,models);
@@ -156,32 +168,20 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   if(x===y)y=Object.keys(family.axes).find(k=>k!==x);
   plotSelections.set(id,{family:family.key,x,y});
   plotPanel.innerHTML=title('Flow property plots')+'<div class="plot-controls chart-axes">'+
-   (families.length>1?'<label for="aiPlotSetup">Plot setup</label><select id="aiPlotSetup">'+options(families.map(f=>[f.key,f.label]),family.key)+'</select>':'')+
-   '<label for="aiPlotX">Horizontal axis (X)</label><select id="aiPlotX">'+options(axes,x)+'</select>'+
-   '<label for="aiPlotY">Vertical axis (Y)</label><select id="aiPlotY">'+options(axes.filter(([key])=>key!==x),y)+'</select>'+
-   '<p class="plot-note">'+esc(family.note)+(compare?' · Both methods use the same axes and units.':'')+'</p></div><div id="aiBottomChart" class="ai-chart"></div><div id="aiBottomLegend" class="legend"></div><p id="aiPlotReadout" class="ai-field-probe" aria-live="polite"></p>';
+   (families.length>1?'<div id="aiPlotSetupControls"><label for="aiPlotSetup">Plot setup</label><select id="aiPlotSetup">'+options(families.map(f=>[f.key,f.label]),family.key)+'</select></div>':'')+
+   '<label for="aiPlotX" id="aiPlotXLabel">Horizontal axis (X)</label><select id="aiPlotX">'+options(axes,x)+'</select>'+
+   '<label for="aiPlotY" id="aiPlotYLabel">Vertical axis (Y)</label><select id="aiPlotY">'+options(Object.entries(family.axes).filter(([key])=>key!==x).map(([key,a])=>[key,unitView.axisLabel(a.label)+(x==='x'&&family.key==='profile'?' vs x/L':'')]),y)+'</select>'+
+   '<p id="aiPlotNote" class="plot-note">'+esc(family.note)+(compare?' · Both methods use the same axes and units.':'')+'</p></div><div id="aiBottomChart"></div><div id="aiChartProbe" class="field-probe chart-probe" role="tooltip" aria-label="Chart point values" hidden></div><div id="aiBottomLegend" class="legend"></div>';
   const chart=aiPlotChart(family,x,y,compare);
   if(chart){
    const visibleChart=unitView.plot({chart}).chart,rendered=chartSVG(visibleChart);
    const svg=rendered.svg.replace(/id="([^"]+)"/g,(_,name)=>'id="ai-plot-'+name+'"').replace(/url\(#([^)]*)\)/g,(_,name)=>'url(#ai-plot-'+name+')');
-   document.getElementById('aiBottomChart').innerHTML=svg;
+   const image=document.getElementById('aiBottomChart');
+   image.innerHTML=svg;
    document.getElementById('aiBottomLegend').innerHTML=rendered.legend;
-   plotPanel.querySelector('h2').textContent=chart.title;
-   const image=document.getElementById('aiBottomChart'),readout=document.getElementById('aiPlotReadout'),a=rendered.axis;
-   const inspect=e=>{
-    const svg=image.querySelector('svg'),matrix=svg?.getScreenCTM();if(!matrix)return;
-    const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
-    if(q.x<a.L||q.x>a.W-a.R||q.y<a.T||q.y>a.H-a.B){readout.textContent='';return;}
-    const X=v=>a.L+(v-a.xmin)/(a.xmax-a.xmin)*(a.W-a.L-a.R);
-    const Y=v=>a.H-a.B-(v-a.ymin)/(a.ymax-a.ymin)*(a.H-a.T-a.B);
-    const nearest=visibleChart.series.map(s=>{
-     const pt=s.points.reduce((best,z)=>Math.hypot(X(z[0])-q.x,Y(z[1])-q.y)<Math.hypot(X(best[0])-q.x,Y(best[1])-q.y)?z:best,s.points[0]);
-     return s.name+': '+fmt(pt[0])+', '+fmt(pt[1]);
-    });
-    readout.textContent='Nearest samples ('+visibleChart.xlabel+', '+visibleChart.ylabel+') · '+nearest.join(' · ');
-   };
-   image.onpointermove=inspect;image.onclick=inspect;image.onpointerleave=()=>{readout.textContent='';};
-
+   plotPanel.querySelector('h2').textContent=visibleChart.title;
+   // Native chart interaction (nearest sample, cursor, tooltip and touch).
+   bindChartProbe?.(rendered.axis,image,visibleChart,document.getElementById('aiChartProbe'));
   }
   const replot=(key,value)=>{plotSelections.set(id,{family:family.key,x,y,[key]:value});renderBottomPlots(id,d,exp,models,compare);};
   const setup=document.getElementById('aiPlotSetup');if(setup)setup.onchange=()=>replot('family',setup.value);
@@ -208,27 +208,27 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
    const models=await loadAIModels(id);if(token!==generation)return;
    const exp=aiExperiment(d,models,{task:tasks.get(id),rawInputs});
    if(token!==generation)return;
-   const compare=selected==='compare',compactRayleigh=id==='rayleigh';
+   const compare=selected==='compare',compactRayleigh=id==='rayleigh',compact=compare||compactRayleigh;
    panel.innerHTML=title(exp.title)+controls(id,exp)+
-    (compactRayleigh?'':'<p class="ai-note">Shared inputs · '+esc(exp.bounds.replace(/(?:; |, )γ = 1\.4(?=;|\.)/g,''))+'</p>')+
+    (compact?'':'<p class="ai-note">Shared inputs · '+esc(exp.bounds.replace(/(?:; |, )γ = 1\.4(?=;|\.)/g,''))+'</p>')+
     '<p class="ai-note ai-model-input"><strong>Model inputs:</strong> '+exp.inputs.map(r=>esc(r.label)+' = '+esc(display(r.exact,r.unit))+(unit(r.unit)?' '+esc(unit(r.unit)):'')).join(' · ')+'</p>'+
     (exp.warning?'<p class="ai-warning" role="status">'+esc(exp.warning)+'</p>':'')+
-    (compactRayleigh?'':'<p class="ai-note">'+esc(exp.note)+'</p>')+(compare?table(exp.rows,true):'')+
-    (compactRayleigh?'':sourceLink()+
-    '<p class="ai-note">'+(compare?'The original flow visualization and computed-state tables below remain the analytical reference.':'The neural-only field and computed-state tables below use the learned/reconstructed solution. Unsupported fields are not substituted with analytical results.')+'</p>');
+    (compact?'':'<p class="ai-note">'+esc(exp.note)+'</p>')+
+    (compact?'':sourceLink()+
+    '<p class="ai-note">The neural-only field and computed-state tables below use the learned/reconstructed solution. Unsupported fields are not substituted with analytical results.</p>');
    renderControls(id);
-   if(!compare)renderNeuralDetails(id,exp,d.inputs);
+   if(compare)renderComparisonDetails(id,d,exp);
+   else renderNeuralDetails(id,exp,d.inputs);
    if(showAIPlot(id,selected))renderBottomPlots(id,d,exp,models,compare);
+   // The model-validation and blind-grid metrics belong in Neural Network only.
+   if(compare)return;
    const primary=exp.rows[0],metric=exp.metrics;
    const diag=(label,v,u='')=>'<tr><th scope="row">'+esc(label)+'</th><td>'+esc(v)+(u?' '+esc(u):'')+'</td></tr>';
    summary.hidden=false;
    summary.innerHTML=title('AI validation')+'<p class="ai-note">Current case · '+esc(primary.label)+'</p><table class="ai-summary-table"><tbody>'+
-     (compare?diag('Analytical',display(primary.exact,primary.unit),unit(primary.unit)):'')+
      diag('Neural / hybrid',display(primary.ai,primary.unit),unit(primary.unit))+
-     (compare?diag('Relative error',pct(primary.exact,primary.ai)):'')+
      (exp.residuals??[]).map(r=>diag(r.label,display(r.value,r.unit),unit(r.unit))).join('')+
      '</tbody></table>'+
-     (compactRayleigh&&compare?'<p class="ai-note">'+esc(rayleighOutputNote(exp))+'</p>':'')+
      (metric?'<p class="ai-note">Underlying network · independent blind-grid evaluation</p><table class="ai-summary-table"><tbody>'+
        diag('Relative L₂ error',fmt(metric.rel_l2*100)+'%')+diag('Relative L∞ norm',fmt(metric.rel_linf*100)+'%')+
        diag('Mean absolute error',fmt(metric.mae))+diag('Maximum absolute error',fmt(metric.max_abs))+

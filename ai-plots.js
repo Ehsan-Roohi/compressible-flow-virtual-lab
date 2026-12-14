@@ -1,6 +1,7 @@
 // Profile/characteristic data for the neural and comparison views. Every
 // neural series is built from learned values or their physical reconstruction.
 import * as p from './physics.js';
+import {colors} from './graphics.js?v=20261215-ai-shared-graphics';
 import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261215-ai-shared-graphics';
 import {tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
 import {neuralProperties} from './ai-field.js?v=20261215-ai-shared-graphics';
@@ -35,14 +36,14 @@ const shockState=(M,T,P,beta,theta)=>{
 };
 export function aiPlotFamilies(d,exp,models){
  const {id,result:r,inputs:x}=d,pr=exp.prediction,output=[];
- const add=(key,label,axes,reference,neural,defaultX,defaultY,note='')=>{
-  if(neural?.length>1&&reference?.length>1)output.push({key,label,axes,reference,neural,defaultX,defaultY,note});
+ const add=(key,label,axes,reference,neural,defaultX,defaultY,note='',markStations=false)=>{
+  if(neural?.length>1&&reference?.length>1)output.push({key,label,axes,reference,neural,defaultX,defaultY,note,markStations});
  };
  if(['rayleigh','fanno'].includes(id)){
   if(pr.kind==='duct'){
    add('profile','Axial flow profiles',{x:position,...dimAxes,entropy},axial(r.longitudinal),axial(pr.samples),'x','pressure',
-    id==='rayleigh'?'Uniform heat transfer per unit duct length.':'Constant friction factor and hydraulic diameter; reconstructed neural profile.');
-   add('entropy','Temperature–entropy diagram',{entropy,temperature:dimAxes.temperature},axial(r.longitudinal),axial(pr.samples),'entropy','temperature','Entropy change is relative to each method’s inlet state.');
+    id==='rayleigh'?'Uniform heat transfer per unit duct length.':'Constant friction factor and hydraulic diameter; reconstructed neural profile.',true);
+   add('entropy','Temperature–entropy diagram',{entropy,temperature:dimAxes.temperature},axial(r.longitudinal),axial(pr.samples),'entropy','temperature','Entropy change is relative to each method’s inlet state.',true);
   }
   const ms=p.linspace(.2,5,181),axes={M:axis('Mach number','Mach number M'),p:axis('Static pressure ratio','p/p*'),T:axis('Static temperature ratio','T/T*'),rho:axis('Density ratio','ρ/ρ*'),u:axis('Speed ratio','u/u*'),T0:axis('Stagnation-temperature ratio','T₀/T₀*'),p0:axis('Stagnation-pressure ratio','p₀/p₀*'),entropy:axis('Entropy deficit to sonic state','(s* − s)/R')};
   const reference=ms.map(M=>ratios(id,M,models,false)),neural=ms.map(M=>ratios(id,M,models,true));
@@ -82,7 +83,15 @@ export function aiPlotFamilies(d,exp,models){
 export function aiPlotChart(family,x,y,compare){
  const ax=family.axes[x],ay=family.axes[y];if(!ax||!ay)return null;
  const series=(name,rows,color,dash)=>({name,color,...(dash?{dash}:{}),points:rows.map(z=>[z[x],z[y]]).filter(z=>z.every(Number.isFinite))});
- const neural=series('Neural surrogate',family.neural,'#168677','6 4'),ref=series('Analytical reference',family.reference,'#516879');
+ const neural=series('Neural surrogate',family.neural,compare?colors[1]:colors[0],compare?'6 4':undefined),ref=series('Analytical reference',family.reference,colors[0]);
  if(!neural.points.length||(compare&&!ref.points.length))return null;
- return {title:ay.label+' vs '+ax.label,xlabel:ax.axis,ylabel:ay.axis,zeroBaseline:false,series:compare?[ref,neural]:[neural]};
+ const markers=family.markStations?[
+  {name:'Inlet',x:neural.points[0][0],y:neural.points[0][1],...(compare?{color:colors[1]}:{})},
+  {name:'Outlet',x:neural.points.at(-1)[0],y:neural.points.at(-1)[1],anchor:'end',...(compare?{color:colors[1]}:{})},
+  ...(compare?[{x:ref.points[0][0],y:ref.points[0][1],color:colors[0]},{x:ref.points.at(-1)[0],y:ref.points.at(-1)[1],color:colors[0]}]:[])
+ ]:undefined;
+ // Single-method plots use the analytical plot's exact stroke convention.
+ // Only the comparison adds the contrasting dashed stroke for the network.
+ const title=family.key==='profile'&&x==='x'?ay.label+(family.markStations?' along the duct':' along the nozzle'):ay.label+' vs '+ax.label;
+ return {title,xlabel:ax.axis,ylabel:ay.axis,zeroBaseline:false,series:compare?[ref,neural]:[neural],...(markers?{markers}:{})};
 }

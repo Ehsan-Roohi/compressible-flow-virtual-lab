@@ -194,7 +194,7 @@ test('Shock tube inverse inputs infer the driver pressure and honor the learned 
 });
 
 
-test('Compare Methods hides only redundant bottom chart cards without changing other views',async()=>{
+test('Compare Methods hides redundant reference cards without changing other views',async()=>{
  const {createAIView}=await import('./ai-panel.js');
  const oldDocument=globalThis.document;
  const listeners=new Map(),buttons=['analytical','neural','compare'].map(method=>({
@@ -374,8 +374,8 @@ test('Rayleigh concise output notes identify the actual learned quantities and l
  for(const term of ['Uniform heat transfer per unit duct length','Both Mach numbers specified','independent blind test grid','Bounded outputs alone','GasDynBench','closure residual'])assert.ok(section.includes(term),term);
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
  assert.match(panel,/compactRayleigh=id==='rayleigh'/);
- assert.match(panel,/compactRayleigh\?'':'<p class="ai-note">Shared inputs/);
- assert.match(panel,/compactRayleigh\?'':'<p class="ai-note">'\+esc\(exp.note\)/);
+ assert.match(panel,/compact\?'':'<p class="ai-note">Shared inputs/);
+ assert.match(panel,/compact\?'':'<p class="ai-note">'\+esc\(exp.note\)/);
  assert.match(panel,/id==='rayleigh'\?'Uniform heat transfer per unit duct length\.'/);
 });
 
@@ -459,4 +459,43 @@ test('An out-of-training default shock tube opens a supported initial-wave examp
  assert.equal(edited.tubeInput,'Shock pressure ratio p₂/p₁');assert.equal(edited.shockRatio,10);
  assert.equal(policy.sync('tube',edited,false).tubeDomain,original.tubeDomain);
  assert.equal(policy.forStorage('tube',original).shockRatio,10);
+});
+
+test('Comparison omits common prescribed values, but preserves distinct predictions and inferred inputs',async()=>{
+ const {comparisonRows}=await import('./ai-comparison.js');
+ const models=load('rayleigh');
+ const raw={...defaults('rayleigh'),rayleighInput:'Outlet Mach',M1:1.5,targetMach:3};
+ const d=calculate('rayleigh',raw),exp=aiExperiment(d,models,{rawInputs:raw}),rows=comparisonRows(d,exp);
+ assert.ok(!rows.some(r=>r.label==='Mach number'));
+ assert.ok(rows.some(r=>r.label==='Heat transfer'));
+ assert.ok(rows.some(r=>r.label==='Static pressure'));
+ const fi={...defaults('fanno'),...fannoExamples[6].inputs};
+ const f=calculate('fanno',fi),pred=aiExperiment(f,load('fanno'),{rawInputs:fi}),fr=comparisonRows(f,pred);
+ assert.ok(fr.some(r=>r.label==='Inlet Mach M₁'&&r.exact!==r.ai));
+ assert.ok(!fr.some(r=>/^Inlet static pressure/.test(r.label)&&r.exact===r.ai));
+ assert.ok(!fr.some(r=>/^Outlet mach number$/i.test(r.label)));
+ const css=fs.readFileSync(new URL('./ai-panel.css',import.meta.url),'utf8');
+ assert.match(css,/body\[data-ai-view="compare"\] #regionTablePanel/);
+ assert.match(css,/body\[data-ai-view="compare"\] #aiSummary\{display:none!important\}/);
+ const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
+ assert.match(panel,/if\(compare\)renderComparisonDetails\(id,d,exp\);/);
+ assert.match(panel,/if\(compare\)return;\s*const primary=exp.rows\[0\]/);
+ assert.ok(fs.readFileSync(new URL('./index.html',import.meta.url),'utf8').indexOf('id="aiRegionPanel"')>fs.readFileSync(new URL('./index.html',import.meta.url),'utf8').indexOf('id="regionTablePanel"'));
+});
+
+test('Neural-only and analytical charts use the same solid stroke and the native plot interaction',async()=>{
+ const {aiPlotFamilies,aiPlotChart}=await import('./ai-plots.js');
+ const {colors,chartSVG}=await import('./graphics.js');
+ const d=run('rayleigh'),models=load('rayleigh'),exp=aiExperiment(d,models),f=aiPlotFamilies(d,exp,models)[0];
+ const n=aiPlotChart(f,'x','pressure',false),c=aiPlotChart(f,'x','pressure',true);
+ assert.equal(n.series[0].dash,undefined);assert.equal(n.series[0].color,colors[0]);
+ assert.equal(c.series[0].color,colors[0]);assert.equal(c.series[1].dash,'6 4');
+ assert.equal(n.markers[0].name,'Inlet');assert.equal(n.markers[1].name,'Outlet');
+ assert.deepEqual(n.series[0].points,c.series[1].points);
+ assert.match(chartSVG(n).svg,/viewBox="0 0 640 266"/);
+ const style=fs.readFileSync(new URL('./style.css',import.meta.url),'utf8');
+ assert.match(style,/:is\(#chart,#aiBottomChart\)\{padding-inline:6px\}/);
+ assert.match(style,/:is\(#plotXAxisLabel,#plotYAxisLabel,#aiPlotXLabel,#aiPlotYLabel\)/);
+ const app=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
+ assert.match(app,/bindChartProbe:\(axis,root,data,box\)=>bindProbe\(axis,root,data,'ai-plot-',box\)/);
 });

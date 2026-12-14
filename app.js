@@ -1,4 +1,4 @@
-import {createAIView} from './ai-panel.js?v=20261215-rayleigh-guide';
+import {createAIView} from './ai-panel.js?v=20261215-ai-compare-clean';
 import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-ai-problems-2';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js?v=20261214-sciml-more-modes';
@@ -356,7 +356,7 @@ let acceptedAIInputs=null;
 const aiGasPolicy=createAIGasPolicy();
 const aiInputPolicy=createAIInputPolicy(experimentDefaults);
 const worker=new Worker(new URL('./worker.js?v=20261214-sciml-more-modes',import.meta.url),{type:'module'});
-const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();},loadPreset:lab=>{
+const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,bindChartProbe:(axis,root,data,box)=>bindProbe(axis,root,data,'ai-plot-',box),onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();},loadPreset:lab=>{
  if(lab!==id)return;
  stopSweep();clearTimeout(timer);sweepFinished=false;sweepPositioned=false;
  const base=defaults(id),common={fluid:'Air',gamma:1.4,R:287,bookExample:''};
@@ -2096,9 +2096,10 @@ function bindProbePointer(target,box,inspect,hide){
  target.onpointermove=read;target.onpointerdown=read;target.onpointercancel=dismiss;
  target.onpointerleave=e=>{if(e.pointerType!=='touch')dismiss();};
 }
-function bindProbe(a,root=$('chart'),data=displayedChart){
- const local=k=>root.querySelector('[id="'+k+'"]');
- const hit=local('chartHit'),svg=hit?.ownerSVGElement,box=$('chartProbe');box.hidden=true;if(!hit||!a)return;
+function bindProbe(a,root=$('chart'),data=displayedChart,prefix='',box=$('chartProbe')){
+ clearTouchProbe(box);
+ const local=k=>root.querySelector('[id="'+prefix+k+'"]');
+ const hit=local('chartHit'),svg=hit?.ownerSVGElement;box.hidden=true;if(!hit||!a)return;
  const hide=()=>{
   box.hidden=true;local('cursorLine')?.setAttribute('opacity','0');local('cursorPoint')?.setAttribute('opacity','0');
  };
