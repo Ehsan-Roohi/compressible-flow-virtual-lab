@@ -38,7 +38,7 @@ export function createAIView({getLab,getCurrent,unitView,loadPreset}){
  function unit(unit){return unitView.label(unit??'')??'';}
  const title=(text)=>'<div class="card-head"><h2>'+esc(text)+'</h2></div>';
  function table(rows,compare){
-  const headings=['Property',...(compare?['Analytical reference']:[]),'Neural / hybrid prediction',...(compare?['Absolute error','Relative error']:[])];
+  const headings=['Property',...(compare?['Analytical']:[]),'AI prediction',...(compare?['Abs. error','Rel. error']:[])];
   return '<div class="region-table-scroll" tabindex="0" role="region" aria-label="Neural surrogate results"><table class="region-table ai-table"><thead><tr>'+headings.map(t=>'<th scope="col">'+esc(t)+'</th>').join('')+'</tr></thead><tbody>'+
    rows.map(r=>{
     const u=unit(r.unit),e=unitView.value(r.exact,r.unit),a=unitView.value(r.ai,r.unit);
@@ -72,6 +72,7 @@ export function createAIView({getLab,getCurrent,unitView,loadPreset}){
    const svg=rendered.svg.replace(/id="([^"]+)"/g,(_,name)=>'id="ai-'+name+'"').replace(/url\(#([^)]*)\)/g,(_,name)=>'url(#ai-'+name+')');
    panel.innerHTML=title(exp.title)+controls(id,exp)+
     '<p class="ai-note">Shared inputs · '+esc(exp.bounds)+'</p>'+
+    '<p class="ai-note ai-model-input"><strong>Model inputs:</strong> '+exp.inputs.map(r=>esc(r.label)+' = '+esc(display(r.exact,r.unit))+(unit(r.unit)?' '+esc(unit(r.unit)):'')).join(' · ')+'</p>'+
     (exp.warning?'<p class="ai-warning" role="status">'+esc(exp.warning)+'</p>':'')+
     '<p class="ai-note">'+esc(exp.note)+'</p>'+table(exp.rows,compare)+
     '<div class="ai-chart">'+svg+'</div><div class="ai-legend">'+rendered.legend+'</div>'+sourceLink()+

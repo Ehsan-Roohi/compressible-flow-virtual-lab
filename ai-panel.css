@@ -20,3 +20,7 @@
 .ai-summary-table{width:calc(100% - 28px);margin:4px 14px 10px;border-collapse:collapse}
 .ai-summary-table th,.ai-summary-table td{padding:6px 4px;border-bottom:1px solid var(--line);font-size:.88rem;vertical-align:top}
 .ai-summary-table th{text-align:left;font-weight:500}.ai-summary-table td{text-align:right;font-variant-numeric:tabular-nums}
+
+.ai-table th{white-space:normal;line-height:1.3}
+.ai-table :is(th,td){padding-inline:5px}
+.ai-model-input{color:var(--ink)}

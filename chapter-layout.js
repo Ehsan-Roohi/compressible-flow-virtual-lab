@@ -8,6 +8,7 @@ const sceneCard = scene.closest('.scene-card');
 const chartCard = byId('chart').closest('.chart-card');
 const results = byId('resultsTitle').closest('.results');
 const examples = byId('examplesPanel');
+const aiSummary = byId('aiSummary');
 const calculatorTable = byId('calculatorTablePanel');
 const sweep = byId('nozzleSweep');
 const sweepDetails = byId('sweepDetails');
@@ -83,7 +84,10 @@ function updateLayout() {
   const active = document.activeElement;
   restoreChapterControls();
   closeMenu();
-  if (results.previousElementSibling !== examples) examples.after(results);
+  // Keep the optional AI validation beside the main input/AI comparison views.
+  if (aiSummary && aiSummary.previousElementSibling !== examples) examples.after(aiSummary);
+  const resultAnchor = aiSummary ?? examples;
+  if (results.previousElementSibling !== resultAnchor) resultAnchor.after(results);
   if (lab === 'foundations') {
     if (calculatorTable.parentElement !== visual) chartCard.before(calculatorTable);
   } else {
