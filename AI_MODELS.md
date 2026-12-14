@@ -37,9 +37,19 @@ guaranteed.
 
 ## Validity and UI
 
-- Rayleigh and Fanno: single fixed-inlet constant-area ducts; direct sonic
-  ratios and branch-specific inverse models. Gamma is 1.4 and Mach range 0.2–5.
-  The exact sonic endpoint is imposed; near-sonic inversion can be sensitive.
+- Rayleigh: single constant-area duct, including known inlet Mach and heat
+  (or outlet stagnation temperature), known outlet Mach and heat with an unknown
+  inlet Mach, two prescribed Mach numbers (including sonic outlet), and inlet
+  Mach with prescribed outlet static pressure. The latter case inverts the
+  trained forward pressure curve numerically on the selected Mach branch. The
+  two-Mach case uses learned ratios to reconstruct properties and heat. The same
+  three exported Rayleigh networks are used; no additional training is needed.
+  Inferred inlet Mach uses the original specified outlet and thermal data, not
+  the inlet Mach already obtained by the reference solver.
+- Fanno: single fixed-inlet constant-area ducts with specified friction length,
+  and direct sonic ratios. Both duct benchmarks use gamma 1.4 and Mach 0.2–5.
+  Exact sonic endpoints are imposed; near-sonic inversion can be sensitive.
+  Coupled systems and reservoir-fed or adjusted-inlet cases remain analytical.
 - Oblique: planar attached compression ramp; inverse domain Mach 1.25–8 and
   normalized turning angle 0.02–0.96. Direct plot uses the hard endpoint envelope.
 - Nozzle: only canonical internal normal shocks in C–D laboratory geometries,
@@ -50,5 +60,8 @@ guaranteed.
 - Exact output bounds do not guarantee all physical identities. The panel
   reports closure residuals and approximate predictions separately from the
   reference. The displayed analytical results elsewhere on the page are unchanged.
+- Neural Network and Compare Methods list only curated compatible examples;
+  the complete original example menu and its numbering remain in Analytical.
+  The nozzle has a separate canonical internal-shock benchmark example.
 - Classical interpolation, user training, and timing studies are subsequent
   phases, not included here.

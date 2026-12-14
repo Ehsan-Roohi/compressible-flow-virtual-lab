@@ -26,7 +26,7 @@ test('Bent geometry allows an off-center bend and rejects invalid height or posi
 test('Airfoil example dropdown loads the flat plate, connected plate and triangular airfoil',()=>{
  const source=readFileSync(new URL('./app.js',import.meta.url),'utf8'),start=source.indexOf('function renderExamples(){'),end=source.indexOf('\nfunction knownRayleighData',start),elements=new Map();
  const $=id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);};let solves=0;
- const context=vm.createContext({frictionHTML,setCoefficientText:(el,text)=>{el.textContent=text;},unitView:createUnitView(),$,inputDefinitions,structuredClone,updateExampleSelection:undefined,id:'airfoil',inputs:defaults('airfoil'),defaults,presetSegments,chapter6BookExamples,stopSweep(){},renderInputs(){},solve(){solves++;},sweepFinished:false,sweepPositioned:false,request:0,timer:undefined,clearTimeout(){}});
+ const context=vm.createContext({aiView:{mode:()=>'analytical'},frictionHTML,setCoefficientText:(el,text)=>{el.textContent=text;},unitView:createUnitView(),$,inputDefinitions,structuredClone,updateExampleSelection:undefined,id:'airfoil',inputs:defaults('airfoil'),defaults,presetSegments,chapter6BookExamples,stopSweep(){},renderInputs(){},solve(){solves++;},sweepFinished:false,sweepPositioned:false,request:0,timer:undefined,clearTimeout(){}});
  context.addDataExport=()=>{};
  vm.runInContext(source.slice(source.indexOf('const chapter9TriangleGeometry='),source.indexOf('\nfunction chapter6WallDefaults')),context);
  vm.runInContext(source.slice(start,end),context);context.renderExamples();

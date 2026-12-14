@@ -92,26 +92,115 @@ const properties=[['Mach number','M','',1],['Static pressure','p','kPa',1000],['
 function pairStates(a,b){return properties.map(([label,k,unit,s])=>val(label,a[k]/s,b[k]/s,unit));}
 const fmtBranch=branch=>branch==='subsonic'?'Subsonic':'Supersonic';
 
-function ductExperiment(d,models,task,property){
+// Rayleigh uses the same trained forward and branch-inverse models for all
+// single-duct data formulations. The raw UI mode matters: the analytical
+// solver normalizes a known-outlet inverse case to "Outlet Mach".
+const rayleighInletUnknown=raw=>['Heat transfer + Outlet Mach','Outlet Mach + stagnation temperatures'].includes(raw.rayleighInput);
+const rayleighForwardMode=mode=>['Outlet Mach','Outlet pressure','Sonic outlet'].includes(mode);
+const rayForward=(M,models)=>M===1?ratios('rayleigh',1):forwardDuct('rayleigh',M,models);
+const branchOf=M=>M<1?'subsonic':M>1?'supersonic':null;
+function rayleighPredictedOutlet(s1,M2,models,R){
+ const f1=rayForward(s1.M,models),f2=rayForward(M2,models);
+ return p.state(M2,s1.T*f2.T/f1.T,s1.p*f2.p/f1.p,G,R);
+}
+function pressureMachFromSurrogate(s1,p2,models){
+ assert(p2>0&&Number.isFinite(p2),'Outlet pressure must be positive.');
+ if(Math.abs(p2-s1.p)<=1e-10*Math.max(1,s1.p))return s1.M;
+ // The prescribed physical sonic-pressure boundary is exact; no model
+ // evaluation is needed to recognize it.
+ const critical=s1.p/ratios('rayleigh',s1.M).p;
+ if(Math.abs(p2-critical)<=1e-10*Math.max(1,critical))return 1;
+ const branch=branchOf(s1.M);assert(branch,'A sonic inlet requires an explicitly valid branch.');
+ const [lo0,hi0]=branch==='subsonic'?[.2,1]:[1,5];
+ const target=p2/s1.p*rayForward(s1.M,models).p;
+ // Solve the *learned forward pressure ratio*, not the exact Rayleigh inverse.
+ // Search the bounded branch for the crossing. The endpoint constraint at
+ // M=1 is exact, but the interior network need not be exactly monotone.
+ const residual=M=>rayForward(M,models).p-target;
+ const grid=p.linspace(lo0,hi0,180),brackets=[];
+ for(let i=0;i<grid.length-1;i++){
+  const a=grid[i],b=grid[i+1],fa=residual(a),fb=residual(b);
+  if(Math.abs(fa)<1e-13)return a;
+  if(fa*fb<0)brackets.push([a,b,fa]);
+ }
+ if(Math.abs(residual(hi0))<1e-13)return hi0;
+ assert(brackets.length===1,'The learned pressure curve does not provide a unique bracketed solution inside the supported Mach branch. Use the analytical reference.');
+ let [lo,hi,flo]=brackets[0];
+ for(let i=0;i<70;i++){const mid=(lo+hi)/2,f=residual(mid);if(Math.abs(f)<1e-13)return mid;if(f*flo<=0)hi=mid;else{lo=mid;flo=f;}}
+ const M=(lo+hi)/2;
+ assert(Math.abs(residual(M))<1e-8,'The learned pressure curve cannot match the requested outlet pressure near the sonic boundary.');
+ return M;
+}
+function rayleighInletExperiment(d,models,raw){
+ const r=d.result,R=d.gas.R,cp=d.gas.cp,M2=raw.targetMach,T01=raw.inletT0;
+ const T02=raw.rayleighInput==='Heat transfer + Outlet Mach'?T01+raw.q*1000/cp:raw.outletT0;
+ assert(between(M2,.2,5)&&T01>0&&T02>0,'The known outlet Mach and stagnation temperatures must lie within the supported physical domain (0.2 ≤ M ≤ 5).');
+ const branch=branchOf(M2)??(raw.inletBranch==='Supersonic'?'supersonic':'subsonic');
+ const Tstar=T02/ratios('rayleigh',M2).T0,theta=T01/Tstar;
+ const M1=Math.abs(T02-T01)<=1e-12?M2:inverseDuct('rayleigh',theta,branch,models);
+ const T1=T01/p.isentropic(M1,G).T0T;
+ // A specified inlet stagnation pressure must be converted using the
+ // predicted inlet Mach, never the analytically fitted inlet Mach.
+ const p1=raw.p1*1000/(raw.inletPressureType==='Stagnation pressure'?p.isentropic(M1,G).p0p:1);
+ const a=p.state(M1,T1,p1,G,R),f1=ratios('rayleigh',M1),f2=ratios('rayleigh',M2);
+ const b=p.state(M2,T1*f2.T/f1.T,p1*f2.p/f1.p,G,R);
+ const q=(T02-T01)*cp/1000,points=r.longitudinal??[{x:0,state:r.s1},{x:1,state:r.s2}];
+ const predictAt=x=>x===0?M1:x===1?M2:q===0?M2:inverseDuct('rayleigh',(T01+x*(T02-T01))/Tstar,branch,models);
+ const correct=q>=0?Math.abs(M1-1)+EPS>=Math.abs(M2-1):Math.abs(M1-1)<=Math.abs(M2-1)+EPS;
+ return {title:'Inverse prediction · unknown inlet Mach',task:'Inverse',modelKey:'Rayleigh inverse',
+  inputs:[val('Known outlet Mach M₂',M2,M2),val('Target T₀₁/T₀*',theta,theta)],
+  rows:[val('Inlet Mach M₁',r.s1.M,a.M),val('Inlet static temperature T₁',r.s1.T,a.T,'K'),val('Inlet static pressure p₁',r.s1.p/1000,a.p/1000,'kPa'),
+   ...pairStates(r.s2,b).map(row=>({...row,label:'Outlet '+row.label.toLowerCase()})),val('Heat transfer',q,(b.T0-a.T0)*cp/1000,'kJ/kg')],
+  residuals:[{label:'Inlet stagnation-temperature ratio closure',value:Math.abs(ratios('rayleigh',M1).T0-theta)},{label:'Heat transfer closure',value:Math.abs((b.T0-a.T0)*cp/1000-q),unit:'kJ/kg'}],
+  chart:curve('Axial Mach distribution','Position x/L','Mach number M',points.map(z=>[z.x,z.state.M]),points.map(z=>[z.x,predictAt(z.x)])),
+  warning:!correct?'Predicted inlet and outlet do not follow the physical heating/cooling direction. Prefer the analytical reference.':(Math.abs(M1-1)<.02&&M1!==1?'Near-sonic inversion is sensitive.':''),
+  note:'The known outlet Mach and stagnation temperatures determine T₀*. The branch-specific neural inverse predicts the unknown inlet Mach independently of the analytical inlet. Outlet properties are reconstructed with the classical ratios; the heat-transfer closure exposes the finite model error.',
+  bounds:'0.2 ≤ M ≤ 5; branch: '+fmtBranch(branch)+'; γ = 1.4.'};
+}
+function rayleighKnownOutletExperiment(d,models,mode){
+ const x=d.inputs,r=d.result,s1=r.s1,R=d.gas.R,cp=d.gas.cp;
+ const pressureMode=mode==='Outlet pressure',M2=pressureMode?pressureMachFromSurrogate(s1,x.targetPressure*1000,models):mode==='Sonic outlet'?1:x.targetMach;
+ assert(between(M2,.2,5),'The outlet Mach number is outside the model range 0.2–5.');
+ assert((s1.M-1)*(M2-1)>=-EPS,'Shock-free Rayleigh flow cannot cross the sonic state.');
+ const b=rayleighPredictedOutlet(s1,M2,models,R),q=cp*(b.T0-s1.T0)/1000;
+ const fn=m=>ratios('rayleigh',m),f1=fn(s1.M),exact=m=>cp*(s1.T*fn(m).T/f1.T*p.isentropic(m,G).T0T-s1.T0)/1000;
+ const learned=m=>cp*(rayleighPredictedOutlet(s1,m,models,R).T0-s1.T0)/1000;
+ const range=s1.M<=1?[.2,1]:[1,5],ms=p.linspace(...range,180),checks=p.conservation(s1,b,G,R,q*1000);
+ const residuals=[{label:'Mass-flux relative residual',value:checks.mass},{label:'Momentum-flux relative residual',value:checks.momentum}];
+ if(pressureMode)residuals.unshift({label:'Specified outlet pressure closure',value:Math.abs(b.p/1000-x.targetPressure),unit:'kPa'});
+ return {title:pressureMode?'Learned pressure inversion · single duct':'Forward prediction · specified outlet Mach',task:pressureMode?'Numerical inversion of forward network':'Forward',modelKey:'Rayleigh forward',
+  inputs:[val('Inlet Mach M₁',s1.M,s1.M),pressureMode?val('Specified outlet pressure p₂',x.targetPressure,x.targetPressure,'kPa'):val('Specified outlet Mach M₂',M2,M2)],
+  rows:[...(pressureMode?pairStates(r.s2,b):[val('Heat transfer',r.heatAdded,q,'kJ/kg'),...pairStates(r.s2,b)]),...(pressureMode?[val('Heat transfer',r.heatAdded,q,'kJ/kg')]:[])],
+  residuals,
+  chart:curve('Heat transfer versus outlet Mach','Outlet Mach number M₂','Heat transfer q (kJ/kg)',ms.map(m=>[m,exact(m)]),ms.map(m=>[m,learned(m)])),
+  note:(pressureMode?'The unknown outlet Mach is found by bracketed numerical inversion of the trained forward pressure-ratio model. ':M2===1?'The prescribed sonic endpoint M₂ = 1 is imposed exactly. ':'Both Mach numbers are prescribed, so no Mach inversion is needed. ')+
+   'The direct network supplies pressure and static-temperature ratios; other properties are reconstructed from these and the Mach number. The heat transfer is calculated from the reconstructed stagnation temperatures. The direct model is approximate; mass and momentum residuals are reported.',
+  bounds:'0.2 ≤ M ≤ 5; γ = 1.4; one shock-free Mach branch.'};
+}
+function ductExperiment(d,models,task,property,raw=d.inputs){
  const kind=d.id,x=d.inputs,r=d.result,fn=m=>ratios(kind,m),gamma=d.gas.gamma;
  assert(!r.ductSystem&&!r.inletAdjustment&&(x.ductProblem??'Single duct')==='Single duct'&&r.s1,
-  'This benchmark covers a single constant-area duct with a fixed inlet; coupled or adjusted-inlet cases remain analytical.');
+  'This benchmark covers a single constant-area duct; coupled or adjusted-inlet cases remain analytical.');
  const s1=r.s1,branch=s1.M<1?'subsonic':s1.M>1?'supersonic':null;
- assert(between(s1.M,.2,5),'The inlet Mach number is outside the model range 0.2–5.');
+ const inletUnknown=kind==='rayleigh'&&rayleighInletUnknown(raw);
+ const knownMach=inletUnknown?raw.targetMach:s1.M;
+ assert(between(knownMach,.2,5),'The prescribed Mach number is outside the model range 0.2–5.');
  const fwdKeys=kind==='rayleigh'?rayKeys:fannoKeys;
  if(task==='forward'){
-  const exact=fn(s1.M),pred=forwardDuct(kind,s1.M,models);
+  const exact=fn(knownMach),pred=forwardDuct(kind,knownMach,models);
   const key=fwdKeys.includes(property)?property:'p',ms=p.linspace(.2,5,180);
   return {title:'Forward prediction · sonic property ratios',task:'Forward',modelKey:kind==='rayleigh'?'Rayleigh forward':'Fanno forward',
-   inputs:[val('Inlet Mach M',s1.M,s1.M)],rows:fwdKeys.map(k=>val(ratioLabels[k],exact[k],pred[k])),
+   inputs:[val(inletUnknown?'Known outlet Mach M₂':'Inlet Mach M₁',knownMach,knownMach)],rows:fwdKeys.map(k=>val(ratioLabels[k],exact[k],pred[k])),
    choices:fwdKeys.map(k=>[k,ratioLabels[k]]),chart:curve('Property ratio versus Mach','Mach number M',ratioLabels[key],ms.map(m=>[m,fn(m)[key]]),ms.map(m=>[m,forwardDuct(kind,m,models)[key]])),
-   note:'Direct network outputs are approximations, not an independently conservative thermodynamic solution. For physically linked outlet properties, select Inverse / duct solution.',
+   note:'Direct network outputs are approximations, not an independently conservative thermodynamic solution. For physically linked outlet properties, select the duct solution.',
    bounds:'0.2 ≤ M ≤ 5; γ = 1.4.'};
  }
  assert(r.s2,'No accepted steady duct outlet for these inputs.');
- if(kind==='rayleigh')assert(['Heat transfer','Heat transfer + Inlet Mach','Inlet Mach + outlet stagnation temperature'].includes(x.rayleighInput??'Heat transfer'),
-  'Select Heat transfer + Inlet Mach or Inlet Mach + outlet stagnation temperature to predict an unknown outlet Mach. Forward ratios remain available.');
- else assert((x.fannoInput??'Friction length')==='Friction length','Select Friction length to predict the unknown outlet Mach. Forward ratios remain available.');
+ if(kind==='rayleigh'){
+  if(inletUnknown)return rayleighInletExperiment(d,models,raw);
+  if(rayleighForwardMode(x.rayleighInput))return rayleighKnownOutletExperiment(d,models,x.rayleighInput);
+  assert(['Heat transfer','Heat transfer + Inlet Mach','Inlet Mach + outlet stagnation temperature'].includes(x.rayleighInput??'Heat transfer'),'Select a supported Rayleigh single-duct input formulation.');
+ }else assert((x.fannoInput??'Friction length')==='Friction length','Select Friction length to predict the unknown outlet Mach. Forward ratios remain available.');
  const input=kind==='rayleigh'?r.heatAdded*1000:x.lambda;
  assert(Number.isFinite(input),'Heat transfer or friction length is not available.');
  assert(branch||Math.abs(input)<EPS,'A sonic inlet requires a defined branch.');
@@ -191,11 +280,11 @@ function tubeExperiment(d,models){
    (!['Chamber pressures','Initial pressure ratio p₄/p₁'].includes(x.tubeInput)?' For the selected inverse input mode, this comparison replays the chamber pressures reconstructed by the reference solver.':''),
   bounds:'1.5 ≤ p₄/p₁ ≤ 300; 0.5 ≤ T₄/T₁ ≤ 2; equal gas properties, γ = 1.4, initially at rest.'};
 }
-export function aiExperiment(d,models,{task='inverse',property='p'}={}){
+export function aiExperiment(d,models,{task='inverse',property='p',rawInputs=d?.inputs}={}){
  assert(d&&aiLabs.includes(d.id),'Choose a supported analytical experiment.');
  assert(Math.abs(d.gas.gamma-G)<EPS,'The published benchmark uses constant γ = 1.4. Other gases remain available via the analytical solver.');
  let exp;
- if(['rayleigh','fanno'].includes(d.id))exp=ductExperiment(d,models,task,property);
+ if(['rayleigh','fanno'].includes(d.id))exp=ductExperiment(d,models,task,property,rawInputs);
  else if(['wall','oblique'].includes(d.id))exp=obliqueExperiment(d,models);
  else if(d.id==='nozzle')exp=nozzleExperiment(d,models);
  else exp=tubeExperiment(d,models);

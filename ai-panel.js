@@ -1,5 +1,5 @@
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261214-sciml-v1';
+import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261214-sciml-rayleigh-modes';
 import {formatResult} from './display-precision.js';
 import {chartSVG} from './graphics.js?v=20261212-collision-contour-kpa';
 const names={rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
@@ -8,7 +8,7 @@ const fmt=n=>Number.isFinite(n)?formatResult(n):'—';
 const error=(a,b)=>Math.abs(a-b);
 const pct=(a,b)=>Math.abs(a)>1e-12?fmt(100*error(a,b)/Math.abs(a))+'%':'—';
 
-export function createAIView({getLab,getCurrent,unitView,loadPreset}){
+export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset,onModeChange}){
  const tabs=document.getElementById('aiMethodTabs'),panel=document.getElementById('aiPanel'),summary=document.getElementById('aiSummary');
  const modes=new Map(),tasks=new Map(),properties=new Map();
  let generation=0;
@@ -24,7 +24,7 @@ export function createAIView({getLab,getCurrent,unitView,loadPreset}){
  }
  function controls(id,exp){
   const duct=['rayleigh','fanno'].includes(id),task=tasks.get(id)??'inverse',property=properties.get(id)??'p';
-  return '<div class="ai-controls">'+(duct?'<label>Neural task<select id="aiTask"><option value="inverse" '+(task==='inverse'?'selected':'')+'>Inverse · duct solution</option><option value="forward" '+(task==='forward'?'selected':'')+'>Forward · sonic ratios</option></select></label>':'')+
+  return '<div class="ai-controls">'+(duct?'<label>Neural task<select id="aiTask"><option value="inverse" '+(task==='inverse'?'selected':'')+'>'+(id==='rayleigh'?'Duct solution · known data':'Inverse · duct solution')+'</option><option value="forward" '+(task==='forward'?'selected':'')+'>Forward · sonic ratios</option></select></label>':'')+
    (exp?.choices?'<label>Plot property<select id="aiProperty">'+exp.choices.map(([key,label])=>'<option value="'+esc(key)+'" '+(key===property?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>':'')+
    '<button type="button" id="aiBenchmarkCase" class="text-btn">Load AI benchmark case</button></div>';
  }
@@ -50,7 +50,7 @@ export function createAIView({getLab,getCurrent,unitView,loadPreset}){
   return '<p class="ai-note">Model source: <a href="https://github.com/Ehsan-Roohi/GasDynamicsSciML" target="_blank" rel="noopener">GasDynBench</a> · <a href="https://doi.org/10.1016/j.aitf.2026.100054" target="_blank" rel="noopener">paper</a> · <a href="./guide.html#scientific-ml">Model limits</a>. Offline-trained weights; all inference runs in your browser.</p>';
  }
  async function render(){
-  const token=++generation,id=getLab(),selected=mode(id),d=getCurrent();
+  const token=++generation,id=getLab(),selected=mode(id),d=getCurrent(),rawInputs=getRawInputs?{...getRawInputs()}:d?.inputs;
   updateTabs();
   if(!aiLabs.includes(id)||selected==='analytical'){
    panel.hidden=true;summary.hidden=true;panel.replaceChildren();summary.replaceChildren();return;
@@ -62,7 +62,7 @@ export function createAIView({getLab,getCurrent,unitView,loadPreset}){
   if(!d||d.id!==id)return;
   try{
    const models=await loadAIModels(id);if(token!==generation)return;
-   const exp=aiExperiment(d,models,{task:tasks.get(id),property:properties.get(id)});
+   const exp=aiExperiment(d,models,{task:tasks.get(id),property:properties.get(id),rawInputs});
    if(token!==generation)return;
    const compare=selected==='compare';
    let chart={...exp.chart,series:compare?exp.chart.series:exp.chart.series.filter(s=>s.name==='Neural surrogate')};
@@ -87,7 +87,7 @@ export function createAIView({getLab,getCurrent,unitView,loadPreset}){
      diag('Relative error',pct(primary.exact,primary.ai))+
      (exp.residuals??[]).map(r=>diag(r.label,display(r.value,r.unit),unit(r.unit))).join('')+
      '</tbody></table>'+
-     (metric?'<p class="ai-note">Independent blind-grid evaluation · exported model</p><table class="ai-summary-table"><tbody>'+
+     (metric?'<p class="ai-note">Underlying network · independent blind-grid evaluation</p><table class="ai-summary-table"><tbody>'+
        diag('Relative L₂ error',fmt(metric.rel_l2*100)+'%')+diag('Relative L∞ norm',fmt(metric.rel_linf*100)+'%')+
        diag('Mean absolute error',fmt(metric.mae))+diag('Maximum absolute error',fmt(metric.max_abs))+
        '</tbody></table><p class="ai-note">Norms are over the blind test grid, not worst pointwise relative error. Angular benchmark errors are in radians.</p>':'')+
@@ -99,6 +99,6 @@ export function createAIView({getLab,getCurrent,unitView,loadPreset}){
    renderControls(id);
   }
  }
- tabs.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{modes.set(getLab(),b.dataset.aiMethod);render();}));
- return {render,updateTabs};
+ tabs.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{modes.set(getLab(),b.dataset.aiMethod);onModeChange?.();render();}));
+ return {render,updateTabs,mode};
 }

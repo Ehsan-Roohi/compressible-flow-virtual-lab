@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {calculate, defaults, inputDefinitions} from './labs.js';
 import {rayleighBookInputs} from './rayleigh-book.js';
+import {aiExampleAllowed} from './ai-examples.js';
 import {reservoirExamples} from './reservoir-examples.js';
 import {fannoRayleighPreset,fannoRayleighExample,rayleighFannoPreset,rayleighFannoExample} from './fanno-rayleigh.js';
 import {heatedFrictionPreset,heatedFrictionExample} from './heated-friction-duct.js';
@@ -12,6 +13,7 @@ test('Subsonic outlet-pressure example is the mode default, solves correctly and
  const source = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
  const elements = new Map(['examplesPanel', 'exampleSelect'].map(key => [key, {}]));
  const context = vm.createContext({
+  aiView:{mode:()=>'analytical'},aiExampleAllowed,
   $: key => elements.get(key), inputDefinitions, structuredClone,
   id: 'rayleigh', inputs: {}, updateExampleSelection: undefined,
   rayleighBookInputs, reservoirExamples, fannoRayleighPreset, fannoRayleighExample,
@@ -51,4 +53,16 @@ test('Subsonic outlet-pressure example is the mode default, solves correctly and
  elements.get('exampleSelect').onchange({target: {value: '4–8'}});
  check(context.inputs);
  assert.equal(context.defaults('rayleigh', {...selection, rayleighInput:'Outlet Mach'}).M1, 1.5);
+ for(const mode of ['neural','compare']){
+  context.aiView.mode=()=>mode;
+  context.renderExamples();
+  const filtered=elements.get('examplesPanel').innerHTML;
+  assert.match(filtered,/AI-compatible examples/);
+  assert.deepEqual([...filtered.matchAll(/<option[^>]*>Example (\d+) ·/g)].map(m=>Number(m[1])),[1,2,3,5,10]);
+  assert.match(filtered,/<option value="4–8" selected>Example 10/);
+  assert.doesNotMatch(filtered,/Fanno \+ Rayleigh|Reservoir back pressure/);
+ }
+ context.aiView.mode=()=>'analytical';
+ context.renderExamples();
+ assert.equal(elements.get('examplesPanel').innerHTML,menu);
 });

@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {calculate,defaults} from './labs.js';
 import {chapter6BookExamples} from './chapter6-book.js';
+import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js';
+import {fannoExamples} from './fanno-examples.js';
+import {rayleighBookInputs} from './rayleigh-book.js';
+import {nozzleExamples} from './nozzle-book.js';
 import {aiExperiment,modelNames,inverseDuct,inverseOblique,inverseNozzle,inverseTube,forwardDuct,forwardOblique} from './ai-surrogates.js';
 import {shockLimit,rayleighRatios,fannoRatios} from './physics.js';
 import {chartSVG} from './graphics.js';
@@ -69,4 +73,59 @@ test('AI modes and validation card are integrated independently of the existing 
  for(const id of ['aiMethodTabs','aiPanel','aiSummary'])assert.match(html,new RegExp('id="'+id+'"'));
  assert.match(app,/current=null;aiView\.render\(\)/);
  assert.match(app,/updatePlotChoices\(\);renderCompare\(\);aiView\.render\(\)/);
+});
+
+test('Rayleigh single duct supports known inlet, unknown inlet, prescribed outlet Mach and pressure using the same networks',()=>{
+ const models=load('rayleigh'),base={ductProblem:'Single duct',p1:100,T1:300,M1:.5};
+ const specs=[
+  [{rayleighInput:'Heat transfer + Inlet Mach',q:100},'Inverse prediction · single duct'],
+  [{rayleighInput:'Inlet Mach + outlet stagnation temperature',outletT0:400},'Inverse prediction · single duct'],
+  [{rayleighInput:'Heat transfer + Outlet Mach',targetMach:.93,inletT0:373.15,q:200.9},'Inverse prediction · unknown inlet Mach'],
+  [{rayleighInput:'Outlet Mach + stagnation temperatures',targetMach:.93,inletT0:373.15,outletT0:573.15},'Inverse prediction · unknown inlet Mach'],
+  [{rayleighInput:'Outlet Mach',M1:1.5,targetMach:3},'Forward prediction · specified outlet Mach'],
+  [{rayleighInput:'Outlet Mach',targetMach:1},'Forward prediction · specified outlet Mach'],
+  [{rayleighInput:'Outlet pressure',targetPressure:80},'Learned pressure inversion · single duct'],
+  [{rayleighInput:'Outlet pressure',targetPressure:100},'Learned pressure inversion · single duct'],
+ ];
+ for(const [spec,title] of specs){
+  const raw={...defaults('rayleigh'),...base,...spec},d=calculate('rayleigh',raw),a=aiExperiment(d,models,{rawInputs:raw});
+  assert.equal(a.title,title);
+  assert.ok(a.residuals.every(r=>Number.isFinite(r.value)&&r.value>=0));
+  const mach=a.rows.find(r=>/^(Outlet mach number|Mach number|Inlet Mach M₁)$/.test(r.label));
+  assert.ok(mach&&Math.abs(mach.ai-mach.exact)<.01,JSON.stringify(mach));
+  assert.doesNotMatch(chartSVG(a.chart).svg,/NaN|undefined|Infinity/);
+  if(spec.rayleighInput==='Outlet pressure')assert.ok(a.residuals[0].value<1e-6);
+  if(spec.targetMach===1)assert.equal(mach.ai,1);
+  if(title.includes('unknown inlet')){
+   const changed={...d,result:{...d.result,s1:{...d.result.s1,M:.6}}};
+   const independent=aiExperiment(changed,models,{rawInputs:raw});
+   assert.equal(independent.rows[0].ai,a.rows[0].ai);
+   assert.equal(aiExperiment(d,models,{rawInputs:raw,task:'forward'}).inputs[0].exact,raw.targetMach);
+  }
+ }
+});
+
+test('Curated AI examples preserve original IDs and have supported neural predictions',()=>{
+ const listed=[
+  ['rayleigh','4–1',rayleighBookInputs],
+  ['rayleigh','4–2',{rayleighInput:'Outlet Mach',M1:1.5,targetMach:3,p1:68.95,T1:300}],
+  ['rayleigh','4–3',{rayleighInput:'Heat transfer + Outlet Mach',targetMach:.93,inletT0:373.15,q:200.9,p1:101}],
+  ['rayleigh','4–5',{rayleighInput:'Heat transfer + Inlet Mach',velocityInput:'Flow speed',inletSpeed:122.5,T1:222.2,p1:68.95,q:116.3}],
+  ['rayleigh','4–8',{rayleighInput:'Outlet pressure',M1:.5,p1:100,T1:300,targetPressure:80}],
+  ['fanno','5–1',fannoExamples[0].inputs],
+  ...chapter6BookExamples.slice(0,3).map(e=>[e.lab,e.value,e.inputs]),
+  ['nozzle',aiNozzleExample.value,aiNozzleExample.inputs],
+  ['tube','7–13',{unsteadyExperiment:'Shock tube',tubeInput:'Chamber pressures',tubeDomain:'Finite tube · closed ends',p4:200,p1:5,T4:293.15,T1:298.15,finiteDriverLength:4,finiteDrivenLength:6}],
+ ];
+ for(const [id,value,preset] of listed){
+  assert.ok(aiExampleAllowed(id,value),value);
+  const raw={...defaults(id),...preset};
+  const pred=aiExperiment(calculate(id,raw),load(id),{rawInputs:raw});
+  assert.ok(pred.rows.length>=5,value);
+ }
+ for(const e of nozzleExamples)assert.equal(aiExampleAllowed('nozzle',e.value),false);
+ for(const e of fannoExamples.slice(1))assert.equal(aiExampleAllowed('fanno','5–'+e.number),false);
+ for(const e of chapter6BookExamples.slice(3))assert.equal(aiExampleAllowed(e.lab,e.value),false);
+ for(const e of ['4–4','4–7','R2 · Specified back pressure','R3 · Heat + outlet Mach','R4 · Outlet Mach + outlet pressure'])assert.equal(aiExampleAllowed('rayleigh',e),false);
+ for(const e of ['7–1','7–2','7–3','7–4','7–7','7–10','tube-helium-air','moving-normal-shock-speed'])assert.equal(aiExampleAllowed('tube',e),false);
 });

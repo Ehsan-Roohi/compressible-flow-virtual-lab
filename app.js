@@ -1,4 +1,5 @@
-import {createAIView} from './ai-panel.js?v=20261214-sciml-v2';
+import {createAIView} from './ai-panel.js?v=20261214-sciml-rayleigh-modes';
+import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261214-sciml-rayleigh-modes';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
 import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,changeCalculatorObliqueGiven,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
@@ -181,7 +182,7 @@ function defaults(id,selection={}){
  if(id==='foundations'&&selection.calculatorMode)return {...inputs,calculatorMode:selection.calculatorMode};
  if(id==='rayleigh')return rayleighModeDefaults(inputs,selection);
  if(id==='fanno')return fannoModeDefaults(inputs,selection);
- if(id==='nozzle')return nozzleModeDefaults(inputs,selection);
+ if(id==='nozzle')return selection.bookExample===aiNozzleExample.value?{...inputs,...aiNozzleExample.inputs,bookExample:aiNozzleExample.value}:nozzleModeDefaults(inputs,selection);
  if(id==='nozzle-design'){
   const preset=nozzleMocExamples.find(entry=>entry.value===selection.bookExample);
   const example=preset??nozzleMocExamples.find(entry=>entry.inputs.nozzleMocStart===selection.nozzleMocStart)??nozzleMocExamples[0];
@@ -348,8 +349,9 @@ const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
 let incompleteDecimalControl=null,deferredDraftSolve=false;
+let acceptedAIInputs=null;
 const worker=new Worker(new URL('./worker.js?v=20261212-moc-fan-guide',import.meta.url),{type:'module'});
-const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,unitView,loadPreset:lab=>{
+const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,onModeChange:()=>renderExamples(),loadPreset:lab=>{
  if(lab!==id)return;
  stopSweep();clearTimeout(timer);sweepFinished=false;sweepPositioned=false;
  const base=defaults(id),common={fluid:'Air',gamma:1.4,R:287,bookExample:''};
@@ -357,7 +359,7 @@ const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,unitView,loadPre
   rayleigh:{ductProblem:'Single duct',rayleighInput:'Heat transfer + Inlet Mach',M1:.5,T1:300,p1:100,q:100,velocityInput:'Mach number',temperatureInput:'Static temperature',inletPressureType:'Static pressure'},
   fanno:{ductProblem:'Single duct',fannoInput:'Friction length',frictionInput:'Dimensionless',M1:2,T1:300,p1:100,lambda:.2,temperatureInput:'Static temperature',inletPressureType:'Static pressure'},
   wall:{...chapter6BookExamples.find(e=>e.number===2).inputs},oblique:{M1:3,theta:20,branch:'weak'},
-  nozzle:{nozzleType:'Converging–diverging',nozzleSolve:'Specified back pressure',nozzleBackPressureInput:'Pressure ratio',areaRatio:3,backRatio:.6,p0:500,T0:300,minAreaCm2:6,nozzleView:'Internal flow',nozzlePressureType:'Stagnation pressure',nozzleTemperatureType:'Stagnation temperature'},
+  nozzle:{...aiNozzleExample.inputs,bookExample:aiNozzleExample.value},
   tube:{unsteadyExperiment:'Shock tube',tubeInput:'Chamber pressures',tubeSolutionMethod:'Nonlinear',tubeDomain:'Finite tube · closed ends',tubeInitialVelocity:0,p1:5,p4:200,T1:298.15,T4:293.15,driverGas:'Same as driven gas',finiteDriverLength:4,finiteDrivenLength:6}
  }[id];
  if(!preset)return;
@@ -1361,6 +1363,7 @@ worker.onmessage=({data})=>{
   return;
  }
  current=data.data;
+ acceptedAIInputs={...inputs};
  if(current.id==='cone'&&inputs.bodyGeometry==='Wedge'&&
     [wedgeKnownInputs.angle,wedgeKnownInputs.pressure].includes(inputs.wedgeKnownInput))inputs.M=current.result.wedge.M;
  if(current.id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)){
@@ -2641,16 +2644,16 @@ function syncRayleighHeat(){
 
 
 function renderExamples(){
- const box=$('examplesPanel');let entries=[];
+ const box=$('examplesPanel'),aiOnly=aiView.mode(id)!=='analytical';let entries=[];
  if(id==='critical-mach')entries=[{
   value:'naca-0012',label:'NACA 0012',note:'At zero angle of attack, low-speed wind-tunnel data give a minimum pressure coefficient of −0.43.',inputs:defaults(id),
  }];
- if(id==='tube')entries=tubeExamples;
+ if(id==='tube')entries=aiOnly?tubeExamples.map(e=>e.value==='7–13'?{...e,note:e.note+' AI predicts the initial incident and expansion waves only, before wall reflections. The full finite-tube response remains analytical/numerical.'}:e):tubeExamples;
  if(id==='normal')entries=[
   {value:normalBookPreset.bookExample,label:'Downstream shock state',note:'For air at M₁ = 2, p₁ = 137.9 kPa and T₁ = 277.78 K, find the downstream state, stagnation-pressure loss and entropy increase.',inputs:normalBookPreset},
   {value:'3-2',label:'Shock ratios and entropy',note:'Find the shock property ratios and entropy increase for air at M₁ = 1.8. The dimensional results use p₁ = 101 kPa and T₁ = 300 K.',inputs:{M1:1.8,p1:101,T1:300}},
  ];
- if(id==='nozzle')entries=nozzleExamples;
+ if(id==='nozzle')entries=aiOnly?[...nozzleExamples,aiNozzleExample]:nozzleExamples;
  if(id==='nozzle-design')entries=nozzleMocExamples;
  if(id==='fanno')entries=fannoExamples.map(e=>({value:'5–'+e.number,label:e.title,note:e.note,inputs:e.inputs}));
  if(id==='rayleigh'){
@@ -2720,8 +2723,8 @@ function renderExamples(){
  box.hidden=!entries.length;box.onclick=null;
  updateExampleSelection=undefined;
  if(!entries.length){box.replaceChildren();return;}
- const cases=entries.map((entry,index)=>{
-  const preset=exampleInputs(entry);
+ const cases=entries.map((entry,index)=>({...entry,originalIndex:index})).filter(entry=>!aiOnly||aiExampleAllowed(id,entry.value)).map(entry=>{
+  const index=entry.originalIndex,preset=exampleInputs(entry);
   return {...entry,preset,keys:preset?exampleInputKeys(preset):[],menuLabel:entry.numbered===false
    ?entry.label:`Example ${entry.menuNumber??index+1} · ${entry.label}`};
  });
@@ -2734,7 +2737,7 @@ function renderExamples(){
  const option=e=>`<option value="${e.value}" ${selected===e?'selected':''}>${e.menuLabel}</option>`;
  const heatedExamples=cases.filter(e=>e.menuGroup);
  const heatedOptions=heatedExamples.length?`<optgroup label="${heatedExamples[0].menuGroup}">${heatedExamples.map(option).join('')}</optgroup>`:'';
- box.innerHTML=`<div class="input-group"><div class="input-top"><label for="exampleSelect">Examples</label></div><select id="exampleSelect"><option value="" disabled ${selected?'':'selected'}>Custom case</option>${cases.filter(e=>!e.menuGroup).map(option).join('')}${heatedOptions}</select><p id="exampleNote" class="control-hint" ${selected?.note?'':'hidden'}>${selected?.note?frictionHTML(unitView.text(selected.note)):''}</p></div>`;
+ box.innerHTML=`<div class="input-group"><div class="input-top"><label for="exampleSelect">${aiOnly?'AI-compatible examples':'Examples'}</label></div><select id="exampleSelect"><option value="" disabled ${selected?'':'selected'}>Custom case</option>${cases.filter(e=>!e.menuGroup).map(option).join('')}${heatedOptions}</select><p id="exampleNote" class="control-hint" ${selected?.note?'':'hidden'}>${selected?.note?frictionHTML(unitView.text(selected.note)):''}</p></div>`;
  const select=$('exampleSelect');
  updateExampleSelection=()=>{
   const entry=selectedCase(),value=entry?.value??'';
@@ -2748,7 +2751,8 @@ function renderExamples(){
   const entry=cases.find(x=>x.value===e.target.value);if(!entry)return;
   stopSweep();sweepFinished=false;sweepPositioned=false;request++;clearTimeout(timer);
   if(entry.lab&&id!==entry.lab){openChapter6Example(entry.value);return;}
-  if(id==='nozzle')selectNozzleInputs({bookExample:entry.value});
+  if(entry.aiBenchmark)selectNozzleInputs({bookExample:entry.value});
+  else if(id==='nozzle')selectNozzleInputs({bookExample:entry.value});
   else if(entry.apply)entry.apply();
   else inputs=structuredClone(entry.preset);
   if(id==='tube')setTubeExampleView(entry.value);
@@ -2763,6 +2767,7 @@ function renderExamples(){
 function exampleInputs(entry){
  const {value,inputs:preset}=entry;
  if(entry.lab&&id!==entry.lab||entry.apply)return null;
+ if(entry.aiBenchmark)return {...experimentDefaults(id),...preset,bookExample:value};
  if(id==='nozzle')return defaults(id,{bookExample:value});
  if(id==='nozzle-design')return defaults(id,{bookExample:value,nozzleMocMethod:inputs.nozzleMocMethod,nozzleMocTarget:inputs.nozzleMocTarget});
  const base=defaults(id,preset);
