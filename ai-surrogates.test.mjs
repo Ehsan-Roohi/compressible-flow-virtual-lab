@@ -447,3 +447,16 @@ test('Entering an AI view safely switches incompatible saved cases without losin
  assert.equal(regime.nozzleBackPressureInput,'Flow regime');
  assert.ok(aiExperiment(calculate('nozzle',regime),load('nozzle'),{rawInputs:regime}).rows.length>0);
 });
+
+test('An out-of-training default shock tube opens a supported initial-wave example, preserving the analytical input',async()=>{
+ const {createAIInputPolicy}=await import('./ai-inputs.js');
+ const original={...defaults('tube'),tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,T1:300,T4:300,tubeDomain:'Finite tube · closed ends'};
+ const policy=createAIInputPolicy(defaults),ai=policy.sync('tube',original,true);
+ assert.equal(ai.bookExample,'7–13');assert.equal(ai.tubeInput,'Chamber pressures');
+ assert.equal(aiExperiment(calculate('tube',ai),load('tube'),{rawInputs:ai}).prediction.kind,'tube');
+ // Explicit edits in the AI tab are validated, not silently replaced.
+ const edited=policy.sync('tube',{...ai,tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10},true);
+ assert.equal(edited.tubeInput,'Shock pressure ratio p₂/p₁');assert.equal(edited.shockRatio,10);
+ assert.equal(policy.sync('tube',edited,false).tubeDomain,original.tubeDomain);
+ assert.equal(policy.forStorage('tube',original).shockRatio,10);
+});

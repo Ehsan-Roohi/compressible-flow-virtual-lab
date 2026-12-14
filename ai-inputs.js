@@ -4,7 +4,7 @@ import * as p from './physics.js';
 import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js';
 import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleBackPressureBranches,absoluteNozzleBackPressure} from './nozzle-back-pressure.js';
 import {fannoInletMachModes} from './duct-input.js';
-import {tubeModes} from './tube-input.js';
+import {tubeModes,resolveTubeInputs} from './tube-input.js';
 
 const regimes=[nozzleFlowRegimes.internalShock,nozzleFlowRegimes.knownShock];
 const pressureInputs=[nozzleBackPressureInputs.ratio,nozzleBackPressureInputs.absolute,nozzleBackPressureInputs.regime];
@@ -72,6 +72,14 @@ function nozzleOutsideBand(x){
   return !(ratio>=min&&ratio<=max);
  }catch{return true;}
 }
+function tubeOutsideBand(x){
+ try{
+  const resolved=resolveTubeInputs({...x,gamma:1.4,R:287,fluid:'Air',driverGas:'Same as driven gas',driverGamma:1.4,driverR:287});
+  const ratio=resolved.p4/resolved.p1,tr=resolved.T4/resolved.T1;
+  return !(ratio>=1.5&&ratio<=300&&tr>=.5&&tr<=2);
+ }catch{return true;}
+}
+const needsNewAIProblem=(id,x,entering)=>unsupportedType(id,x)||(entering&&(id==='nozzle'&&nozzleOutsideBand(x)||id==='tube'&&tubeOutsideBand(x)));
 // Fixed but irrelevant choices should not switch the physical inputs of an
 // otherwise compatible case. Restore them if the user returns to Analytical.
 function fixedOptions(id){
@@ -83,9 +91,10 @@ function fixedOptions(id){
 }
 export function normalizeAIInputs(id,x,makeDefaults,{entering=false}={}){
  if(!supported[id])return x;
- const replace=unsupportedType(id,x)||(entering&&id==='nozzle'&&nozzleOutsideBand(x));
+ const replace=needsNewAIProblem(id,x,entering);
  let output=replace?makeDefaults(id):x;
  if(replace&&id==='nozzle')output={...output,...aiNozzleExample.inputs,bookExample:aiNozzleExample.value};
+ if(replace&&id==='tube')output={...output,fluid:'Air',gamma:1.4,R:287,driverGas:'Same as driven gas',driverGamma:1.4,driverR:287,tubeInput:'Chamber pressures',tubeInitialVelocity:0,p1:5,p4:200,T1:298.15,T4:293.15,bookExample:'7–13'};
  output={...output,...fixedOptions(id)};
  if(id==='nozzle'&&!regimes.includes(output.nozzleFlowRegime))output.nozzleFlowRegime=nozzleFlowRegimes.internalShock;
  // A saved linearized comparison is not a separate neural problem.
@@ -103,7 +112,7 @@ export function createAIInputPolicy(makeDefaults){
    }
    const entering=!snapshots.has(id);
    if(entering){
-    const replace=unsupportedType(id,x)||(id==='nozzle'&&nozzleOutsideBand(x));
+    const replace=needsNewAIProblem(id,x,true);
     const keep=replace?{...x}:Object.fromEntries(Object.keys(fixedOptions(id)).filter(k=>Object.hasOwn(x,k)).map(k=>[k,x[k]]));
     snapshots.set(id,keep);
    }
