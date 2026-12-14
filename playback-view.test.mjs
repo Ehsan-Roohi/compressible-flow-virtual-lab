@@ -29,7 +29,7 @@ function setup(current={id:'fanno',result:{},scene:{}}){
  };
  for(const k of ['scene','chart','legend','chartTitle','regionTablePanel','flowRelationsPanel','trackingEventPanel','ductImageNote','ductChartNote','comparison','results','status','isentropicPanel','exportSvg'])$(k);
  const context=vm.createContext({formatInput,formatResult,setCoefficientText:(el,text)=>{el.textContent=text;},$,current,displayedChart:{title:'Accepted chart'},
-  incompleteDecimalControl:null,deferredDraftSolve:false,document:{querySelector:()=>null,createElement:tag=>new Element(tag),body},
+  aiView:{render(){ $('aiPanel').hidden=true;$('aiSummary').hidden=true;}},incompleteDecimalControl:null,deferredDraftSolve:false,document:{querySelector:()=>null,createElement:tag=>new Element(tag),body},
   fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],getSweepPlan(){return {enabled:true,min:.4,max:.9};},
   id:'fanno',request:4,solvePending:false,updateExampleSelection:undefined,inputs:{backRatio:.6},stopAnimation(){},stopSweep(){},syncSweep(){},
   pendingAirfoilScene(){return 'pending illustration';},clearTouchProbe(){},worker:{postMessage(message){posted.push(message);}},clearTimeout(){},timer:null});
@@ -61,7 +61,7 @@ test('A rejected live step hides all accepted results and clears their export st
  assert.equal(x.context.current,null);
  assert.equal(x.context.displayedChart,null);
  assert.equal(x.context.solvePending,false);
- for(const key of ['regionTablePanel','flowRelationsPanel','shockResults','flowChartPanel','comparison'])assert.ok(x.$(key).hidden,key);
+ for(const key of ['regionTablePanel','flowRelationsPanel','shockResults','flowChartPanel','comparison','aiPanel','aiSummary'])assert.ok(x.$(key).hidden,key);
  for(const key of ['exportJson','exportCsv','exportSvg','exportPng','pin'])assert.ok(x.$(key).disabled,key);
  assert.equal(x.$('chart').innerHTML,'');
  assert.equal(x.$('results').innerHTML,'');

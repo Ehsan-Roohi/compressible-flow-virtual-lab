@@ -1,0 +1,204 @@
+// Browser inference for the GasDynamicsSciML canonical, calorically-perfect-gas benchmarks.
+// Learned quantities are kept distinct from the analytical reference and reconstructed states.
+import * as p from './physics.js';
+import {tubeSimilarityProfile} from './tube-input.js';
+
+export const aiLabs=['rayleigh','fanno','wall','oblique','nozzle','tube'];
+export const aiLabKind=id=>id==='wall'?'oblique':id;
+const modelFiles={
+ rayleigh:['rayleigh-sub','rayleigh-sup','rayleigh-forward'],
+ fanno:['fanno-sub','fanno-sup','fanno-forward'],
+ oblique:['oblique-inverse','oblique-forward'],
+ nozzle:['nozzle-inverse'],tube:['tube-inverse'],
+};
+export const modelNames=id=>modelFiles[aiLabKind(id)]??[];
+export const modelVersion='20261214-sciml-v1';
+const loaded=new Map();
+export function loadAIModel(name){
+ if(!loaded.has(name)){
+  const promise=fetch(new URL('./ai-models/'+name+'.json?v='+modelVersion,import.meta.url))
+   .then(r=>{if(!r.ok)throw Error('Model file unavailable: '+name);return r.json();})
+   .catch(e=>{loaded.delete(name);throw e;});
+  loaded.set(name,promise);
+ }
+ return loaded.get(name);
+}
+export async function loadAIModels(id){
+ const names=modelNames(id);
+ return Object.fromEntries(await Promise.all([...names,'manifest'].map(async name=>[name,await loadAIModel(name)])));
+}
+const G=1.4, EPS=1e-10;
+const between=(n,a,b)=>Number.isFinite(n)&&n>=a-EPS&&n<=b+EPS;
+const assert=(yes,message)=>{if(!yes)throw new Error(message);};
+const sigmoid=z=>z>=0?1/(1+Math.exp(-z)):Math.exp(z)/(1+Math.exp(z));
+export function mlp(model,x){
+ assert(x.length===model.inputMean.length&&x.every(Number.isFinite),'Invalid network input.');
+ let a=x.map((v,i)=>(v-model.inputMean[i])/model.inputScale[i]);
+ for(let k=0;k<model.layers.length;k++){
+  const layer=model.layers[k],last=k===model.layers.length-1;
+  a=layer.weights.map((row,j)=>{let z=layer.bias[j];for(let i=0;i<row.length;i++)z+=row[i]*a[i];return last?z:Math.tanh(z);});
+ }
+ return a.map((v,i)=>v*model.outputScale[i]+model.outputMean[i]);
+}
+const ratios=(kind,M)=>kind==='rayleigh'?p.rayleighRatios(M,G):p.fannoRatios(M,G);
+const rayKeys=['T','p','rho','u','T0','p0'],fannoKeys=['T','p','rho','p0','F'];
+const ratioLabels={T:'T/T*',p:'p/p*',rho:'ρ/ρ*',u:'u/u*',T0:'T₀/T₀*',p0:'p₀/p₀*',F:'fᴅL*/D'};
+export function forwardDuct(kind,M,models){
+ assert(between(M,.2,5),'Forward model requires 0.2 ≤ M ≤ 5.');
+ const keys=kind==='rayleigh'?rayKeys:fannoKeys,latent=mlp(models[kind+'-forward'],[M,Math.log(M),M*M]);
+ return Object.fromEntries(keys.map((key,i)=>[key,Math.exp(latent[i])*(key==='F'?(M-1)**2:1)]));
+}
+export function inverseDuct(kind,target,branch,models){
+ assert(branch==='subsonic'||branch==='supersonic','Select the physical Mach branch.');
+ const key=kind==='rayleigh'?'T0':'F',sonic=kind==='rayleigh'?1:0,edge=ratios(kind,branch==='subsonic'?.2:5)[key];
+ assert(between(target,Math.min(sonic,edge),Math.max(sonic,edge)),
+  'Target lies outside the trained Mach interval (0.2–5) on the selected branch.');
+ if(Math.abs(target-sonic)<=1e-13)return 1; // exact sonic boundary, not neural extrapolation
+ const sub=branch==='subsonic',feature=Math.sqrt(Math.max(0,kind==='rayleigh'?1-target:target));
+ const z=mlp(models[kind+(sub?'-sub':'-sup')],[feature])[0],q=sigmoid(z);
+ return sub?.2+.8*q:1+4*q;
+}
+export function inverseOblique(M,tau,models){
+ assert(between(M,1.25,8)&&between(tau,.02,.96),'Inverse shock network requires 1.25 ≤ M ≤ 8 and 0.02 ≤ θ/θmax ≤ 0.96.');
+ const mu=Math.asin(1/M),span=Math.PI/2-mu;
+ return mlp(models['oblique-inverse'],[M,tau]).map(z=>mu+span*sigmoid(z));
+}
+export function forwardOblique(M,beta,models){
+ assert(between(M,1.2,8),'Direct shock network requires 1.2 ≤ M ≤ 8.');
+ const mu=Math.asin(1/M),q=(beta-mu)/(Math.PI/2-mu);
+ assert(between(q,0,1),'Wave angle is outside the Mach-wave to normal-shock interval.');
+ if(q<=0||q>=1)return 0;
+ return q*(1-q)*Math.exp(mlp(models['oblique-forward'],[M,q])[0]);
+}
+function nozzleAt(Ae,S){
+ const m=p.machFromArea(S,'supersonic',G),n=p.normalShock(m,G),star=S/p.areaMach(n.M2,G);
+ const Me=p.machFromArea(Ae/star,'subsonic',G);
+ return {pb:n.p0/p.isentropic(Me,G).p0p,Me,loss:n.p0,m1:m,m2:n.M2};
+}
+export function inverseNozzle(Ae,pb,models){
+ assert(between(Ae,1.5,5),'The nozzle model was trained for 1.5 ≤ Aₑ/Aₜ ≤ 5.');
+ const low=nozzleAt(Ae,1+.975*(Ae-1)).pb,high=nozzleAt(Ae,1+.025*(Ae-1)).pb;
+ assert(between(pb,low,high),'Back pressure is outside the trained internal-shock band. Edge and external-wave regimes use the analytical solver.');
+ return 1+sigmoid(mlp(models['nozzle-inverse'],[Ae,pb])[0])*(Ae-1);
+}
+export function inverseTube(p4,t4,models){
+ assert(between(p4,1.5,300)&&between(t4,.5,2),'Shock-tube model requires 1.5 ≤ p₄/p₁ ≤ 300 and 0.5 ≤ T₄/T₁ ≤ 2.');
+ return 1+sigmoid(mlp(models['tube-inverse'],[Math.log(p4),Math.log(t4)])[0])*(p4-1);
+}
+const val=(label,exact,ai,unit='')=>({label,exact,ai,unit});
+const series=(name,points,color,dash)=>({name,points,color,...(dash?{dash}:{}),width:2});
+const curve=(title,xlabel,ylabel,exact,ai)=>({title,xlabel,ylabel,zeroBaseline:false,series:[series('Analytical reference',exact,'#516879'),series('Neural surrogate',ai,'#168677','6 4')]});
+const properties=[['Mach number','M','',1],['Static pressure','p','kPa',1000],['Static temperature','T','K',1],['Density','rho','kg/m³',1],['Flow speed','u','m/s',1],['Stagnation pressure','p0','kPa',1000],['Stagnation temperature','T0','K',1]];
+function pairStates(a,b){return properties.map(([label,k,unit,s])=>val(label,a[k]/s,b[k]/s,unit));}
+const fmtBranch=branch=>branch==='subsonic'?'Subsonic':'Supersonic';
+
+function ductExperiment(d,models,task,property){
+ const kind=d.id,x=d.inputs,r=d.result,fn=m=>ratios(kind,m),gamma=d.gas.gamma;
+ assert(!r.ductSystem&&!r.inletAdjustment&&(x.ductProblem??'Single duct')==='Single duct'&&r.s1,
+  'This benchmark covers a single constant-area duct with a fixed inlet; coupled or adjusted-inlet cases remain analytical.');
+ const s1=r.s1,branch=s1.M<1?'subsonic':s1.M>1?'supersonic':null;
+ assert(between(s1.M,.2,5),'The inlet Mach number is outside the model range 0.2–5.');
+ const fwdKeys=kind==='rayleigh'?rayKeys:fannoKeys;
+ if(task==='forward'){
+  const exact=fn(s1.M),pred=forwardDuct(kind,s1.M,models);
+  const key=fwdKeys.includes(property)?property:'p',ms=p.linspace(.2,5,180);
+  return {title:'Forward prediction · sonic property ratios',task:'Forward',modelKey:kind==='rayleigh'?'Rayleigh forward':'Fanno forward',
+   inputs:[val('Inlet Mach M',s1.M,s1.M)],rows:fwdKeys.map(k=>val(ratioLabels[k],exact[k],pred[k])),
+   choices:fwdKeys.map(k=>[k,ratioLabels[k]]),chart:curve('Property ratio versus Mach','Mach number M',ratioLabels[key],ms.map(m=>[m,fn(m)[key]]),ms.map(m=>[m,forwardDuct(kind,m,models)[key]])),
+   note:'Direct network outputs are approximations, not an independently conservative thermodynamic solution. For physically linked outlet properties, select Inverse / duct solution.',
+   bounds:'0.2 ≤ M ≤ 5; γ = 1.4.'};
+ }
+ assert(r.s2,'No accepted steady duct outlet for these inputs.');
+ if(kind==='rayleigh')assert(['Heat transfer','Heat transfer + Inlet Mach','Inlet Mach + outlet stagnation temperature'].includes(x.rayleighInput??'Heat transfer'),
+  'Select Heat transfer + Inlet Mach or Inlet Mach + outlet stagnation temperature to predict an unknown outlet Mach. Forward ratios remain available.');
+ else assert((x.fannoInput??'Friction length')==='Friction length','Select Friction length to predict the unknown outlet Mach. Forward ratios remain available.');
+ const input=kind==='rayleigh'?r.heatAdded*1000:x.lambda;
+ assert(Number.isFinite(input),'Heat transfer or friction length is not available.');
+ assert(branch||Math.abs(input)<EPS,'A sonic inlet requires a defined branch.');
+ const f1=fn(s1.M),cp=d.gas.cp;
+ const target=frac=>kind==='rayleigh'?(s1.T0+frac*input/cp)/(s1.T0/f1.T0):f1.F-frac*input;
+ const at=frac=>{
+  if(frac===0||input===0)return s1.M;
+  return inverseDuct(kind,target(frac),branch,models);
+ };
+ const M=at(1),f2=fn(M),s2=p.state(M,s1.T*f2.T/f1.T,s1.p*f2.p/f1.p,gamma,d.gas.R);
+ const key=kind==='rayleigh'?'T0':'F',residual=Math.abs(f2[key]-target(1));
+ const correct=kind==='fanno'||input>=0?Math.abs(M-1)<=Math.abs(s1.M-1)+EPS:Math.abs(M-1)>=Math.abs(s1.M-1)-EPS;
+ const points=r.longitudinal??[{x:0,state:s1},{x:1,state:r.s2}];
+ const sonic=M===1,identity=input===0;
+ return {title:'Inverse prediction · single duct',task:'Inverse',modelKey:kind==='rayleigh'?'Rayleigh inverse':'Fanno inverse',
+  inputs:[val('Inlet Mach M₁',s1.M,s1.M),val(kind==='rayleigh'?'Target T₀₂/T₀*':'Remaining fᴅL*/D',target(1),target(1))],
+  rows:pairStates(r.s2,s2),residuals:[{label:kind==='rayleigh'?'Stagnation-temperature ratio closure':'Friction parameter closure',value:residual}],
+  chart:curve('Axial Mach distribution','Position x/L','Mach number M',points.map(z=>[z.x,z.state.M]),points.map(z=>[z.x,at(z.x)])),
+  warning:!correct?'The predicted outlet moves in the wrong physical direction. Prefer the analytical result.':(!sonic&&Math.abs(M-1)<.02?'Near sonic limit: inverse predictions are sensitive and training samples exclude the immediate sonic neighborhood.':''),
+  note:(sonic?'The exact sonic endpoint M = 1 is imposed. ':identity?'The zero-change boundary is exact. ':'The branch-specific network predicts Mach. ')+
+   'Other outlet properties are reconstructed from the classical ratios; the displayed closure residual measures the remaining input mismatch.',
+  bounds:'0.2 ≤ M ≤ 5; branch: '+(branch?fmtBranch(branch):'Sonic')+'; γ = 1.4.'};
+}
+function obliqueExperiment(d,models){
+ const x=d.inputs,r=d.result;
+ assert(d.id==='oblique'||r.simpleCorner&&r.cornerKind==='oblique','Only the planar compression ramp is covered by the published oblique-shock networks.');
+ const M=x.M1,theta=p.rad(r.effectiveTurn??x.theta),lim=p.shockLimit(M,G),tau=theta/lim.theta;
+ const beta=inverseOblique(M,tau,models),exact=['weak','strong'].map(b=>p.obliqueShock(M,theta,G,b).beta);
+ const i=x.branch==='strong'?1:0,b=beta[i],n=p.normalShock(Math.max(1,M*Math.sin(b)),G);
+ const predTheta=p.turnAngle(M,b,G),M2=n.M2/Math.sin(b-theta);
+ const ordered=beta[0]<beta[1]&&beta[0]<=lim.beta+EPS&&beta[1]>=lim.beta-EPS;
+ const bs=p.linspace(lim.mu,Math.PI/2,160);
+ return {title:'Oblique shock · weak and strong branches',task:'Inverse',modelKey:'Oblique inverse',
+  inputs:[val('Upstream Mach M₁',M,M),val('Normalized turn θ/θmax',tau,tau)],
+  rows:[val('Weak shock angle β',p.deg(exact[0]),p.deg(beta[0]),'°'),val('Strong shock angle β',p.deg(exact[1]),p.deg(beta[1]),'°'),
+   val('Downstream Mach (selected branch)',r.M2,M2),val('Static-pressure ratio p₂/p₁',r.p,n.p),val('Static-temperature ratio T₂/T₁',r.T,n.T),val('Total-pressure recovery p₀₂/p₀₁',r.p0,n.p0)],
+  residuals:[{label:'Selected shock deflection closure',value:Math.abs(p.deg(predTheta-theta)),unit:'°'}],
+  chart:curve('Direct shock manifold · at fixed inlet Mach','Wave angle β (°)','Flow deflection θ (°)',bs.map(b=>[p.deg(b),p.deg(p.turnAngle(M,b,G))]),bs.map(b=>[p.deg(b),p.deg(forwardOblique(M,b,models))])),
+  warning:ordered?'':'Predicted branches do not lie on their expected sides of the detachment maximum. Use the analytical reference.',
+  note:'Two bounded angles come from the inverse network. Downstream ratios use normal-shock relations at the predicted angle. The plotted direct manifold is a separately trained network; the deflection residual reports inverse closure.',
+  bounds:'1.25 ≤ M₁ ≤ 8; 0.02 ≤ θ/θmax ≤ 0.96; γ = 1.4.'};
+}
+function nozzleExperiment(d,models){
+ const x=d.inputs,r=d.result;
+ assert(r.nozzleType==='cd'&&r.regime==='Internal normal shock'&&x.nozzleSolve==='Specified back pressure'&&!(x.nozzleBackPressureInput==='Flow regime'&&x.nozzleFlowRegime==='Internal normal shock · specified section'),
+  'Select a converging–diverging laboratory nozzle, specified back pressure, and an internal normal shock. Other regimes and design cases remain analytical.');
+ const Ae=r.exitAreaRatio,pb=r.backRatio,S=inverseNozzle(Ae,pb,models);
+ const a=p.nozzle({nozzleType:'cd',areaRatio:Ae,shockAreaRatio:S,p0:r.p0,T0:r.T0,minArea:r.minArea,gamma:G,R:d.gas.R});
+ return {title:'C–D nozzle · internal shock localization',task:'Inverse',modelKey:'Nozzle inverse',
+  inputs:[val('Exit-to-throat area Aₑ/Aₜ',Ae,Ae),val('Back-pressure ratio pᵦ/p₀',pb,pb)],
+  rows:[val('Shock section Aₛ/Aₜ',r.AsAt,S),val('Shock position xₛ/L',r.shockX,a.shockX),val('Exit Mach',r.Me,a.Me),val('Total-pressure recovery p₀₂/p₀₁',r.p02p01,a.p02p01),val('Exit static pressure',r.exitPressure/1000,a.exitPressure/1000,'kPa')],
+  residuals:[{label:'Back-pressure ratio closure',value:Math.abs(a.backRatio-pb)}],
+  chart:curve('Axial pressure profile','Position x/L','Static pressure p/p₀',r.points.map(z=>[z.x,z.p]),a.points.map(z=>[z.x,z.p])),
+  note:'Only the shock section is learned. The same idealized quasi-one-dimensional laboratory geometry and gas-dynamic relations reconstruct the profiles. The inferred shock may not match the imposed exit pressure exactly.',
+  bounds:'1.5 ≤ Aₑ/Aₜ ≤ 5; trained shock section lies between 2.5% and 97.5% of the area interval; γ = 1.4.'};
+}
+function tubeExperiment(d,models){
+ const x=d.inputs,r=d.result,ref=r.incident??r,driver=r.driverGas??d.gas;
+ assert(x.unsteadyExperiment==='Shock tube'&&x.tubeSolutionMethod!=='Linearized'&&ref.p2p1>1,'Only the nonlinear initial shock-tube Riemann problem is supported.');
+ assert(Math.abs(driver.gamma-G)<EPS&&Math.abs(driver.R-d.gas.R)<EPS&&Math.abs(x.tubeInitialVelocity??0)<EPS,
+  'The benchmark assumes equal gas properties (γ = 1.4, same R) and both chambers initially at rest.');
+ const pr=x.p4/x.p1,tr=x.T4/x.T1,P=inverseTube(pr,tr,models);
+ const R=d.gas.R,a1=Math.sqrt(G*R*x.T1),a4=Math.sqrt(G*R*x.T4),Ms=Math.sqrt(1+(G+1)/(2*G)*(P-1)),n=p.normalShock(Ms,G);
+ const pressure=x.p1*1000*P,T2=x.T1*n.T,T3=x.T4*(P/pr)**((G-1)/G),u2=Ms*a1*(1-1/n.rho),u3=2*a4/(G-1)*(1-(P/pr)**((G-1)/(2*G)));
+ const ai={p:pressure,p2p1:P,Ms,shockSpeed:Ms*a1,u:u2,T2,T3,rho2:pressure/(R*T2),rho3:pressure/(R*T3),a1,a4,head:-a4,tail:u3-Math.sqrt(G*R*T3),contact:u2,initialVelocity:0};
+ const sample=(state,kind)=>{
+  const read=tubeSimilarityProfile(x,state,driver),left=Math.min(ref.head,ai.head)-.12*a4,right=Math.max(ref.shockSpeed,ai.shockSpeed)+.12*a1;
+  const xs=[...p.linspace(left,right,180),...['head','tail','contact','shockSpeed'].flatMap(k=>[state[k]-1e-6,state[k]+1e-6])].sort((a,b)=>a-b);
+  return xs.map(q=>[q,kind==='temperature'?read(q).T:read(q).p/(1000*x.p1)]);
+ };
+ return {title:'Shock tube · initial waves only',task:'Inverse',modelKey:'Shock tube implicit',
+  inputs:[val('Initial pressure ratio p₄/p₁',pr,pr),val('Temperature ratio T₄/T₁',tr,tr)],
+  rows:[val('Incident shock pressure ratio p₂/p₁',ref.p2p1,P),val('Incident shock Mach',ref.Ms,Ms),val('Shock speed',ref.shockSpeed,ai.shockSpeed,'m/s'),val('Gas speed behind incident shock',ref.u,u2,'m/s'),val('Gas speed behind expansion',ref.u,u3,'m/s'),val('Post-shock temperature T₂',ref.T2,T2,'K'),val('Expanded-driver temperature T₃',ref.T3,T3,'K'),val('Contact pressure',ref.p/1000,pressure/1000,'kPa')],
+  residuals:[{label:'Contact velocity mismatch',value:Math.abs(u2-u3),unit:'m/s'}],
+  chart:curve('Initial pressure similarity profile · before reflections','Similarity coordinate x/t (m/s)','Static pressure p/p₁',sample(ref,'pressure'),sample(ai,'pressure')),
+  note:'The pressure ratio is learned. Initial wave states and trajectories are reconstructed analytically. The contact uses the shock-side velocity for the visual profile; its compatibility mismatch is reported. No reflected or piston waves are predicted by AI.'+
+   (!['Chamber pressures','Initial pressure ratio p₄/p₁'].includes(x.tubeInput)?' For the selected inverse input mode, this comparison replays the chamber pressures reconstructed by the reference solver.':''),
+  bounds:'1.5 ≤ p₄/p₁ ≤ 300; 0.5 ≤ T₄/T₁ ≤ 2; equal gas properties, γ = 1.4, initially at rest.'};
+}
+export function aiExperiment(d,models,{task='inverse',property='p'}={}){
+ assert(d&&aiLabs.includes(d.id),'Choose a supported analytical experiment.');
+ assert(Math.abs(d.gas.gamma-G)<EPS,'The published benchmark uses constant γ = 1.4. Other gases remain available via the analytical solver.');
+ let exp;
+ if(['rayleigh','fanno'].includes(d.id))exp=ductExperiment(d,models,task,property);
+ else if(['wall','oblique'].includes(d.id))exp=obliqueExperiment(d,models);
+ else if(d.id==='nozzle')exp=nozzleExperiment(d,models);
+ else exp=tubeExperiment(d,models);
+ assert(exp.rows.every(row=>Number.isFinite(row.ai)&&Number.isFinite(row.exact)),'Nonfinite surrogate output; use the reference solver.');
+ return {...exp,metrics:models.manifest?.metrics?.[exp.modelKey]};
+}

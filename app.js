@@ -1,3 +1,4 @@
+import {createAIView} from './ai-panel.js?v=20261214-sciml-v1';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
 import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,changeCalculatorObliqueGiven,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
@@ -348,6 +349,20 @@ const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
 let incompleteDecimalControl=null,deferredDraftSolve=false;
 const worker=new Worker(new URL('./worker.js?v=20261212-moc-fan-guide',import.meta.url),{type:'module'});
+const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,unitView,loadPreset:lab=>{
+ if(lab!==id)return;
+ stopSweep();clearTimeout(timer);sweepFinished=false;sweepPositioned=false;
+ const base=defaults(id),common={fluid:'Air',gamma:1.4,R:287,bookExample:''};
+ const preset={
+  rayleigh:{ductProblem:'Single duct',rayleighInput:'Heat transfer + Inlet Mach',M1:.5,T1:300,p1:100,q:100,velocityInput:'Mach number',temperatureInput:'Static temperature',inletPressureType:'Static pressure'},
+  fanno:{ductProblem:'Single duct',fannoInput:'Friction length',frictionInput:'Dimensionless',M1:2,T1:300,p1:100,lambda:.2,temperatureInput:'Static temperature',inletPressureType:'Static pressure'},
+  wall:{...chapter6BookExamples.find(e=>e.number===2).inputs},oblique:{M1:3,theta:20,branch:'weak'},
+  nozzle:{nozzleType:'Converging–diverging',nozzleSolve:'Specified back pressure',nozzleBackPressureInput:'Pressure ratio',areaRatio:3,backRatio:.6,p0:500,T0:300,minAreaCm2:6,nozzleView:'Internal flow',nozzlePressureType:'Stagnation pressure',nozzleTemperatureType:'Stagnation temperature'},
+  tube:{unsteadyExperiment:'Shock tube',tubeInput:'Chamber pressures',tubeSolutionMethod:'Nonlinear',tubeDomain:'Finite tube · closed ends',tubeInitialVelocity:0,p1:5,p4:200,T1:298.15,T4:293.15,driverGas:'Same as driven gas',finiteDriverLength:4,finiteDrivenLength:6}
+ }[id];
+ if(!preset)return;
+ inputs={...base,...common,...preset};renderInputs();solve();
+}});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -442,7 +457,7 @@ function openLab(){
  if(next==='balances'){location.hash='foundations';return;}
  if(next==='linear'){location.hash='airfoil';return;}
  if(!Object.hasOwn(labs,next)){location.hash='rayleigh';return;}
- id=next;document.body.dataset.lab=id;setChapterLayout(id);current=null;stopAnimation();inputs=defaults(id);
+ id=next;document.body.dataset.lab=id;setChapterLayout(id);current=null;aiView.render();stopAnimation();inputs=defaults(id);
  $('scene').closest('.scene-card').hidden=['critical-mach','foundations'].includes(id);
  try{
   const stored=savedLabInputs(id,localStorage);
@@ -1240,7 +1255,7 @@ function syncCalculatorMachBranch(){
 }
 function clearCurrentResult(){
  clearTouchProbe();
- current=null;
+ current=null;aiView.render();
  displayedChart=null;
  for(const key of ['fieldProbe','chartProbe','chartActions','surfacePlotToggle','tubePlotResults',
   'ductImageNote','waveKey','flowRelationsPanel','regionTablePanel','trackingEventPanel','calculatorTablePanel',
@@ -1750,7 +1765,7 @@ function renderResult(){let d=current;renderingExactResults=true;try{const coeff
   renderShockDetails(hasRampSummary||d.result.tracking||coefficientsOnly||!$('airfoilWavePanel').hidden?[]:d.shockDetails,
    {ratiosOnly:d.result.multiRamp===true||d.id==='cone'&&d.inputs.bodyGeometry==='Wedge',statesOnly:d.result.fullSystem===true});
  }
- renderBalanceDetails();displayMeasuredTable($('trackingEventPanel'));displayMeasuredTable($('regionTable'));displayMeasuredTable($('airfoilPanel'));displayMeasuredTable($('airfoilWavePanel'));displayMeasurements($('notice'),$('trackingEventPanel'),$('regionTable'),$('flowRelationsPanel'),$('airfoilPanel'),$('airfoilWavePanel'),$('shockResults'));formatOutputNumbers(...['notice','gasResultSummary','calculatorTablePanel','isentropicPanel','regionTablePanel','flowRelationsPanel','trackingEventPanel','airfoilPanel','airfoilWavePanel','shockResults','balancePanel','results','tubePlotResults'].map($));renderOutputExports();setCurrentResultActions(d);}finally{renderingExactResults=false;}if(d.scene)renderScene();updatePlotChoices();renderCompare();}
+ renderBalanceDetails();displayMeasuredTable($('trackingEventPanel'));displayMeasuredTable($('regionTable'));displayMeasuredTable($('airfoilPanel'));displayMeasuredTable($('airfoilWavePanel'));displayMeasurements($('notice'),$('trackingEventPanel'),$('regionTable'),$('flowRelationsPanel'),$('airfoilPanel'),$('airfoilWavePanel'),$('shockResults'));formatOutputNumbers(...['notice','gasResultSummary','calculatorTablePanel','isentropicPanel','regionTablePanel','flowRelationsPanel','trackingEventPanel','airfoilPanel','airfoilWavePanel','shockResults','balancePanel','results','tubePlotResults'].map($));renderOutputExports();setCurrentResultActions(d);}finally{renderingExactResults=false;}if(d.scene)renderScene();updatePlotChoices();renderCompare();aiView.render();}
 function renderWaveKey(result){
  const key=$('waveKey');
  key.hidden=!result.finiteTube;
