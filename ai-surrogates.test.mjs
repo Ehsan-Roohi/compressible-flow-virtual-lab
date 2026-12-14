@@ -301,3 +301,11 @@ test('Predicted unknown inlet and outlet states do not copy modified analytical 
   assert.deepEqual(b.prediction.stations,a.prediction.stations);
  }
 });
+
+test('Fixed surrogate chart and its plot property selector are exclusive to Compare Methods',()=>{
+ const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
+ assert.match(panel,/let comparisonPlot='';\s*if\(compare\)\{[\s\S]*?comparisonPlot='<div class="ai-chart">/);
+ assert.match(panel,/comparisonPlot\+sourceLink\(\)/);
+ assert.match(panel,/mode\(id\)==='compare'&&exp\?\.choices/);
+ assert.match(panel,/if\(!compare\)renderNeuralDetails\(id,exp\)/);
+});
