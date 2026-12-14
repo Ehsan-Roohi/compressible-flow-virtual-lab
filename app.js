@@ -1,4 +1,4 @@
-import {createAIView} from './ai-panel.js?v=20261215-ai-shared-graphics';
+import {createAIView} from './ai-panel.js?v=20261215-rayleigh-guide';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js?v=20261214-sciml-more-modes';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';

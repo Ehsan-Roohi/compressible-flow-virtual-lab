@@ -41,7 +41,7 @@ export function aiPlotFamilies(d,exp,models){
  if(['rayleigh','fanno'].includes(id)){
   if(pr.kind==='duct'){
    add('profile','Axial flow profiles',{x:position,...dimAxes,entropy},axial(r.longitudinal),axial(pr.samples),'x','pressure',
-    id==='rayleigh'?'Uniform heat transfer per unit duct length; reconstructed neural profile.':'Constant friction factor and hydraulic diameter; reconstructed neural profile.');
+    id==='rayleigh'?'Uniform heat transfer per unit duct length.':'Constant friction factor and hydraulic diameter; reconstructed neural profile.');
    add('entropy','Temperature–entropy diagram',{entropy,temperature:dimAxes.temperature},axial(r.longitudinal),axial(pr.samples),'entropy','temperature','Entropy change is relative to each method’s inlet state.');
   }
   const ms=p.linspace(.2,5,181),axes={M:axis('Mach number','Mach number M'),p:axis('Static pressure ratio','p/p*'),T:axis('Static temperature ratio','T/T*'),rho:axis('Density ratio','ρ/ρ*'),u:axis('Speed ratio','u/u*'),T0:axis('Stagnation-temperature ratio','T₀/T₀*'),p0:axis('Stagnation-pressure ratio','p₀/p₀*'),entropy:axis('Entropy deficit to sonic state','(s* − s)/R')};

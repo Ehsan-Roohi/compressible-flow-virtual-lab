@@ -353,3 +353,28 @@ test('Comparable neural and analytical plotted quantities share real units and i
   }
  }
 });
+
+test('Rayleigh concise output notes identify the actual learned quantities and link to its guide',async()=>{
+ const {rayleighOutputNote,rayleighGuideAnchor}=await import('./ai-panel.js');
+ const models=load('rayleigh');
+ const cases=[
+  [{rayleighInput:'Heat transfer + Inlet Mach',M1:3,q:300},/Only Mach is predicted/],
+  [{rayleighInput:'Heat transfer + Inlet Mach',M1:3,q:0},/endpoint Mach is imposed exactly/],
+  [{rayleighInput:'Outlet Mach',M1:1.5,targetMach:3},/Both Mach numbers are prescribed.*pressure and temperature ratios/],
+  [{rayleighInput:'Outlet pressure',M1:.5,targetPressure:80,p1:100,T1:300},/inverting the learned pressure relation/],
+ ];
+ for(const [preset,pattern] of cases){
+  const raw={...defaults('rayleigh'),...preset},d=calculate('rayleigh',raw);
+  assert.match(rayleighOutputNote(aiExperiment(d,models,{rawInputs:raw})),pattern);
+ }
+ const d=run('rayleigh');assert.match(rayleighOutputNote(aiExperiment(d,models,{task:'forward'})),/Mach is prescribed.*sonic-reference ratios/);
+ assert.equal(rayleighGuideAnchor,'./guide.html#scientific-ml-rayleigh');
+ const guide=fs.readFileSync(new URL('./guide.html',import.meta.url),'utf8');
+ const section=guide.split('<section id="scientific-ml-rayleigh">')[1].split('</section>')[0];
+ for(const term of ['Uniform heat transfer per unit duct length','Both Mach numbers specified','independent blind test grid','Bounded outputs alone','GasDynBench','closure residual'])assert.ok(section.includes(term),term);
+ const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
+ assert.match(panel,/compactRayleigh=id==='rayleigh'/);
+ assert.match(panel,/compactRayleigh\?'':'<p class="ai-note">Shared inputs/);
+ assert.match(panel,/compactRayleigh\?'':'<p class="ai-note">'\+esc\(exp.note\)/);
+ assert.match(panel,/id==='rayleigh'\?'Uniform heat transfer per unit duct length\.'/);
+});
