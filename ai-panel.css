@@ -60,7 +60,8 @@ body[data-ai-view="neural"] #shockResults{display:none!important}
 .ai-field-image.scene:has(>svg:is([data-rayleigh-contour],[data-fanno-contour])){aspect-ratio:auto}
 .ai-field-image.scene:has(>svg:is([data-rayleigh-contour],[data-fanno-contour])) svg{height:auto}
 #aiPlotPanel[hidden]{display:none!important}
-body[data-ai-view="analytical"] #aiPlotPanel{display:none!important}
+body[data-ai-view="analytical"] #aiPlotPanel,
+body[data-ai-view="compare"] #aiPlotPanel{display:none!important}
 .ai-field-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 14px}
 .ai-field-controls select{flex:1;min-width:0}
 .ai-field-scale{display:flex;align-items:center;gap:8px;margin:8px 14px;font-size:.82rem}

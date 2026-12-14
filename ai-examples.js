@@ -1,13 +1,25 @@
 // Curated examples within the trained canonical problem domains.
 // Filtering after numbering preserves existing analytical example references.
 const supported={
- rayleigh:new Set(['4-1','4-2','4-3','4-5','4-8']),
- fanno:new Set(['5-1','5-2','5-7']),
+ rayleigh:new Set(['4-1','4-2','4-3','4-5','4-8','ai-rayleigh-heating']),
+ fanno:new Set(['5-1','5-2','5-7','ai-fanno-friction']),
  wall:new Set(['6-1','6-2','6-3','ai-wall-wave','ai-wall-pressure','ai-wall-downstream']),
  nozzle:new Set(['ai-nozzle-internal-shock','ai-nozzle-known-shock']),
  tube:new Set(['7-13','moving-normal-shock-speed']),
 };
 export const aiExampleAllowed=(id,value)=>supported[id]?.has(String(value).replace(/[–−]/g,'-'))??false;
+const ductBase={fluid:'Air',gamma:1.4,R:287,ductProblem:'Single duct',T1:300,p1:100,
+ temperatureInput:'Static temperature',inletPressureType:'Static pressure'};
+export const aiRayleighBenchmark={
+ value:'ai-rayleigh-heating',label:'AI Example 1 · Subsonic heating · Known heat transfer',numbered:false,aiBenchmark:true,
+ note:'Air enters a frictionless constant-area duct at M₁ = 0.5, p₁ = 100 kPa and T₁ = 300 K. Add 100 kJ/kg of heat and find the outlet state.',
+ inputs:{...ductBase,rayleighInput:'Heat transfer + Inlet Mach',M1:.5,q:100,velocityInput:'Mach number'},
+};
+export const aiFannoBenchmark={
+ value:'ai-fanno-friction',label:'AI Example 1 · Supersonic duct · Known friction',numbered:false,aiBenchmark:true,
+ note:'Air enters an adiabatic constant-area duct at M₁ = 2, p₁ = 100 kPa and T₁ = 300 K. The dimensionless friction parameter is 0.2. Find the outlet state.',
+ inputs:{...ductBase,fannoInput:'Friction length',frictionInput:'Dimensionless',M1:2,lambda:.2},
+};
 export const aiNozzleExample={
  value:'ai-nozzle-internal-shock',label:'AI Example 1 · Internal normal shock',numbered:false,aiBenchmark:true,
  note:'A canonical C–D laboratory nozzle with Aₑ/Aₜ = 3 and pᵦ/p₀ = 0.6. Predict the internal shock section and compare with the analytical reference.',

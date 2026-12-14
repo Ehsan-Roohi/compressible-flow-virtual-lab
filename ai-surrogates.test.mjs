@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {calculate,defaults,inputDefinitions} from './labs.js';
 import {chapter6BookExamples} from './chapter6-book.js';
-import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js';
+import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js';
 import {fannoExamples} from './fanno-examples.js';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {nozzleExamples} from './nozzle-book.js';
@@ -107,6 +107,8 @@ test('Rayleigh single duct supports known inlet, unknown inlet, prescribed outle
 
 test('Curated AI examples preserve original IDs and have supported neural predictions',()=>{
  const listed=[
+  ['rayleigh',aiRayleighBenchmark.value,aiRayleighBenchmark.inputs],
+  ['fanno',aiFannoBenchmark.value,aiFannoBenchmark.inputs],
   ['rayleigh','4–1',rayleighBookInputs],
   ['rayleigh','4–2',{rayleighInput:'Outlet Mach',M1:1.5,targetMach:3,p1:68.95,T1:300}],
   ['rayleigh','4–3',{rayleighInput:'Heat transfer + Outlet Mach',targetMach:.93,inletT0:373.15,q:200.9,p1:101}],
@@ -309,15 +311,18 @@ test('Predicted unknown inlet and outlet states do not copy modified analytical 
  }
 });
 
-test('Neural property charts are selectable bottom charts in both AI views',async()=>{
+test('Neural property charts remain selectable; comparison has no charts',async()=>{
  const {showAIPlot}=await import('./ai-panel.js');
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
  for(const id of ['rayleigh','fanno','wall','oblique','nozzle','tube']){
   assert.equal(showAIPlot(id,'neural'),true);
-  assert.equal(showAIPlot(id,'compare'),true);
+  assert.equal(showAIPlot(id,'compare'),false);
   assert.equal(showAIPlot(id,'analytical'),false);
  }
  assert.match(panel,/renderBottomPlots\(id,d,exp,models,compare\)/);
+ assert.doesNotMatch(panel,/aiBenchmarkCase|Load AI benchmark case/);
+ const css=fs.readFileSync(new URL('./ai-panel.css',import.meta.url),'utf8');
+ assert.match(css,/body\[data-ai-view="compare"\] #aiPlotPanel\{display:none!important\}/);
  assert.match(panel,/id="aiPlotX"/);
  assert.match(panel,/id="aiPlotY"/);
  const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');

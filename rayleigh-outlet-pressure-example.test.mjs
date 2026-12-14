@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {calculate, defaults, inputDefinitions} from './labs.js';
 import {rayleighBookInputs} from './rayleigh-book.js';
-import {aiExampleAllowed} from './ai-examples.js';
+import {aiExampleAllowed,aiRayleighBenchmark} from './ai-examples.js';
 import {normalizeAIInputs,restrictAIInputFields} from './ai-inputs.js';
 import {reservoirExamples} from './reservoir-examples.js';
 import {fannoRayleighPreset,fannoRayleighExample,rayleighFannoPreset,rayleighFannoExample} from './fanno-rayleigh.js';
@@ -14,7 +14,7 @@ test('Subsonic outlet-pressure example is the mode default, solves correctly and
  const source = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
  const elements = new Map(['examplesPanel', 'exampleSelect'].map(key => [key, {}]));
  const context = vm.createContext({
-  aiView:{mode:()=>'analytical'},aiExampleAllowed,normalizeAIInputs,restrictAIInputFields,experimentDefaults:defaults,
+  aiView:{mode:()=>'analytical'},aiExampleAllowed,aiRayleighBenchmark,normalizeAIInputs,restrictAIInputFields,experimentDefaults:defaults,
   $: key => elements.get(key), inputDefinitions, structuredClone,
   id: 'rayleigh', inputs: {}, updateExampleSelection: undefined,
   rayleighBookInputs, reservoirExamples, fannoRayleighPreset, fannoRayleighExample,
@@ -61,8 +61,16 @@ test('Subsonic outlet-pressure example is the mode default, solves correctly and
   assert.match(filtered,/AI-compatible examples/);
   assert.deepEqual([...filtered.matchAll(/<option[^>]*>Example (\d+) ·/g)].map(m=>Number(m[1])),[1,2,3,5,10]);
   assert.match(filtered,/<option value="4–8" selected>Example 10/);
+  assert.match(filtered,/<option value="ai-rayleigh-heating" >AI Example 1 · Subsonic heating · Known heat transfer/);
   assert.doesNotMatch(filtered,/Fanno \+ Rayleigh|Reservoir back pressure/);
  }
+ // The former separate benchmark is an actual selectable example.
+ elements.get('exampleSelect').onchange({target:{value:aiRayleighBenchmark.value}});
+ assert.equal(context.inputs.bookExample,aiRayleighBenchmark.value);
+ assert.equal(context.inputs.q,100);
+ assert.equal(context.inputs.M1,.5);
+ assert.equal(calculate('rayleigh',context.inputs).result.status,'ok');
+ context.inputs=preset;
  context.aiView.mode=()=>'analytical';
  context.renderExamples();
  assert.equal(elements.get('examplesPanel').innerHTML,menu);

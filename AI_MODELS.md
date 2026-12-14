@@ -81,15 +81,16 @@ guaranteed.
   comparison table; identical prescribed inputs are omitted. Model-validation
   metrics and closure residuals are shown only in Neural Network. The neural
   view shares the analytical diagram geometry and typography where the models
-  describe the same physical domain. Both AI views offer selectable axes at the
-  bottom of the page; comparison overlays learned/reconstructed and analytical
-  curves on the same units. The shock-tube comparison is restricted to the
-  initial-wave similarity profiles, not finite-tube reflections.
+  describe the same physical domain. Analytical and Neural Network each offer
+  selectable axes at the bottom of the page. Compare Methods omits plots and
+  focuses on the paired numerical outputs. Shock-tube neural profiles are
+  restricted to initial waves, not finite-tube reflections.
 - Neural Network and Compare Methods fix the working gas to air (gamma 1.4,
   R = 287 J/(kg·K)); both shock-tube chambers use this gas. The previous
   analytical gas selection is restored when returning to Analytical.
 - Neural Network and Compare Methods list only curated compatible examples;
   the complete original example menu and its numbering remain in Analytical.
-  The nozzle and compression ramp have additional canonical AI examples.
+  Rayleigh, Fanno, nozzle and compression ramp offer additional canonical AI
+  examples directly in the same menu. Existing equivalent cases are reused.
 - Classical interpolation, user training, and timing studies are subsequent
   phases, not included here.

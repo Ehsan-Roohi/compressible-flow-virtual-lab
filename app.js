@@ -1,7 +1,7 @@
-import {createAIView} from './ai-panel.js?v=20261215-ai-compare-clean';
-import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-ai-problems-2';
+import {createAIView} from './ai-panel.js?v=20261215-ai-example-menu';
+import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-ai-example-menu';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
-import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js?v=20261214-sciml-more-modes';
+import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js?v=20261215-ai-example-menu';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
 import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,changeCalculatorObliqueGiven,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
@@ -356,20 +356,7 @@ let acceptedAIInputs=null;
 const aiGasPolicy=createAIGasPolicy();
 const aiInputPolicy=createAIInputPolicy(experimentDefaults);
 const worker=new Worker(new URL('./worker.js?v=20261214-sciml-more-modes',import.meta.url),{type:'module'});
-const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,bindChartProbe:(axis,root,data,box)=>bindProbe(axis,root,data,'ai-plot-',box),onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();},loadPreset:lab=>{
- if(lab!==id)return;
- stopSweep();clearTimeout(timer);sweepFinished=false;sweepPositioned=false;
- const base=defaults(id),common={fluid:'Air',gamma:1.4,R:287,bookExample:''};
- const preset={
-  rayleigh:{ductProblem:'Single duct',rayleighInput:'Heat transfer + Inlet Mach',M1:.5,T1:300,p1:100,q:100,velocityInput:'Mach number',temperatureInput:'Static temperature',inletPressureType:'Static pressure'},
-  fanno:{ductProblem:'Single duct',fannoInput:'Friction length',frictionInput:'Dimensionless',M1:2,T1:300,p1:100,lambda:.2,temperatureInput:'Static temperature',inletPressureType:'Static pressure'},
-  wall:{...chapter6BookExamples.find(e=>e.number===2).inputs},oblique:{M1:3,theta:20,branch:'weak'},
-  nozzle:{...aiNozzleExample.inputs,bookExample:aiNozzleExample.value},
-  tube:{unsteadyExperiment:'Shock tube',tubeInput:'Chamber pressures',tubeSolutionMethod:'Nonlinear',tubeDomain:'Finite tube · closed ends',tubeInitialVelocity:0,p1:5,p4:200,T1:298.15,T4:293.15,driverGas:'Same as driven gas',finiteDriverLength:4,finiteDrivenLength:6}
- }[id];
- if(!preset)return;
- inputs={...base,...common,...preset};renderInputs();solve();
-}});
+const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,bindChartProbe:(axis,root,data,box)=>bindProbe(axis,root,data,'ai-plot-',box),onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();}});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -2722,6 +2709,8 @@ function renderExamples(){
  }
 
  if(id==='wall'&&aiOnly)entries.push(...aiWallExamples);
+ if(aiOnly&&id==='rayleigh')entries.push(aiRayleighBenchmark);
+ if(aiOnly&&id==='fanno')entries.push(aiFannoBenchmark);
  if(id==='airfoil')entries.push({value:'9-7',label:'Linearized triangular airfoil',note:'At Mach 2, the upper surface peaks at x/c = 0.5 and y/c = 0.1 above a flat lower surface. Vary incidence from −10° to +10° and compare lift and wave drag.',inputs:chapter9Triangle});
  if(id==='cone')entries=[{
   value:'10-1',label:'Conical shock',

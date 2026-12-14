@@ -12,7 +12,7 @@ const fmt=n=>Number.isFinite(n)?formatResult(n):'—';
 const error=(a,b)=>Math.abs(a-b);
 const pct=(a,b)=>Math.abs(a)>1e-12?fmt(100*error(a,b)/Math.abs(a))+'%':'—';
 
-export const showAIPlot=(id,mode)=>aiLabs.includes(id)&&['compare','neural'].includes(mode);
+export const showAIPlot=(id,mode)=>aiLabs.includes(id)&&mode==='neural';
 
 // Distinguish the inverse model from forward/known-Mach tasks. The latter
 // must not be described as predicting only Mach.
@@ -31,7 +31,7 @@ export function rayleighOutputNote(exp){
 export const rayleighGuideAnchor='./guide.html#scientific-ml-rayleigh';
 
 
-export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset,onModeChange,bindChartProbe}){
+export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChange,bindChartProbe}){
  const tabs=document.getElementById('aiMethodTabs'),panel=document.getElementById('aiPanel'),summary=document.getElementById('aiSummary');
  const modes=new Map(),tasks=new Map(),fieldProperties=new Map(),plotSelections=new Map();
  const plotPanel=document.getElementById('aiPlotPanel');
@@ -54,18 +54,16 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   });
   if(!enabled){panel.hidden=true;summary.hidden=true;}
   if(!enabled||mode(id)==='analytical')clearNeuralDetails();
-  if(plotPanel&&(!enabled||mode(id)==='analytical')){plotPanel.hidden=true;plotPanel.replaceChildren();}
+  if(plotPanel&&!showAIPlot(id,mode(id))){plotPanel.hidden=true;plotPanel.replaceChildren();}
  }
- function controls(id,exp){
-  const duct=['rayleigh','fanno'].includes(id),task=tasks.get(id)??'inverse';
-  if(mode(id)==='compare'&&exp&&!duct)return '';
-  return '<div class="ai-controls">'+(duct?'<label>Neural task<select id="aiTask"><option value="inverse" '+(task==='inverse'?'selected':'')+'>'+'Duct solution · known data'+'</option><option value="forward" '+(task==='forward'?'selected':'')+'>Forward · sonic ratios</option></select></label>':'')+
-   (mode(id)==='neural'||!exp?'<button type="button" id="aiBenchmarkCase" class="text-btn" title="Load a supported preconfigured example; this does not retrain the network.">Load AI benchmark case</button>':'')+'</div>';
+ function controls(id){
+  if(!['rayleigh','fanno'].includes(id))return '';
+  const task=tasks.get(id)??'inverse';
+  return '<div class="ai-controls"><label>Neural task<select id="aiTask"><option value="inverse" '+(task==='inverse'?'selected':'')+'>Duct solution · known data</option><option value="forward" '+(task==='forward'?'selected':'')+'>Forward · sonic ratios</option></select></label></div>';
  }
  function renderControls(id){
   const task=document.getElementById('aiTask');
   if(task)task.onchange=()=>{tasks.set(id,task.value);render();};
-  document.getElementById('aiBenchmarkCase')?.addEventListener('click',()=>loadPreset(id));
  }
  function display(n,unit){return fmt(unitView.value(n,unit));}
  function unit(unit){return unitView.label(unit??'')??'';}
@@ -201,7 +199,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   }
   panel.hidden=false;summary.hidden=true;summary.replaceChildren();
   panel.innerHTML=title(names[id]+' · Scientific machine learning')+controls(id)+
-   '<p class="ai-note" role="status">'+(d?'Loading the trained model…':'Waiting for an accepted analytical case. If the current inputs are invalid, load the benchmark case.')+'</p>';
+   '<p class="ai-note" role="status">'+(d?'Loading the trained model…':'Waiting for an accepted analytical case. If the current inputs are invalid, choose a supported case from AI-compatible examples.')+'</p>';
   renderControls(id);
   if(!d||d.id!==id)return;
   try{
@@ -209,7 +207,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
    const exp=aiExperiment(d,models,{task:tasks.get(id),rawInputs});
    if(token!==generation)return;
    const compare=selected==='compare',compactRayleigh=id==='rayleigh',compact=compare||compactRayleigh;
-   panel.innerHTML=title(exp.title)+controls(id,exp)+
+   panel.innerHTML=title(exp.title)+controls(id)+
     (compact?'':'<p class="ai-note">Shared inputs · '+esc(exp.bounds.replace(/(?:; |, )γ = 1\.4(?=;|\.)/g,''))+'</p>')+
     '<p class="ai-note ai-model-input"><strong>Model inputs:</strong> '+exp.inputs.map(r=>esc(r.label)+' = '+esc(display(r.exact,r.unit))+(unit(r.unit)?' '+esc(unit(r.unit)):'')).join(' · ')+'</p>'+
     (exp.warning?'<p class="ai-warning" role="status">'+esc(exp.warning)+'</p>':'')+
@@ -219,7 +217,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
    renderControls(id);
    if(compare)renderComparisonDetails(id,d,exp);
    else renderNeuralDetails(id,exp,d.inputs);
-   if(showAIPlot(id,selected))renderBottomPlots(id,d,exp,models,compare);
+   if(showAIPlot(id,selected))renderBottomPlots(id,d,exp,models,false);
    // The model-validation and blind-grid metrics belong in Neural Network only.
    if(compare)return;
    const primary=exp.rows[0],metric=exp.metrics;
@@ -239,7 +237,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
    clearNeuralDetails();
    if(plotPanel){plotPanel.hidden=true;plotPanel.replaceChildren();}
    panel.innerHTML=title(names[id]+' · Model unavailable for this case')+controls(id)+
-    '<p class="ai-warning" role="status">'+esc(e.message)+'</p><p class="ai-note">No surrogate prediction is reported outside the supported domain. Switch to Analytical for the reference solution.</p>'+(id==='rayleigh'?'':sourceLink());
+    '<p class="ai-warning" role="status">'+esc(e.message)+'</p><p class="ai-note">No surrogate prediction is reported outside the supported domain. Choose a supported case from AI-compatible examples, or switch to Analytical for the reference solution.</p>'+(id==='rayleigh'?'':sourceLink());
    renderControls(id);
   }
  }
