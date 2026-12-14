@@ -223,7 +223,7 @@ test('Compare Methods hides only redundant bottom chart cards without changing o
 
 
 test('Neural and comparison views fix air at gamma 1.4, then restore analytical gas preferences',async()=>{
- const {createAIGasPolicy,aiGasKeys,aiGasReadout}=await import('./ai-gas.js');
+ const {createAIGasPolicy,aiGasKeys,aiGasSummary}=await import('./ai-gas.js');
  const policy=createAIGasPolicy(),helium={fluid:'Helium (He)',gamma:1.667,R:2076.9,M1:2};
  for(const id of ['rayleigh','fanno','wall','oblique','nozzle','tube']){
   const raw={...helium,...(id==='tube'?{driverGas:'Custom gas',driverGamma:1.5,driverR:500}:{})};
@@ -234,13 +234,17 @@ test('Neural and comparison views fix air at gamma 1.4, then restore analytical 
   assert.equal(updated.fluid,'Air');assert.equal(updated.M1,3);
   assert.deepEqual(policy.forStorage(id,updated),{...raw,M1:3});
   assert.deepEqual(policy.sync(id,updated,false),{...raw,M1:3});
-  assert.match(aiGasReadout(id),/γ = 1.4/);assert.doesNotMatch(aiGasReadout(id),/<select|<input/);
+  assert.equal(aiGasSummary(createUnitView('SI')),'γ = 1.4 · R = 287 J/(kg·K)');
+  assert.match(aiGasSummary(createUnitView('US')),/γ = 1.4 · R = 0[.]068[0-9]+ Btu[/]\(lbm·°R\)/);
  }
  assert.equal(policy.sync('normal',helium,false),helium);
  assert.deepEqual(aiGasKeys,['fluid','gamma','R','driverGas','driverGamma','driverR']);
  const app=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
  assert.match(app,/filter\(f=>!fixedAIGasView\|\|!aiGasKeys.includes\(f.key\)\)/);
- assert.match(app,/fixedAIGasView\?aiGasReadout\(id\):''/);
+ assert.doesNotMatch(app,/aiGasReadout/);
+ assert.match(app,/summary.textContent=aiGasSummary\(unitView\)/);
+ const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
+ assert.match(panel,/Computed state · Neural \/ hybrid'\)\+'<p class="ai-note">'\+esc\(aiGasSummary\(unitView\)\)/);
 });
 
 test('Neural fields, station states and selected contour values use learned/reconstructed results in every compatible example',async()=>{
@@ -302,10 +306,16 @@ test('Predicted unknown inlet and outlet states do not copy modified analytical 
  }
 });
 
-test('Fixed surrogate chart and its plot property selector are exclusive to Compare Methods',()=>{
+test('Fixed surrogate chart is removed only from the Rayleigh neural-only tab',async()=>{
+ const {showAIPlot}=await import('./ai-panel.js');
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
- assert.match(panel,/let comparisonPlot='';\s*if\(compare\)\{[\s\S]*?comparisonPlot='<div class="ai-chart">/);
- assert.match(panel,/comparisonPlot\+sourceLink\(\)/);
- assert.match(panel,/mode\(id\)==='compare'&&exp\?\.choices/);
+ for(const id of ['rayleigh','fanno','wall','oblique','nozzle','tube']){
+  assert.equal(showAIPlot(id,'neural'),id!=='rayleigh');
+  assert.equal(showAIPlot(id,'compare'),true);
+  assert.equal(showAIPlot(id,'analytical'),false);
+ }
+ assert.match(panel,/let aiPlot='';\s*if\(showAIPlot\(id,selected\)\)\{/);
+ assert.match(panel,/aiPlot\+sourceLink\(\)/);
+ assert.match(panel,/showAIPlot\(id,mode\(id\)\)&&exp\?\.choices/);
  assert.match(panel,/if\(!compare\)renderNeuralDetails\(id,exp\)/);
 });

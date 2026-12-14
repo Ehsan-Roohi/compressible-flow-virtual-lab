@@ -30,9 +30,6 @@ body[data-ai-view="compare"] #flowChartPanel,
 body[data-ai-view="compare"] #surfacePlotToggle,
 body[data-ai-view="compare"] #pinnedChartCard{display:none!important}
 
-.ai-fixed-gas .ai-gas-value{font-size:1.05rem;font-weight:600;padding:3px 0;color:var(--ink)}
-.ai-fixed-gas .control-hint{margin:3px 0 0}
-
 /* A neural-only result has its own field, station table and computed state. */
 .ai-neural-only[hidden]{display:none!important}
 body:not([data-ai-view="neural"]) .ai-neural-only{display:none!important}

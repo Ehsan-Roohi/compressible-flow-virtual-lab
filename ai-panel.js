@@ -1,5 +1,6 @@
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
 import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261214-ai-neural-field';
+import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
 import {neuralProperties,renderNeuralField} from './ai-field.js?v=20261214-ai-neural-field';
 import {chartSVG} from './graphics.js?v=20261212-collision-contour-kpa';
@@ -8,6 +9,8 @@ const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replac
 const fmt=n=>Number.isFinite(n)?formatResult(n):'—';
 const error=(a,b)=>Math.abs(a-b);
 const pct=(a,b)=>Math.abs(a)>1e-12?fmt(100*error(a,b)/Math.abs(a))+'%':'—';
+
+export const showAIPlot=(id,mode)=>mode==='compare'||(mode==='neural'&&id!=='rayleigh');
 
 export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset,onModeChange}){
  const tabs=document.getElementById('aiMethodTabs'),panel=document.getElementById('aiPanel'),summary=document.getElementById('aiSummary');
@@ -33,7 +36,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
  function controls(id,exp){
   const duct=['rayleigh','fanno'].includes(id),task=tasks.get(id)??'inverse',property=properties.get(id)??'p';
   return '<div class="ai-controls">'+(duct?'<label>Neural task<select id="aiTask"><option value="inverse" '+(task==='inverse'?'selected':'')+'>'+'Duct solution · known data'+'</option><option value="forward" '+(task==='forward'?'selected':'')+'>Forward · sonic ratios</option></select></label>':'')+
-   (mode(id)==='compare'&&exp?.choices?'<label>Plot property<select id="aiProperty">'+exp.choices.map(([key,label])=>'<option value="'+esc(key)+'" '+(key===property?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>':'')+
+   (showAIPlot(id,mode(id))&&exp?.choices?'<label>Plot property<select id="aiProperty">'+exp.choices.map(([key,label])=>'<option value="'+esc(key)+'" '+(key===property?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>':'')+
    '<button type="button" id="aiBenchmarkCase" class="text-btn">Load AI benchmark case</button></div>';
  }
  function renderControls(id){
@@ -113,7 +116,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   if(stations?.length)regionPanel.innerHTML=title('Flow properties · Neural / hybrid')+stationTable(stations)+'<p class="ai-note">Prescribed conditions and states reconstructed from the neural prediction. No analytical-reference states are substituted.</p>';
   statePanel.hidden=false;
   const rows=computedRows(id,exp);
-  statePanel.innerHTML=title('Computed state · Neural / hybrid')+'<p class="ai-note">Air · γ = 1.4</p><table class="ai-summary-table"><tbody>'+
+  statePanel.innerHTML=title('Computed state · Neural / hybrid')+'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p><table class="ai-summary-table"><tbody>'+
    rows.map(r=>'<tr><th scope="row">'+esc(r.label)+(unit(r.unit)?' <small>'+esc(unit(r.unit))+'</small>':'')+'</th><td>'+esc(display(r.ai,r.unit))+'</td></tr>').join('')+'</tbody></table>';
  }
  function sourceLink(){
@@ -136,20 +139,21 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
    const exp=aiExperiment(d,models,{task:tasks.get(id),property:properties.get(id),rawInputs});
    if(token!==generation)return;
    const compare=selected==='compare';
-   let comparisonPlot='';
-   if(compare){
-    const chart=unitView.plot({chart:exp.chart}).chart;
+   let aiPlot='';
+   if(showAIPlot(id,selected)){
+    const source={...exp.chart,series:compare?exp.chart.series:exp.chart.series.filter(s=>s.name==='Neural surrogate')};
+    const chart=unitView.plot({chart:source}).chart;
     const rendered=chartSVG(chart);
     // Avoid duplicated global chart cursor / hit-area IDs in the reference plot.
     const svg=rendered.svg.replace(/id="([^"]+)"/g,(_,name)=>'id="ai-'+name+'"').replace(/url\(#([^)]*)\)/g,(_,name)=>'url(#ai-'+name+')');
-    comparisonPlot='<div class="ai-chart">'+svg+'</div><div class="ai-legend">'+rendered.legend+'</div>';
+    aiPlot='<div class="ai-chart">'+svg+'</div><div class="ai-legend">'+rendered.legend+'</div>';
    }
    panel.innerHTML=title(exp.title)+controls(id,exp)+
-    '<p class="ai-note">Shared inputs · '+esc(exp.bounds)+'</p>'+
+    '<p class="ai-note">Shared inputs · '+esc(exp.bounds.replace(/(?:; |, )γ = 1\.4(?=;|\.)/g,''))+'</p>'+
     '<p class="ai-note ai-model-input"><strong>Model inputs:</strong> '+exp.inputs.map(r=>esc(r.label)+' = '+esc(display(r.exact,r.unit))+(unit(r.unit)?' '+esc(unit(r.unit)):'')).join(' · ')+'</p>'+
     (exp.warning?'<p class="ai-warning" role="status">'+esc(exp.warning)+'</p>':'')+
-    '<p class="ai-note">'+esc(compare?exp.note:exp.note.replace('The plotted direct manifold is a separately trained network; the deflection residual reports inverse closure.','The deflection residual reports inverse closure.'))+'</p>'+(compare?table(exp.rows,true):'')+
-    comparisonPlot+sourceLink()+
+    '<p class="ai-note">'+esc(exp.note)+'</p>'+(compare?table(exp.rows,true):'')+
+    aiPlot+sourceLink()+
     '<p class="ai-note">'+(compare?'The original flow visualization and computed-state tables below remain the analytical reference.':'The neural-only field and computed-state tables below use the learned/reconstructed solution. Unsupported fields are not substituted with analytical results.')+'</p>';
    renderControls(id);
    if(!compare)renderNeuralDetails(id,exp);
