@@ -266,8 +266,11 @@ test('Neural fields, station states and selected contour values use learned/reco
   for(const unit of ['SI','US'])for(const key of Object.keys(neuralProperties)){
    const f=renderNeuralField(p,key,createUnitView(unit));
    assert.ok(f&&f.min<=f.max,id+' '+key);
-   assert.match(f.svg,/data-ai-probe="/);
-   assert.doesNotMatch(f.svg,/NaN|Infinity|undefined/);
+   assert.equal(typeof f.probe,"function");
+   assert.match(f.svg,/font-family="Gas Lab Serif/);
+   const probePoint=kind==="duct"?[400,160]:kind==="nozzle"?[320,150]:kind==="corner"?[100,140]:[320,140];
+   assert.ok(Number.isFinite(f.probe(...probePoint)),id+" "+key);
+   assert.doesNotMatch(f.svg.replace(/<style>[\s\S]*?<\/style>/g,''),/NaN|Infinity|undefined/);
    assert.match(f.svg,new RegExp('data-neural-contour="'+kind+'"'));
   }
   if(kind==='duct'){
@@ -306,16 +309,47 @@ test('Predicted unknown inlet and outlet states do not copy modified analytical 
  }
 });
 
-test('Fixed surrogate chart is removed only from the Rayleigh neural-only tab',async()=>{
+test('Neural property charts are selectable bottom charts in both AI views',async()=>{
  const {showAIPlot}=await import('./ai-panel.js');
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
  for(const id of ['rayleigh','fanno','wall','oblique','nozzle','tube']){
-  assert.equal(showAIPlot(id,'neural'),id!=='rayleigh');
+  assert.equal(showAIPlot(id,'neural'),true);
   assert.equal(showAIPlot(id,'compare'),true);
   assert.equal(showAIPlot(id,'analytical'),false);
  }
- assert.match(panel,/let aiPlot='';\s*if\(showAIPlot\(id,selected\)\)\{/);
- assert.match(panel,/aiPlot\+sourceLink\(\)/);
- assert.match(panel,/showAIPlot\(id,mode\(id\)\)&&exp\?\.choices/);
- assert.match(panel,/if\(!compare\)renderNeuralDetails\(id,exp\)/);
+ assert.match(panel,/renderBottomPlots\(id,d,exp,models,compare\)/);
+ assert.match(panel,/id="aiPlotX"/);
+ assert.match(panel,/id="aiPlotY"/);
+ const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ assert.ok(html.indexOf('id="aiPlotPanel"')>html.indexOf('id="regionTablePanel"'));
+ assert.ok(html.indexOf('id="aiPlotPanel"')<html.indexOf('class="output-column"'));
+});
+
+test('Comparable neural and analytical plotted quantities share real units and independently computed series',async()=>{
+ const {aiPlotFamilies,aiPlotChart}=await import('./ai-plots.js');
+ const cases=[
+  ['rayleigh',rayleighBookInputs],
+  ['rayleigh',{rayleighInput:'Outlet pressure',M1:.5,p1:100,T1:300,targetPressure:80}],
+  ...fannoExamples.filter(e=>[1,2,7].includes(e.number)).map(e=>['fanno',e.inputs]),
+  ...chapter6BookExamples.slice(0,3).map(e=>[e.lab,e.inputs]),
+  ...aiWallExamples.map(e=>['wall',e.inputs]),
+  ...aiNozzleExamples.map(e=>['nozzle',e.inputs]),
+  ['tube',{unsteadyExperiment:'Shock tube',tubeInput:'Chamber pressures',p4:200,p1:5,T4:293.15,T1:298.15}],
+ ];
+ for(const [id,preset] of cases){
+  const raw={...defaults(id),...preset},d=calculate(id,raw),models=load(id),exp=aiExperiment(d,models,{rawInputs:raw});
+  const families=aiPlotFamilies(d,exp,models);
+  assert.ok(families.length,id);
+  for(const f of families){
+   for(const key of Object.keys(f.axes)){
+    const x=key===f.defaultX?f.defaultY:f.defaultX,y=key;
+    const c=aiPlotChart(f,x,y,true),n=aiPlotChart(f,x,y,false);
+    assert.ok(c?.series.length===2&&n?.series.length===1,id+' '+f.key+' '+x+' '+y);
+    assert.deepEqual(c.series[1].points,n.series[0].points);
+    assert.ok(c.series.every(s=>s.points.length>1&&s.points.every(z=>z.every(Number.isFinite))));
+   }
+   const c=aiPlotChart(f,f.defaultX,f.defaultY,true);
+   assert.doesNotMatch(chartSVG(createUnitView('US').plot({chart:c}).chart).svg.replace(/<style>[\s\S]*?<\/style>/g,''),/NaN|undefined|Infinity/);
+  }
+ }
 });

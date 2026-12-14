@@ -1,95 +1,73 @@
-// Contours for the actual predicted/reconstructed states. Every filled cell
-// carries the selected property only; there is no analytical-state fallback.
-import {ductPalette} from './duct-contours.js';
-import {formatFigure} from './display-precision.js';
+// Reuse the analytical diagram renderer and typography with neural states only.
+// No reference solution state enters these reconstructed contours.
+import {sceneSVG} from './graphics.js?v=20261215-ai-shared-graphics';
+import {ductPalette} from './duct-contours.js?v=20261215-ai-shared-graphics';
+import {contourRamp,contourColor} from './contour-raster.js';
+import {uniformDiagramText} from './diagram-typography.js';
 export const neuralProperties={
- pressure:{label:'Static pressure',unit:'kPa',value:s=>s.p/1000},
- mach:{label:'Mach number',unit:'',value:s=>s.M},
- temperature:{label:'Static temperature',unit:'K',value:s=>s.T},
- density:{label:'Density',unit:'kg/m³',value:s=>s.rho},
- speed:{label:'Flow velocity',unit:'m/s',value:s=>s.u},
- stagnationPressure:{label:'Stagnation pressure',unit:'kPa',value:s=>s.p0/1000},
- stagnationTemperature:{label:'Stagnation temperature',unit:'K',value:s=>s.T0},
+ pressure:{label:'Static pressure',symbol:'p',unit:'kPa',value:s=>s.p/1000},
+ mach:{label:'Mach number',symbol:'M',unit:'',value:s=>s.M},
+ temperature:{label:'Static temperature',symbol:'T',unit:'K',value:s=>s.T},
+ density:{label:'Density',symbol:'ρ',unit:'kg/m³',value:s=>s.rho},
+ speed:{label:'Flow speed',symbol:'u',unit:'m/s',value:s=>s.u},
+ stagnationPressure:{label:'Stagnation pressure',symbol:'p₀',unit:'kPa',value:s=>s.p0/1000},
+ stagnationTemperature:{label:'Stagnation temperature',symbol:'T₀',unit:'K',value:s=>s.T0},
 };
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
-const fmt=formatFigure;
-const W=800,H=270,ink='#17383b';
-const text=(x,y,t,anchor='middle',size=13)=>`<text x="${x}" y="${y}" text-anchor="${anchor}" font-size="${size}" fill="${ink}">${esc(t)}</text>`;
-const line=(a,b,color='#40575d',width=2,dash='')=>`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${color}" stroke-width="${width}" ${dash?'stroke-dasharray="'+dash+'"':''}/>`;
-const polyline=(ps,color='#40575d',width=2)=>`<polyline points="${ps.map(z=>z.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="${width}"/>`;
-const area=ps=>Math.abs(ps.reduce((sum,a,i)=>{const b=ps[(i+1)%ps.length];return sum+a[0]*b[1]-a[1]*b[0];},0))/2;
-function clip(ps,signed,positive){
- const out=[];for(let i=0;i<ps.length;i++){
-  const a=ps[i],b=ps[(i+1)%ps.length],fa=signed(a)*(positive?1:-1),fb=signed(b)*(positive?1:-1);
-  if(fa>=0)out.push(a);
-  if((fa>=0)!==(fb>=0)){const t=fa/(fa-fb);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);}
- }return out;
-}
-function palette(t){
- const x=Math.max(0,Math.min(1,t))*(ductPalette.length-1),i=Math.min(ductPalette.length-2,Math.floor(x)),a=x-i;
- const rgb=h=>h.slice(1).match(/../g).map(s=>parseInt(s,16));
- const l=rgb(ductPalette[i]),r=rgb(ductPalette[i+1]);
- return '#'+l.map((v,k)=>Math.round(v+(r[k]-v)*a).toString(16).padStart(2,'0')).join('');
-}
-export function renderNeuralField(prediction,key='pressure',unitView){
+const sampleAt=(samples,x)=>{
+ let i=samples.findIndex(z=>z.x>x);if(i===0)return samples[0];if(i<0)return samples.at(-1);
+ return samples[i-1];
+};
+const namespace=svg=>svg.replace(/id="([^"]+)"/g,(_,n)=>'id="ai-field-'+n+'"').replace(/url\(#([^)]*)\)/g,(_,n)=>'url(#ai-field-'+n+')');
+export function renderNeuralField(prediction,key='pressure',unitView,caseInputs={}){
  if(!prediction||prediction.kind==='unavailable')return null;
  const prop=neuralProperties[key]??neuralProperties.pressure;
- const convert=s=>unitView.value(prop.value(s),prop.unit),unit=unitView.label(prop.unit)??'';
+ const convert=v=>unitView.value(v,prop.unit),unit=unitView.label(prop.unit)??'';
  const states=prediction.kind==='corner'?prediction.stations.map(z=>z.state):prediction.samples.map(z=>z.state);
- const values=states.map(convert);if(!values.length||!values.every(Number.isFinite))return null;
- const min=Math.min(...values),max=Math.max(...values),color=v=>palette(max-min<1e-12?.5:(v-min)/(max-min));
- const cell=(ps,s)=>{
-  const v=convert(s),fill=color(v),label=prop.label+': '+fmt(v)+(unit?' '+unit:'');
-  return `<polygon points="${ps.map(z=>z.join(',')).join(' ')}" fill="${fill}" stroke="${fill}" stroke-width=".5" data-ai-probe="${v}"><title>${esc(label)}</title></polygon>`;
- };
- const labelMach=(x,y,s,anchor='middle')=>text(x,y,'M = '+fmt(s.M),anchor,14);
- let body=`<rect width="${W}" height="${H}" fill="#f8fbf8"/>`;
- if(prediction.kind==='duct'||prediction.kind==='nozzle'){
-  const samples=prediction.samples,left=38,right=762,cy=128,X=x=>left+x*(right-left);
-  const nozzle=prediction.kind==='nozzle',maxH=nozzle?Math.max(...samples.map(z=>z.h)):1;
-  const h=z=>nozzle?78*z.h/maxH:57;
-  const top=samples.map(z=>[X(z.x),cy-h(z)]),bottom=samples.map(z=>[X(z.x),cy+h(z)]);
-  for(let i=0;i<samples.length-1;i++){
-   const a=samples[i],b=samples[i+1];if(b.x<=a.x)continue;
-   body+=cell([top[i],top[i+1],bottom[i+1],bottom[i]],a.state);
-  }
-  body+=polyline(top)+polyline(bottom);
-  if(nozzle){
-   const shock=prediction.shockX,at=samples.find(z=>Math.abs(z.x-shock)<1e-9),sx=X(shock),tx=X(prediction.throatX);
-   if(at){body+=line([sx,cy-h(at)],[sx,cy+h(at)],'#111',3)+text(sx,224,'Shock','middle',12);}
-   body+=text(tx,34,'Throat','middle',12);
-  }
-  body+=labelMach(left+4,30,prediction.stations[0].state,'start')+labelMach(right-4,30,prediction.stations.at(-1).state,'end');
-  for(const x of [.2,.45,.7]){const a=X(x);body+=line([a-12,cy],[a+12,cy],'#40575d',1.5)+line([a+6,cy-5],[a+12,cy],'#40575d',1.5)+line([a+6,cy+5],[a+12,cy],'#40575d',1.5);}
-  body+=line([left,238],[right,238],'#91a3a1',1);
-  for(const x of [0,.5,1])body+=line([X(x),234],[X(x),242],'#91a3a1',1)+text(X(x),257,'x/L = '+x,x===0?'start':x===1?'end':'middle',12);
- }else if(prediction.kind==='tube'){
-  const left=38,right=762,top=70,bottom=194,X=x=>left+(right-left)*(x-prediction.left)/(prediction.right-prediction.left);
-  for(const z of prediction.samples)body+=cell([[X(z.x),top],[X(z.end),top],[X(z.end),bottom],[X(z.x),bottom]],z.state);
-  body+=line([left,top],[right,top])+line([left,bottom],[right,bottom]);
-  prediction.waves.forEach((w,i)=>{const x=X(w.x);body+=line([x,top-5],[x,bottom+5],w.name==='Shock'?'#111':'#48696b',w.name==='Shock'?3:1.4,w.name==='Contact'?'5 4':'')+text(x,i%2?48:29,w.name,'middle',12);});
-  body+=text(left,214,'4','start')+text(right,214,'1','end');
-  const tail=prediction.waves[1].x,contact=prediction.waves[2].x,shock=prediction.waves[3].x;
-  if(X(contact)-X(tail)>28)body+=text((X(tail)+X(contact))/2,214,'3');
-  if(X(shock)-X(contact)>28)body+=text((X(contact)+X(shock))/2,214,'2');
-  body+=line([left,238],[right,238],'#91a3a1',1)+text(400,257,'Similarity coordinate x/t · initial waves only','middle',12);
- }else if(prediction.kind==='corner'){
-  const l=35,r=765,t=28,y=222,tip=225,theta=prediction.theta,beta=prediction.beta;
-  const wallEnd=theta>1e-8?Math.min(r,tip+(y-t)/Math.tan(theta)):r,endY=y-(wallEnd-tip)*Math.tan(theta);
-  const points=[[l,t],[wallEnd,t],[wallEnd,endY],[tip,y],[l,y]];
-  const signed=([x,Y])=>Math.cos(beta)*(Y-y)+Math.sin(beta)*(x-tip),mirror=ps=>prediction.mirror?ps.map(([x,Y])=>[x,H-Y]):ps;
-  const [a,b]=prediction.stations;
-  const upstream=mirror(clip(points,signed,false)),downstream=mirror(clip(points,signed,true));
-  for(const [ps,z] of [[upstream,a],[downstream,b]])if(ps.length>=3&&area(ps)>1){
-   body+=cell(ps,z.state);
-   if(area(ps)>1700){const cx=ps.reduce((v,q)=>v+q[0],0)/ps.length,cy=ps.reduce((v,q)=>v+q[1],0)/ps.length;
-    body+=`<text x="${cx}" y="${cy}" text-anchor="middle" font-size="17" fill="#fff" stroke="#17383b" stroke-width=".8" paint-order="stroke">${z.name} · M = ${fmt(z.state.M)}</text>`;}
-  }
-  const wall=mirror([[l,y],[tip,y],[wallEnd,endY]]);
-  body+=polyline(wall,'#40575d',3);
-  const dx=Math.cos(beta),dy=-Math.sin(beta),length=Math.min(dx>1e-10?(wallEnd-tip)/dx:Infinity,(t-y)/dy);
-  if(Number.isFinite(length)&&length>=0){const [c,d]=mirror([[tip,y],[tip+dx*length,y+dy*length]]);body+=line(c,d,'#111',2.5);}
-  body+=text(43,prediction.mirror?253:16,'β = '+fmt(beta*180/Math.PI)+'° · θ = '+fmt(theta*180/Math.PI)+'°','start',12);
+ const values=states.map(prop.value);if(!values.length||!values.every(Number.isFinite))return null;
+ const min=Math.min(...values),max=Math.max(...values);
+ const neuralField={label:prop.label,units:prop.unit,values,note:'Neural / hybrid reconstructed field'};
+ const {kind,samples,stations}=prediction;
+ const inputs={gamma:1.4,R:287,ductProblem:'Single duct',cornerView:'Analytical contours',bookExample:caseInputs.bookExample};
+ let view,probe,palette=ductPalette;
+ if(kind==='duct'){
+  view=sceneSVG({kind:'duct',process:prediction.process,s1:stations[0].state,s2:stations[1].state,longitudinal:samples,
+   neuralProperty:{label:prop.label,symbol:prop.symbol,units:prop.unit,get:prop.value}},inputs,.001,key);
+  // The book's upstream-boundary illustration has a special geometry.
+  // Keep that exact illustration while filling the duct with the learned profile.
+  if(!view.field&&prediction.process==='rayleigh'&&inputs.bookExample==='4–5'){
+   const color=v=>'#'+contourColor(max-min<1e-12?.5:(v-min)/(max-min)).map(n=>n.toString(16).padStart(2,'0')).join('');
+   const stops=samples.map(z=>`<stop offset="${z.x}" stop-color="${color(prop.value(z.state))}"/>`).join('');
+   view.svg=view.svg.replace(/(<svg\b[^>]*>)/,`$1<defs><linearGradient id="neuralBoundaryFill">${stops}</linearGradient></defs>`).replace('fill="#d8e8e6"','fill="url(#neuralBoundaryFill)"');
+   palette=contourRamp;
+   probe=(px,py)=>px<185||px>690||py<105||py>205?null:prop.value(sampleAt(samples,(px-185)/505).state);
+  }else probe=(x,y)=>view.probe?.(x,y)?.value??null;
+ }else if(kind==='nozzle'){
+  const a=prediction.nozzle;
+  if(!a)return null;
+  view=sceneSVG({kind:'nozzle',...a,neuralField},inputs,.001,key);palette=contourRamp;
+  const scale=104/Math.max(...samples.map(z=>z.h));
+  probe=(px,py)=>{const x=(px-35)/570;if(x<0||x>1)return null;const z=sampleAt(samples,x);return Math.abs(py-150)<=scale*z.h?prop.value(z.state):null;};
+ }else if(kind==='corner'){
+  const {beta,theta,mirror}=prediction,a=stations[0].state,b=stations[1].state;
+  view=sceneSVG({kind:'oblique',M:a.M,M2:b.M,beta,theta,mirrorCorner:mirror,p:b.p/a.p,T:b.T/a.T,rho:b.rho/a.rho,neuralField},inputs,.001,key);
+  probe=(px,py)=>{if(mirror)py=300-py;
+   const right=245+Math.min(365,140/Math.max(1e-12,Math.abs(Math.tan(theta))));
+   if(px<20||px>right||py<52||py>242-Math.max(0,px-245)*Math.tan(theta))return null;
+   return prop.value(Math.cos(beta)*(py-242)+Math.sin(beta)*(px-245)>=0?b:a);
+  };
+ }else if(kind==='tube'){
+  // Match the native tube drawing dimensions, but retain the similarity coordinate
+  // and independent predicted contact velocities (no artificial reflecting walls).
+  palette=contourRamp;
+  const X=x=>40+(x-prediction.left)/(prediction.right-prediction.left)*560;
+  const col=v=>'#'+contourColor(max-min<1e-12?.5:(v-min)/(max-min)).map(n=>n.toString(16).padStart(2,'0')).join('');
+  const cells=samples.map(z=>`<rect x="${X(z.x)}" y="92" width="${X(z.end)-X(z.x)+.1}" height="105" fill="${col(prop.value(z.state))}"/>`).join('');
+  const waves=prediction.waves.map(w=>`<path d="M${X(w.x)} 92V197" stroke="${w.name==='Contact'?'#fff':'#111'}" stroke-width="${w.name==='Shock'?1.7:1.3}" ${w.name==='Contact'?'stroke-dasharray="8 5"':w.name==='Shock'?'':'stroke-dasharray="2 4"'}/>`).join('');
+  view={svg:uniformDiagramText(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 250" role="img"><rect width="640" height="250" fill="#f8fbf8"/><text x="320" y="35" text-anchor="middle" font-size="16">Initial waves · before wall interaction</text>${cells}${waves}<path d="M40 92H600M40 197H600" fill="none" stroke="#20394a" stroke-width="3"/><text x="40" y="226" font-size="14">x/t (m/s)</text><text x="600" y="226" text-anchor="end" font-size="14">Similarity field</text></svg>`)};
+  probe=(px,py)=>px<40||px>600||py<92||py>197?null:prop.value(sampleAt(samples,prediction.left+(px-40)/560*(prediction.right-prediction.left)).state);
  }else return null;
- return {svg:`<svg xmlns="http://www.w3.org/2000/svg" data-neural-contour="${prediction.kind}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Neural hybrid ${esc(prop.label)} contour">${body}</svg>`,min,max,unit,label:prop.label,palette:ductPalette};
+ const svg=namespace(view.svg).replace('<svg ','<svg data-neural-contour="'+kind+'" ').replace(/aria-label="[^"]*"/,'aria-label="Neural hybrid '+esc(prop.label)+' contour"');
+ return {svg,min:convert(min),max:convert(max),unit,label:prop.label,palette:view.field?.palette??palette,
+  probe:(x,y)=>{const v=probe?.(x,y);return Number.isFinite(v)?convert(v):null;}};
 }

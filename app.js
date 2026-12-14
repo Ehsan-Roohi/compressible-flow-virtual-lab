@@ -1,4 +1,4 @@
-import {createAIView} from './ai-panel.js?v=20261215-ai-rayleigh-only';
+import {createAIView} from './ai-panel.js?v=20261215-ai-shared-graphics';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js?v=20261214-sciml-more-modes';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
@@ -65,7 +65,7 @@ import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261214-sciml-more-modes';
-import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261212-collision-contour-kpa';
+import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261215-ai-shared-graphics';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};

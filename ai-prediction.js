@@ -11,7 +11,7 @@ export function ductPrediction(kind,a,b,at,ratio,R,note){
   const M=at(x),f=ratio(M);
   return {x,state:state(M,a.T*f.T/f1.T,a.p*f.p/f1.p,R)};
  });}catch(error){return {kind:'unavailable',stations,note:'An admissible interior neural profile could not be reconstructed: '+error.message+'. Endpoint predictions remain available.'};}
- return {kind:'duct',samples,stations,
+ return {kind:'duct',process:kind,samples,stations,
   note:note??'One-dimensional hybrid reconstruction from the predicted Mach distribution and gas-dynamic ratios. No independent CFD field.'};
 }
 export function cornerPrediction(M,T,P,beta,theta,n,M2,R,mirror){
@@ -23,7 +23,7 @@ export function nozzlePrediction(a,R){
  const samples=a.points.map(z=>({x:z.x,h:z.h,state:state(z.M,z.T,z.P,R)}));
  const shockSamples=samples.filter(z=>Math.abs(z.x-a.shockX)<1e-9);
  const throat=samples.reduce((best,z)=>z.h<best.h?z:best,samples[0]);
- return {kind:'nozzle',samples,shockX:a.shockX,throatX:throat.x,extraRows:[{label:'Mass flow rate',ai:a.massFlow,unit:'kg/s'}],
+ return {kind:'nozzle',nozzle:a,samples,shockX:a.shockX,throatX:throat.x,extraRows:[{label:'Mass flow rate',ai:a.massFlow,unit:'kg/s'}],
   stations:[{name:'Inlet',state:samples[0].state},{name:'Throat',state:throat.state},
    ...(shockSamples.length>=2?[{name:'Before shock',state:shockSamples[0].state},{name:'After shock',state:shockSamples.at(-1).state}]:[]),
    {name:'Exit',state:samples.at(-1).state}],

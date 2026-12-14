@@ -1,20 +1,22 @@
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261214-ai-neural-field';
+import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261215-ai-shared-graphics';
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
-import {neuralProperties,renderNeuralField} from './ai-field.js?v=20261214-ai-neural-field';
-import {chartSVG} from './graphics.js?v=20261212-collision-contour-kpa';
+import {neuralProperties,renderNeuralField} from './ai-field.js?v=20261215-ai-shared-graphics';
+import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261215-ai-shared-graphics';
+import {chartSVG} from './graphics.js?v=20261215-ai-shared-graphics';
 const names={rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const fmt=n=>Number.isFinite(n)?formatResult(n):'—';
 const error=(a,b)=>Math.abs(a-b);
 const pct=(a,b)=>Math.abs(a)>1e-12?fmt(100*error(a,b)/Math.abs(a))+'%':'—';
 
-export const showAIPlot=(id,mode)=>mode==='compare'||(mode==='neural'&&id!=='rayleigh');
+export const showAIPlot=(id,mode)=>aiLabs.includes(id)&&['compare','neural'].includes(mode);
 
 export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset,onModeChange}){
  const tabs=document.getElementById('aiMethodTabs'),panel=document.getElementById('aiPanel'),summary=document.getElementById('aiSummary');
- const modes=new Map(),tasks=new Map(),properties=new Map(),fieldProperties=new Map();
+ const modes=new Map(),tasks=new Map(),fieldProperties=new Map(),plotSelections=new Map();
+ const plotPanel=document.getElementById('aiPlotPanel');
  const scenePanel=document.getElementById('aiScenePanel'),regionPanel=document.getElementById('aiRegionPanel'),statePanel=document.getElementById('aiStatePanel');
  let generation=0;
  const mode=id=>modes.get(id)??'analytical';
@@ -32,17 +34,16 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   });
   if(!enabled){panel.hidden=true;summary.hidden=true;}
   if(!enabled||mode(id)!=='neural')clearNeuralDetails();
+  if(plotPanel&&(!enabled||mode(id)==='analytical')){plotPanel.hidden=true;plotPanel.replaceChildren();}
  }
  function controls(id,exp){
-  const duct=['rayleigh','fanno'].includes(id),task=tasks.get(id)??'inverse',property=properties.get(id)??'p';
+  const duct=['rayleigh','fanno'].includes(id),task=tasks.get(id)??'inverse';
   return '<div class="ai-controls">'+(duct?'<label>Neural task<select id="aiTask"><option value="inverse" '+(task==='inverse'?'selected':'')+'>'+'Duct solution · known data'+'</option><option value="forward" '+(task==='forward'?'selected':'')+'>Forward · sonic ratios</option></select></label>':'')+
-   (showAIPlot(id,mode(id))&&exp?.choices?'<label>Plot property<select id="aiProperty">'+exp.choices.map(([key,label])=>'<option value="'+esc(key)+'" '+(key===property?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>':'')+
    '<button type="button" id="aiBenchmarkCase" class="text-btn">Load AI benchmark case</button></div>';
  }
  function renderControls(id){
-  const task=document.getElementById('aiTask'),property=document.getElementById('aiProperty');
+  const task=document.getElementById('aiTask');
   if(task)task.onchange=()=>{tasks.set(id,task.value);render();};
-  if(property)property.onchange=()=>{properties.set(id,property.value);render();};
   document.getElementById('aiBenchmarkCase')?.addEventListener('click',()=>loadPreset(id));
  }
  function display(n,unit){return fmt(unitView.value(n,unit));}
@@ -89,7 +90,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   for(const r of prediction.extraRows??[])add(r.label,r.ai,r.unit);
   return rows.length?rows:exp.rows;
  }
- function renderNeuralDetails(id,exp){
+ function renderNeuralDetails(id,exp,caseInputs){
   if(!scenePanel||!regionPanel||!statePanel)return;
   const prediction=exp.prediction,stations=prediction?.stations;
   scenePanel.hidden=false;
@@ -98,15 +99,18 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
    scenePanel.innerHTML=title('Flow visualization · Neural / hybrid')+'<p class="ai-note">'+esc(prediction?.note??'No spatial field is supported by this neural task.')+'</p>';
   }else{
    scenePanel.innerHTML=title('Flow visualization · Neural / hybrid')+
-    '<div class="ai-field-controls"><label for="aiFieldProperty">Contour variable</label><select id="aiFieldProperty">'+Object.entries(neuralProperties).map(([key,p])=>'<option value="'+key+'" '+(property===key?'selected':'')+'>'+esc(p.label)+'</option>').join('')+'</select></div>'+
-    '<div id="aiFieldImage" class="ai-field-image"></div><div id="aiFieldScale" class="ai-field-scale"></div><p id="aiFieldProbe" class="ai-field-probe" aria-live="polite"></p><p class="ai-note">'+esc(prediction.note)+'</p>';
+    '<div id="aiFieldImage" class="scene ai-field-image"></div><section class="field-controls" aria-label="Neural contour controls"><label for="aiFieldProperty">Contour variable</label><select id="aiFieldProperty">'+Object.entries(neuralProperties).map(([key,p])=>'<option value="'+key+'" '+(property===key?'selected':'')+'>'+esc(p.label)+'</option>').join('')+'</select>'+
+    '<div id="aiFieldScale" class="field-scale ai-field-scale"></div><p id="aiFieldProbe" class="ai-field-probe" aria-live="polite"></p></section><p class="ai-note">'+esc(prediction.note)+'</p>';
    const draw=key=>{
-    const field=renderNeuralField(prediction,key,unitView),image=document.getElementById('aiFieldImage'),scale=document.getElementById('aiFieldScale'),probe=document.getElementById('aiFieldProbe');
+    const field=renderNeuralField(prediction,key,unitView,caseInputs),image=document.getElementById('aiFieldImage'),scale=document.getElementById('aiFieldScale'),probe=document.getElementById('aiFieldProbe');
     if(!field){image.textContent='No finite neural contour is available.';scale.replaceChildren();probe.replaceChildren();return;}
-    image.innerHTML=field.svg;scale.innerHTML='<span>'+esc(fmt(field.min))+' '+esc(field.unit)+'</span><span class="ai-field-ramp" style="background:linear-gradient(to right,'+field.palette.join(',')+')" aria-label="'+esc(field.label)+' colour scale"></span><span>'+esc(fmt(field.max))+' '+esc(field.unit)+'</span>';
+    image.dataset.kind=prediction.kind;image.innerHTML=field.svg;scale.innerHTML='<span>'+esc(fmt(field.min))+' '+esc(field.unit)+'</span><span class="field-ramp ai-field-ramp" style="background:linear-gradient(to right,'+field.palette.join(',')+')" aria-label="'+esc(field.label)+' colour scale"></span><span>'+esc(fmt(field.max))+' '+esc(field.unit)+'</span>';
     probe.textContent='Hover or tap the contour to inspect '+field.label.toLowerCase()+'.';
-    const inspect=e=>{const data=e.target.closest?.('[data-ai-probe]');if(!data)return;
-     probe.textContent=field.label+': '+fmt(Number(data.dataset.aiProbe))+(field.unit?' '+field.unit:'');};
+    const inspect=e=>{
+     const svg=image.querySelector('svg'),matrix=svg?.getScreenCTM();if(!matrix)return;
+     const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse()),value=field.probe(q.x,q.y);
+     if(Number.isFinite(value))probe.textContent=field.label+': '+fmt(value)+(field.unit?' '+field.unit:'');
+    };
     image.onpointermove=inspect;image.onclick=inspect;
    };
    document.getElementById('aiFieldProperty').onchange=e=>{fieldProperties.set(id,e.target.value);draw(e.target.value);};
@@ -119,6 +123,51 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   statePanel.innerHTML=title('Computed state · Neural / hybrid')+'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p><table class="ai-summary-table"><tbody>'+
    rows.map(r=>'<tr><th scope="row">'+esc(r.label)+(unit(r.unit)?' <small>'+esc(unit(r.unit))+'</small>':'')+'</th><td>'+esc(display(r.ai,r.unit))+'</td></tr>').join('')+'</tbody></table>';
  }
+ function renderBottomPlots(id,d,exp,models,compare){
+  if(!plotPanel)return;
+  const families=aiPlotFamilies(d,exp,models);
+  if(!families.length){plotPanel.hidden=true;plotPanel.replaceChildren();return;}
+  plotPanel.hidden=false;
+  const selected=plotSelections.get(id)??{},family=families.find(f=>f.key===selected.family)??families[0];
+  const options=(items,value)=>items.map(([key,label])=>'<option value="'+esc(key)+'" '+(key===value?'selected':'')+'>'+esc(label)+'</option>').join('');
+  const axes=Object.entries(family.axes).map(([key,a])=>[key,unitView.axisLabel(a.axis)]);
+  let x=family.axes[selected.x]&&selected.family===family.key?selected.x:family.defaultX;
+  let y=family.axes[selected.y]&&selected.family===family.key?selected.y:family.defaultY;
+  if(x===y)y=Object.keys(family.axes).find(k=>k!==x);
+  plotSelections.set(id,{family:family.key,x,y});
+  plotPanel.innerHTML=title('Flow property plots')+'<div class="plot-controls chart-axes">'+
+   (families.length>1?'<label for="aiPlotSetup">Plot setup</label><select id="aiPlotSetup">'+options(families.map(f=>[f.key,f.label]),family.key)+'</select>':'')+
+   '<label for="aiPlotX">Horizontal axis (X)</label><select id="aiPlotX">'+options(axes,x)+'</select>'+
+   '<label for="aiPlotY">Vertical axis (Y)</label><select id="aiPlotY">'+options(axes.filter(([key])=>key!==x),y)+'</select>'+
+   '<p class="plot-note">'+esc(family.note)+(compare?' · Both methods use the same axes and units.':'')+'</p></div><div id="aiBottomChart" class="ai-chart"></div><div id="aiBottomLegend" class="legend"></div><p id="aiPlotReadout" class="ai-field-probe" aria-live="polite"></p>';
+  const chart=aiPlotChart(family,x,y,compare);
+  if(chart){
+   const visibleChart=unitView.plot({chart}).chart,rendered=chartSVG(visibleChart);
+   const svg=rendered.svg.replace(/id="([^"]+)"/g,(_,name)=>'id="ai-plot-'+name+'"').replace(/url\(#([^)]*)\)/g,(_,name)=>'url(#ai-plot-'+name+')');
+   document.getElementById('aiBottomChart').innerHTML=svg;
+   document.getElementById('aiBottomLegend').innerHTML=rendered.legend;
+   plotPanel.querySelector('h2').textContent=chart.title;
+   const image=document.getElementById('aiBottomChart'),readout=document.getElementById('aiPlotReadout'),a=rendered.axis;
+   const inspect=e=>{
+    const svg=image.querySelector('svg'),matrix=svg?.getScreenCTM();if(!matrix)return;
+    const q=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse());
+    if(q.x<a.L||q.x>a.W-a.R||q.y<a.T||q.y>a.H-a.B){readout.textContent='';return;}
+    const X=v=>a.L+(v-a.xmin)/(a.xmax-a.xmin)*(a.W-a.L-a.R);
+    const Y=v=>a.H-a.B-(v-a.ymin)/(a.ymax-a.ymin)*(a.H-a.T-a.B);
+    const nearest=visibleChart.series.map(s=>{
+     const pt=s.points.reduce((best,z)=>Math.hypot(X(z[0])-q.x,Y(z[1])-q.y)<Math.hypot(X(best[0])-q.x,Y(best[1])-q.y)?z:best,s.points[0]);
+     return s.name+': '+fmt(pt[0])+', '+fmt(pt[1]);
+    });
+    readout.textContent='Nearest samples ('+visibleChart.xlabel+', '+visibleChart.ylabel+') · '+nearest.join(' · ');
+   };
+   image.onpointermove=inspect;image.onclick=inspect;image.onpointerleave=()=>{readout.textContent='';};
+
+  }
+  const replot=(key,value)=>{plotSelections.set(id,{family:family.key,x,y,[key]:value});renderBottomPlots(id,d,exp,models,compare);};
+  const setup=document.getElementById('aiPlotSetup');if(setup)setup.onchange=()=>replot('family',setup.value);
+  document.getElementById('aiPlotX').onchange=e=>replot('x',e.target.value);
+  document.getElementById('aiPlotY').onchange=e=>replot('y',e.target.value);
+ }
  function sourceLink(){
   return '<p class="ai-note">Model source: <a href="https://github.com/Ehsan-Roohi/GasDynamicsSciML" target="_blank" rel="noopener">GasDynBench</a> · <a href="https://doi.org/10.1016/j.aitf.2026.100054" target="_blank" rel="noopener">paper</a> · <a href="./guide.html#scientific-ml">Model limits</a>. Offline-trained weights; all inference runs in your browser.</p>';
  }
@@ -126,6 +175,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   const token=++generation,id=getLab(),selected=mode(id),d=getCurrent(),rawInputs=getRawInputs?{...getRawInputs()}:d?.inputs;
   updateTabs();
   clearNeuralDetails();
+  if(plotPanel){plotPanel.hidden=true;plotPanel.replaceChildren();}
   if(!aiLabs.includes(id)||selected==='analytical'){
    panel.hidden=true;summary.hidden=true;panel.replaceChildren();summary.replaceChildren();return;
   }
@@ -136,27 +186,19 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   if(!d||d.id!==id)return;
   try{
    const models=await loadAIModels(id);if(token!==generation)return;
-   const exp=aiExperiment(d,models,{task:tasks.get(id),property:properties.get(id),rawInputs});
+   const exp=aiExperiment(d,models,{task:tasks.get(id),rawInputs});
    if(token!==generation)return;
    const compare=selected==='compare';
-   let aiPlot='';
-   if(showAIPlot(id,selected)){
-    const source={...exp.chart,series:compare?exp.chart.series:exp.chart.series.filter(s=>s.name==='Neural surrogate')};
-    const chart=unitView.plot({chart:source}).chart;
-    const rendered=chartSVG(chart);
-    // Avoid duplicated global chart cursor / hit-area IDs in the reference plot.
-    const svg=rendered.svg.replace(/id="([^"]+)"/g,(_,name)=>'id="ai-'+name+'"').replace(/url\(#([^)]*)\)/g,(_,name)=>'url(#ai-'+name+')');
-    aiPlot='<div class="ai-chart">'+svg+'</div><div class="ai-legend">'+rendered.legend+'</div>';
-   }
    panel.innerHTML=title(exp.title)+controls(id,exp)+
     '<p class="ai-note">Shared inputs · '+esc(exp.bounds.replace(/(?:; |, )γ = 1\.4(?=;|\.)/g,''))+'</p>'+
     '<p class="ai-note ai-model-input"><strong>Model inputs:</strong> '+exp.inputs.map(r=>esc(r.label)+' = '+esc(display(r.exact,r.unit))+(unit(r.unit)?' '+esc(unit(r.unit)):'')).join(' · ')+'</p>'+
     (exp.warning?'<p class="ai-warning" role="status">'+esc(exp.warning)+'</p>':'')+
     '<p class="ai-note">'+esc(exp.note)+'</p>'+(compare?table(exp.rows,true):'')+
-    aiPlot+sourceLink()+
+    sourceLink()+
     '<p class="ai-note">'+(compare?'The original flow visualization and computed-state tables below remain the analytical reference.':'The neural-only field and computed-state tables below use the learned/reconstructed solution. Unsupported fields are not substituted with analytical results.')+'</p>';
    renderControls(id);
-   if(!compare)renderNeuralDetails(id,exp);
+   if(!compare)renderNeuralDetails(id,exp,d.inputs);
+   if(showAIPlot(id,selected))renderBottomPlots(id,d,exp,models,compare);
    const primary=exp.rows[0],metric=exp.metrics;
    const diag=(label,v,u='')=>'<tr><th scope="row">'+esc(label)+'</th><td>'+esc(v)+(u?' '+esc(u):'')+'</td></tr>';
    summary.hidden=false;
@@ -174,6 +216,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
   }catch(e){
    if(token!==generation)return;
    clearNeuralDetails();
+   if(plotPanel){plotPanel.hidden=true;plotPanel.replaceChildren();}
    panel.innerHTML=title(names[id]+' · Model unavailable for this case')+controls(id)+
     '<p class="ai-warning" role="status">'+esc(e.message)+'</p><p class="ai-note">No surrogate prediction is reported outside the supported domain. Switch to Analytical for the reference solution.</p>'+sourceLink();
    renderControls(id);

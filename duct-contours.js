@@ -41,7 +41,8 @@ export function ductContourDrawing(s,inputs,quantity='pressure'){
  if(!['rayleigh','fanno','heat-friction'].includes(s.process))return null;
  const r=s.system??s,points=r.longitudinal??s.longitudinal, heated=r.heatedFriction===true;
  if(!points?.length||!(r.s2||heated&&r.profileEnd))return null;
- const key=quantity in ductProperties?quantity:'pressure',prop=ductProperties[key],values=points.map(z=>prop.get(z.state)),min=Math.min(...values),max=Math.max(...values);
+ const properties=s.neuralProperty?{...ductProperties,[quantity]:s.neuralProperty}:ductProperties;
+ const key=quantity in properties?quantity:'pressure',prop=properties[key],values=points.map(z=>prop.get(z.state)),min=Math.min(...values),max=Math.max(...values);
  const combined=r.fannoRayleigh===true, isRayleigh=s.process==='rayleigh'&&!combined&&!heated;
  const mode=inputs.ductProblem??'Single duct',rayNozzle=isRayleigh&&mode==='Heat + shock + converging nozzle';
  const cd=s.process==='fanno'&&mode.startsWith('CD nozzle'),entryNozzle=cd||mode==='Reservoir + nozzle + duct';
@@ -159,7 +160,7 @@ export function ductContourDrawing(s,inputs,quantity='pressure'){
  if(!compactStations)body+=text(400,377,description,'middle',12);
  // Only the colored flow region is inspectable; schematic surroundings and
  // any unresolved part of a heated duct have no local state to report.
- const probe=['rayleigh','heat-friction'].includes(s.process)?(px,py)=>{
+ const probe=(s.neuralProperty||['rayleigh','heat-friction'].includes(s.process))?(px,py)=>{
   if(!Number.isFinite(px)||!Number.isFinite(py)||px<left||px>(rayNozzle?right:filledEnd))return null;
   let x,halfHeight=55;
   if(rayNozzle){
@@ -173,7 +174,7 @@ export function ductContourDrawing(s,inputs,quantity='pressure'){
   const value=profileValueAt(points,x,z=>prop.get(z.state));
   return Number.isFinite(value)?{value}:null;
  }:undefined;
- return {...(probe?{probe,probeValueOnly:true}:{}),svg:`<svg xmlns="http://www.w3.org/2000/svg" ${heated?'data-heated-friction-duct="true" ':combined?'data-fanno-rayleigh="true" ':isRayleigh?'data-rayleigh-contour="true" ':compactFanno?'data-fanno-contour="true" ':''}viewBox="0 ${top} 800 ${height}" role="img" aria-label="${diagramName}: ${hasEntry?(initial?'initial reference and open intake, ':rayReservoir?'open intake, ':ref?'upstream, ':'reservoir and inlet nozzle, '):'upstream flow, '}constant-area duct${rayNozzle?', shock in duct and converging exit nozzle':''}"><desc>${description}</desc><title>${combined?diagramName:s.process} longitudinal ${prop.label.toLowerCase()} contour</title>${body}</svg>`,label:'One-dimensional longitudinal '+prop.label.toLowerCase(),meta:'',field:{quantity:key,options:Object.keys(ductProperties),label:prop.label,units:prop.units,min,max,palette:ductPalette,note:heated?r.profileNote:combined?'Schematic section lengths':s.process==='rayleigh'?'Uniform heat transfer per unit heated length · section-uniform 1D field':'Constant friction factor and hydraulic diameter · section-uniform 1D field'}};
+ return {...(probe?{probe,probeValueOnly:true}:{}),svg:`<svg xmlns="http://www.w3.org/2000/svg" ${heated?'data-heated-friction-duct="true" ':combined?'data-fanno-rayleigh="true" ':isRayleigh?'data-rayleigh-contour="true" ':compactFanno?'data-fanno-contour="true" ':''}viewBox="0 ${top} 800 ${height}" role="img" aria-label="${diagramName}: ${hasEntry?(initial?'initial reference and open intake, ':rayReservoir?'open intake, ':ref?'upstream, ':'reservoir and inlet nozzle, '):'upstream flow, '}constant-area duct${rayNozzle?', shock in duct and converging exit nozzle':''}"><desc>${description}</desc><title>${combined?diagramName:s.process} longitudinal ${prop.label.toLowerCase()} contour</title>${body}</svg>`,label:'One-dimensional longitudinal '+prop.label.toLowerCase(),meta:'',field:{quantity:key,options:Object.keys(properties),label:prop.label,units:prop.units,min,max,palette:ductPalette,note:heated?r.profileNote:combined?'Schematic section lengths':s.process==='rayleigh'?'Uniform heat transfer per unit heated length · section-uniform 1D field':'Constant friction factor and hydraulic diameter · section-uniform 1D field'}};
 }
 export function ductLongitudinalPlots(id,r){const points=r.longitudinal;if(!points?.length)return [];
  const properties=[...Object.entries(ductProperties),['totalTemperature',{label:'Stagnation temperature',symbol:'T₀',units:'K',get:s=>s.T0}],['totalPressure',{label:'Stagnation pressure',symbol:'p₀',units:'kPa',get:s=>s.p0/1000}]];

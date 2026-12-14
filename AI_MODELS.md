@@ -77,7 +77,12 @@ guaranteed.
   Forward sonic-ratio tasks do not determine a spatial field; the shock-tube
   field is the initial similarity solution only. Contour values use the selected
   unit system, and hovering or tapping shows the selected property. Compare
-  Methods retains the original analytical field and tables as reference.
+  Methods retains the original analytical field and tables as reference. The neural
+  view shares the analytical diagram geometry and typography where the models
+  describe the same physical domain. Both AI views offer selectable axes at the
+  bottom of the page; comparison overlays learned/reconstructed and analytical
+  curves on the same units. The shock-tube comparison is restricted to the
+  initial-wave similarity profiles, not finite-tube reflections.
 - Neural Network and Compare Methods fix the working gas to air (gamma 1.4,
   R = 287 J/(kg·K)); both shock-tube chambers use this gas. The previous
   analytical gas selection is restored when returning to Analytical.

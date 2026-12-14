@@ -10,7 +10,7 @@ import {shockFanDrawing} from './shock-fan-example.js?v=20261212-display-precisi
 import {wedgeWallDrawing} from './wedge-wall.js?v=20261212-display-precision';
 import {ramjetInletDrawing} from './ramjet-inlet-graphics.js?v=20261212-display-precision';
 import {fannoSystemDrawing} from './fanno-system-graphics.js?v=20261207-fanno-shock-table';
-import {ductContourDrawing} from './duct-contours.js?v=20261212-independent-heat-friction';
+import {ductContourDrawing} from './duct-contours.js?v=20261215-ai-shared-graphics';
 import {uniformDiagramText,backPressureHTML,coefficientHTML} from './diagram-typography.js?v=20261212-darcy-subscript';
 import {ductSystemSVG,rayleighBoundarySVG} from './duct-system-graphics.js?v=20261212-display-precision';
 import {coneAnnotations} from './cone-annotations.js?v=20261119-cone-clean-diagram';
@@ -70,6 +70,7 @@ const fieldValues=(s,kind,key)=>{
 const quantityLabel=(key,kind)=>({pressure:kind==='nozzle'?'Static pressure p/p₀':'Static pressure p/p∞',mach:'Mach number M',temperature:kind==='nozzle'?'Temperature T/T₀':'Temperature T/T∞',density:kind==='nozzle'?'Density ρ/ρ₀':'Density ρ/ρ∞'}[key]??'Static pressure');
 const allQuantities=['pressure','mach','temperature','density'];
 function regionalField(s,inputs,quantity){
+ if(s.neuralField)return {key:quantity,options:[quantity],...s.neuralField};
  const full=['balance','state','normal','duct','oblique','expansion','nozzle','cone','collision'].includes(s.kind);
  const options=s.kind==='airfoil'?(s.models.includes('nonlinear')&&s.nonlinear.status==='ok'?['pressure','mach','temperature','density','speed','cp']:['cp']):s.kind==='wall'&&(s.moc?.rows.length||s.tracking)?[...allQuantities,'speed']:s.kind==='linear'?['cp']:full?(['oblique','expansion','collision'].includes(s.kind)?[...allQuantities,'speed']:allQuantities):['pressure'];
  if(['jet','nozzleJet'].includes(s.kind))options.push('density');
@@ -196,10 +197,10 @@ if(s.comparison){
  }
  else if(s.kind==='nozzle'){
   const a=s.points,scale=104/Math.max(...a.map(z=>z.h)),top=a.map(z=>[35+570*z.x,150-scale*z.h]),bottom=a.map(z=>[35+570*z.x,150+scale*z.h]);
-  const vals=fieldValues(s,'nozzle',quantity),lo=inputs.bodyRange?.min??Math.min(...vals),hi=inputs.bodyRange?.max??Math.max(...vals),norm=v=>hi-lo<1e-14?.5:(v-lo)/(hi-lo);
-  field={quantity,label:quantityLabel(quantity,'nozzle'),min:lo,max:hi,units:quantity==='mach'?'M':quantity==='pressure'?'p/p₀':quantity==='temperature'?'T/T₀':'ρ/ρ₀'};
+  const vals=s.neuralField?.values??fieldValues(s,'nozzle',quantity),lo=inputs.bodyRange?.min??Math.min(...vals),hi=inputs.bodyRange?.max??Math.max(...vals),norm=v=>hi-lo<1e-14?.5:(v-lo)/(hi-lo);
+  field=s.neuralField?{quantity,label:s.neuralField.label,min:lo,max:hi,units:s.neuralField.units,palette:ramp}: {quantity,label:quantityLabel(quantity,'nozzle'),min:lo,max:hi,units:quantity==='mach'?'M':quantity==='pressure'?'p/p₀':quantity==='temperature'?'T/T₀':'ρ/ρ₀'};
   if(showSchlieren)nozzleAxial=nozzleAxialSchlieren(top,bottom,a);
-  if(quantity==='density')inner+=nozzleDensityFill(top,bottom,a,v=>contourColor(norm(v/(s.p0/(s.R*s.T0)))));
+  if(quantity==='density'&&!s.neuralField)inner+=nozzleDensityFill(top,bottom,a,v=>contourColor(norm(v/(s.p0/(s.R*s.T0)))));
   else for(let i=0;i<a.length-1;i++){let z=a[i],q=a[i+1],v=vals[i];inner+=poly([[35+570*z.x,150-scale*z.h],[35+570*q.x,150-scale*q.h],[35+570*q.x,150+scale*q.h],[35+570*z.x,150+scale*z.h]],contourColor(norm(v)),contourColor(norm(v)),.6);}
   inner+=`<polyline points="${top.map(z=>z.join(',')).join(' ')}" fill="none" stroke="#657d68" stroke-width="3"/><polyline points="${bottom.map(z=>z.join(',')).join(' ')}" fill="none" stroke="#657d68" stroke-width="3"/>`;
   if(s.shockX!==null){const x=35+570*s.shockX,h=.12*Math.sqrt(s.AsAt)*scale;inner+=line(x,150-h,x,150+h,'#000000',3)+txt(x,258,s.shock?.upstreamMach===1?'SONIC LIMIT':'NORMAL SHOCK','#b47d39',9,x>520?'end':'middle');}
@@ -235,7 +236,7 @@ if(s.comparison){
   };
   inner+=`<defs><pattern id="unsolvedHatch" width="9" height="9" patternUnits="userSpaceOnUse"><path d="M0 9 L9 0" stroke="#cbd5ca" stroke-width=".6"/></pattern><clipPath id="fullWindow"><rect x="20" y="58" width="600" height="184"/></clipPath></defs><g clip-path="url(#fullWindow)">`;
   if(showSchlieren)nozzleAxial=nozzleAxialSchlieren(top,bottom,a);
-  if(quantity==='density')inner+=nozzleDensityFill(top,bottom,a,color);
+  if(quantity==='density'&&!s.neuralField)inner+=nozzleDensityFill(top,bottom,a,color);
   else for(let i=0;i<a.length-1;i++){const c=color(f.read(a[i]));inner+=poly([[top[i][0],top[i][1]],[top[i+1][0],top[i+1][1]],[bottom[i+1][0],bottom[i+1][1]],[bottom[i][0],bottom[i][1]]],c,c,.5);}
   // Constant-span planar schematic: the half-height follows A, not sqrt(A).
   inner+=poly([...top,...top.map(([x,y])=>[x,y-6]).reverse()],'#ced7cc','#72836e',.5)+poly([...bottom,...bottom.map(([x,y])=>[x,y+6]).reverse()],'#ced7cc','#72836e',.5);
@@ -496,7 +497,7 @@ export function chartSVG(...args){const view=renderChartSVG(...args);return {...
 
 
 export function finiteTubeFlowView(result,_inputs,time){
- const view=finiteTubeDrawing(result,time);return {...view,svg:formatSvgLabels(view.svg)};
+ const view=finiteTubeDrawing(result,time);return {...view,svg:uniformDiagramText(formatSvgLabels(view.svg))};
 }
 
 

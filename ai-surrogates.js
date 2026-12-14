@@ -1,7 +1,7 @@
 // Browser inference for the GasDynamicsSciML canonical, calorically-perfect-gas benchmarks.
 // Learned quantities are kept distinct from the analytical reference and reconstructed states.
 import * as p from './physics.js';
-import {ductPrediction,cornerPrediction,nozzlePrediction,tubePrediction} from './ai-prediction.js?v=20261214-ai-neural-field';
+import {ductPrediction,cornerPrediction,nozzlePrediction,tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
 import {compressionModes} from './compression-input.js';
 import {fannoInletMachModes} from './duct-input.js';
 import {tubeSimilarityProfile} from './tube-input.js';

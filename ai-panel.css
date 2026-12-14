@@ -25,7 +25,7 @@
 .ai-table :is(th,td){padding-inline:5px}
 .ai-model-input{color:var(--ink)}
 
-/* Comparison already includes a dedicated analytical/neural plot above the flow figure. */
+/* Neural and comparison modes use the dedicated bottom chart with matched axes. */
 body[data-ai-view="compare"] #flowChartPanel,
 body[data-ai-view="compare"] #surfacePlotToggle,
 body[data-ai-view="compare"] #pinnedChartCard{display:none!important}
@@ -47,8 +47,12 @@ body[data-ai-view="neural"] #airfoilWavePanel,
 body[data-ai-view="neural"] #shockResults{display:none!important}
 .ai-neural-only{min-width:0;overflow:hidden}
 .ai-neural-only .card-head{padding:12px 14px 4px}
-.ai-field-image{margin:4px 10px}
-.ai-field-image svg{width:100%;height:auto;display:block}
+.ai-field-image.scene{margin:0 12px}
+.ai-field-image.scene svg{width:100%;height:100%;display:block}
+.ai-field-image.scene:has(>svg:is([data-rayleigh-contour],[data-fanno-contour])){aspect-ratio:auto}
+.ai-field-image.scene:has(>svg:is([data-rayleigh-contour],[data-fanno-contour])) svg{height:auto}
+#aiPlotPanel[hidden]{display:none!important}
+body[data-ai-view="analytical"] #aiPlotPanel{display:none!important}
 .ai-field-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 14px}
 .ai-field-controls select{flex:1;min-width:0}
 .ai-field-scale{display:flex;align-items:center;gap:8px;margin:8px 14px;font-size:.82rem}
