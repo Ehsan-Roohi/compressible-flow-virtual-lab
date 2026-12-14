@@ -1,6 +1,7 @@
 // Browser inference for the GasDynamicsSciML canonical, calorically-perfect-gas benchmarks.
 // Learned quantities are kept distinct from the analytical reference and reconstructed states.
 import * as p from './physics.js';
+import {ductPrediction,cornerPrediction,nozzlePrediction,tubePrediction} from './ai-prediction.js?v=20261214-ai-neural-field';
 import {compressionModes} from './compression-input.js';
 import {fannoInletMachModes} from './duct-input.js';
 import {tubeSimilarityProfile} from './tube-input.js';
@@ -150,6 +151,7 @@ function rayleighInletExperiment(d,models,raw){
  const predictAt=x=>x===0?M1:x===1?M2:q===0?M2:inverseDuct('rayleigh',(T01+x*(T02-T01))/Tstar,branch,models);
  const correct=q>=0?Math.abs(M1-1)+EPS>=Math.abs(M2-1):Math.abs(M1-1)<=Math.abs(M2-1)+EPS;
  return {title:'Inverse prediction · unknown inlet Mach',task:'Inverse',modelKey:'Rayleigh inverse',
+  prediction:correct?ductPrediction('rayleigh',a,b,predictAt,m=>ratios('rayleigh',m),R):{kind:'unavailable',stations:[{name:'Inlet',state:a},{name:'Outlet',state:b}],note:'The predicted flow moves in the wrong direction for the specified heat transfer. No field is reported.'},
   inputs:[val('Known outlet Mach M₂',M2,M2),val('Target T₀₁/T₀*',theta,theta)],
   rows:[val('Inlet Mach M₁',r.s1.M,a.M),val('Inlet static temperature T₁',r.s1.T,a.T,'K'),val('Inlet static pressure p₁',r.s1.p/1000,a.p/1000,'kPa'),
    ...pairStates(r.s2,b).map(row=>({...row,label:'Outlet '+row.label.toLowerCase()})),val('Heat transfer',q,(b.T0-a.T0)*cp/1000,'kJ/kg')],
@@ -158,6 +160,11 @@ function rayleighInletExperiment(d,models,raw){
   warning:!correct?'Predicted inlet and outlet do not follow the physical heating/cooling direction. Prefer the analytical reference.':(Math.abs(M1-1)<.02&&M1!==1?'Near-sonic inversion is sensitive.':''),
   note:'The known outlet Mach and stagnation temperatures determine T₀*. The branch-specific neural inverse predicts the unknown inlet Mach independently of the analytical inlet. Outlet properties are reconstructed with the classical ratios; the heat-transfer closure exposes the finite model error.',
   bounds:'0.2 ≤ M ≤ 5; branch: '+fmtBranch(branch)+'; γ = 1.4.'};
+}
+function machAlongEndpoints(kind,M1,M2,models,x){
+ if(x===0||M1===M2)return M1;if(x===1)return M2;
+ const key=kind==='rayleigh'?'T0':'F',f1=ratios(kind,M1)[key],f2=ratios(kind,M2)[key];
+ return inverseDuct(kind,f1+x*(f2-f1),branchOf(M1)??branchOf(M2),models);
 }
 function rayleighKnownOutletExperiment(d,models,mode){
  const x=d.inputs,r=d.result,s1=r.s1,R=d.gas.R,cp=d.gas.cp;
@@ -171,6 +178,7 @@ function rayleighKnownOutletExperiment(d,models,mode){
  const residuals=[{label:'Mass-flux relative residual',value:checks.mass},{label:'Momentum-flux relative residual',value:checks.momentum}];
  if(pressureMode)residuals.unshift({label:'Specified outlet pressure closure',value:Math.abs(b.p/1000-x.targetPressure),unit:'kPa'});
  return {title:pressureMode?'Learned pressure inversion · single duct':'Forward prediction · specified outlet Mach',task:pressureMode?'Numerical inversion of forward network':'Forward',modelKey:'Rayleigh forward',
+  prediction:ductPrediction('rayleigh',s1,b,x=>machAlongEndpoints('rayleigh',s1.M,M2,models,x),m=>rayForward(m,models),R,'Hybrid axial reconstruction between the prescribed/predicted endpoints using branch-inverse Mach and learned property ratios. Uniform heat transfer is assumed; endpoint closure is approximate.'),
   inputs:[val('Inlet Mach M₁',s1.M,s1.M),pressureMode?val('Specified outlet pressure p₂',x.targetPressure,x.targetPressure,'kPa'):val('Specified outlet Mach M₂',M2,M2)],
   rows:[...(pressureMode?pairStates(r.s2,b):[val('Heat transfer',r.heatAdded,q,'kJ/kg'),...pairStates(r.s2,b)]),...(pressureMode?[val('Heat transfer',r.heatAdded,q,'kJ/kg')]:[])],
   residuals,
@@ -216,6 +224,7 @@ function fannoKnownOutletExperiment(d,models,raw){
  const b=p.state(M2,s1.T*f2.T/f1.T,s1.p*f2.p/f1.p,G,R),checks=p.conservation(s1,b,G,R);
  const ms=p.linspace(M1,1,180);
  return {title:'Forward prediction · required friction and duct length',task:'Forward',modelKey:'Fanno forward',
+  prediction:ductPrediction('fanno',s1,b,x=>machAlongEndpoints('fanno',M1,M2,models,x),m=>fannoForward(m,models),R,'Hybrid axial reconstruction from the specified endpoints, branch-inverse Mach and learned Fanno property ratios; uniform friction is assumed.'),
   inputs:[val('Inlet Mach M₁',M1,M1),val('Specified outlet Mach M₂',M2,M2)],
   rows:[val('Required friction parameter fᴅL/D',d.inputs.lambda,Math.max(0,lambda)),val('Maximum friction parameter fᴅL*/D',r.limit,f1.F),...fannoLengthRows(d,Math.max(0,lambda),f1.F),...pairStates(r.s2,b)],
   residuals:[{label:'Mass-flux relative residual',value:checks.mass},{label:'Stagnation-temperature relative residual',value:checks.energy}],
@@ -253,6 +262,7 @@ function fannoUnknownInletExperiment(d,models,raw){
  // force the prescribed endpoint and report the input closure separately.
  const at=x=>x===0?M1:x===1?M2:identity?M2:inverseDuct('fanno',fn(M1).F-x*(fn(M1).F-f2.F),branch,models);
  return {title:'Inverse prediction · unknown Fanno inlet Mach',task:byFriction?'Inverse':'Numerical inversion of forward network',
+  prediction:ductPrediction('fanno',a,b,at,m=>byFriction?fn(m):fannoForward(m,models),R),
   modelKey:byFriction?'Fanno inverse':'Fanno forward',
   inputs:[val('Known outlet Mach M₂',M2,M2),byFriction?val('Target inlet F(M₁)',target,target):
    val(key==='T'?'Specified T₂/T₁':'Specified p₂/p₁',ratio,ratio)],
@@ -279,6 +289,7 @@ function ductExperiment(d,models,task,property,raw=d.inputs){
   const exact=fn(knownMach),pred=forwardDuct(kind,knownMach,models);
   const key=fwdKeys.includes(property)?property:'p',ms=p.linspace(.2,5,180);
   return {title:'Forward prediction · sonic property ratios',task:'Forward',modelKey:kind==='rayleigh'?'Rayleigh forward':'Fanno forward',
+   prediction:{kind:'unavailable',note:'This task predicts sonic-reference ratios at one known Mach only. It does not determine a complete duct solution or a spatial field. Select Duct solution · known data to reconstruct the flow.'},
    inputs:[val(inletUnknown?'Known outlet Mach M₂':'Inlet Mach M₁',knownMach,knownMach)],rows:fwdKeys.map(k=>val(ratioLabels[k],exact[k],pred[k])),
    choices:fwdKeys.map(k=>[k,ratioLabels[k]]),chart:curve('Property ratio versus Mach','Mach number M',ratioLabels[key],ms.map(m=>[m,fn(m)[key]]),ms.map(m=>[m,forwardDuct(kind,m,models)[key]])),
    note:'Direct network outputs are approximations, not an independently conservative thermodynamic solution. For physically linked outlet properties, select the duct solution.',
@@ -309,6 +320,7 @@ function ductExperiment(d,models,task,property,raw=d.inputs){
  const points=r.longitudinal??[{x:0,state:s1},{x:1,state:r.s2}];
  const sonic=M===1,identity=input===0;
  return {title:'Inverse prediction · single duct',task:'Inverse',modelKey:kind==='rayleigh'?'Rayleigh inverse':'Fanno inverse',
+  prediction:correct?{...ductPrediction(kind,s1,s2,at,fn,d.gas.R),extraRows:kind==='fanno'?[{label:'Reconstructed friction parameter fᴅL/D',ai:f1.F-f2.F,unit:''}]:[]}: {kind:'unavailable',stations:[{name:'Inlet',state:s1},{name:'Outlet',state:s2}],note:'The predicted outlet moves in the wrong physical direction. No field is reported.'},
   inputs:[val('Inlet Mach M₁',s1.M,s1.M),val(kind==='rayleigh'?'Target T₀₂/T₀*':'Remaining fᴅL*/D',target(1),target(1))],
   rows:pairStates(r.s2,s2),residuals:[{label:kind==='rayleigh'?'Stagnation-temperature ratio closure':'Friction parameter closure',value:residual}],
   chart:curve('Axial Mach distribution','Position x/L','Mach number M',points.map(z=>[z.x,z.state.M]),points.map(z=>[z.x,at(z.x)])),
@@ -339,6 +351,7 @@ function obliqueExperiment(d,models,raw=d.inputs){
   const th=waveAt(b),n=p.normalShock(Math.max(1,M*Math.sin(b)),G),M2=machAt(b),bs=p.linspace(lim.mu,Math.PI/2,160);
   assert(th>=0&&th<b,'The direct network gives an inadmissible flow turn.');
   return {title:'Oblique shock · direct learned manifold',task:mode===compressionModes.downstream?'Numerical inversion of forward network':'Forward',
+   prediction:cornerPrediction(M,x.T1,x.p1*1000,b,th,n,M2,d.gas.R,x.wallSide==='Gas below wall'),
    modelKey:'Oblique forward',inputs:[val('Upstream Mach M₁',M,M),known],
    rows:[val('Flow-turn angle θ',p.deg(theta),p.deg(th),'°'),val('Wave angle β',p.deg(r.beta),p.deg(b),'°'),
     val('Downstream Mach M₂',r.M2,M2),val('Static-pressure ratio p₂/p₁',r.p,n.p),val('Static-temperature ratio T₂/T₁',r.T,n.T),val('Total-pressure recovery p₀₂/p₀₁',r.p0,n.p0)],
@@ -356,6 +369,7 @@ function obliqueExperiment(d,models,raw=d.inputs){
  const ordered=beta[0]<beta[1]&&beta[0]<=lim.beta+EPS&&beta[1]>=lim.beta-EPS;
  const bs=p.linspace(lim.mu,Math.PI/2,160);
  return {title:'Oblique shock · weak and strong branches',task:'Inverse',modelKey:'Oblique inverse',
+  prediction:ordered?cornerPrediction(M,x.T1,x.p1*1000,b,theta,n,M2,d.gas.R,x.wallSide==='Gas below wall'):{kind:'unavailable',note:'Predicted shock branches are not ordered correctly. No neural field is reported.'},
   inputs:[val('Upstream Mach M₁',M,M),val('Normalized turn θ/θmax',tau,tau)],
   rows:[val('Weak shock angle β',p.deg(exact[0]),p.deg(beta[0]),'°'),val('Strong shock angle β',p.deg(exact[1]),p.deg(beta[1]),'°'),
    val('Downstream Mach (selected branch)',r.M2,M2),val('Static-pressure ratio p₂/p₁',r.p,n.p),val('Static-temperature ratio T₂/T₁',r.T,n.T),val('Total-pressure recovery p₀₂/p₀₁',r.p0,n.p0)],
@@ -381,6 +395,7 @@ function nozzleExperiment(d,models,raw=d.inputs){
  const sections=known?p.linspace(1+.025*(Ae-1),1+.975*(Ae-1),160):[];
  const manifold=sections.map(s=>[s,nozzleAt(Ae,s).pb]);
  return {title:known?'C–D nozzle · back pressure from known shock section':'C–D nozzle · internal shock localization',task:known?'Numerical inversion of neural model':'Inverse',modelKey:'Nozzle inverse',
+  prediction:nozzlePrediction(a,d.gas.R),
   inputs:[val('Exit-to-throat area Aₑ/Aₜ',Ae,Ae),known?val('Specified shock section Aₛ/Aₜ',S,S):val('Back-pressure ratio pᵦ/p₀',pb,pb)],
   rows:[...(known?[val('Back-pressure ratio pᵦ/p₀',r.backRatio,pb),val('Back pressure',r.backPressure/1000,pb*r.p0/1000,'kPa')]:[]),val('Shock section Aₛ/Aₜ',r.AsAt,S),val('Shock position xₛ/L',r.shockX,a.shockX),val('Exit Mach',r.Me,a.Me),val('Total-pressure recovery p₀₂/p₀₁',r.p02p01,a.p02p01),val('Exit static pressure',r.exitPressure/1000,a.exitPressure/1000,'kPa')],
   residuals:[...(known?[{label:'Specified shock-section closure',value:Math.abs(inverseNozzle(Ae,pb,models)-S)}]:[]),{label:'Back-pressure ratio closure',value:Math.abs(a.backRatio-pb)}],
@@ -413,6 +428,7 @@ function tubeExperiment(d,models,raw=d.inputs){
   return xs.map(q=>[q,kind==='temperature'?read(q).T:read(q).p/(1000*x.p1)]);
  };
  return {title:'Shock tube · initial waves only',task:'Inverse',modelKey:'Shock tube implicit',
+  prediction:tubePrediction(ai,aiInputs,u3,R),
   inputs:[inverse?val('Specified incident shock pressure ratio p₂/p₁',target,target):val('Initial pressure ratio p₄/p₁',pr,pr),val('Temperature ratio T₄/T₁',tr,tr)],
   rows:[...(inverse?[val('Required initial pressure ratio p₄/p₁',x.p4/x.p1,pr),val('Required driver pressure p₄',x.p4,aiInputs.p4,'kPa')]:[]),val('Incident shock pressure ratio p₂/p₁',ref.p2p1,P),val('Incident shock Mach',ref.Ms,Ms),val('Shock speed',ref.shockSpeed,ai.shockSpeed,'m/s'),val('Gas speed behind incident shock',ref.u,u2,'m/s'),val('Gas speed behind expansion',ref.u,u3,'m/s'),val('Post-shock temperature T₂',ref.T2,T2,'K'),val('Expanded-driver temperature T₃',ref.T3,T3,'K'),val('Contact pressure',ref.p/1000,pressure/1000,'kPa')],
   residuals:[...(inverse?[{label:'Specified shock pressure-ratio closure',value:Math.abs(P-target)}]:[]),{label:'Contact velocity mismatch',value:Math.abs(u2-u3),unit:'m/s'}],

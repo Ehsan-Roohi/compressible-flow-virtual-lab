@@ -71,7 +71,13 @@ guaranteed.
   ratio band, no prediction is reported. No piston, valve, or reflected waves.
 - Exact output bounds do not guarantee all physical identities. The panel
   reports closure residuals and approximate predictions separately from the
-  reference. The displayed analytical results elsewhere on the page are unchanged.
+  reference. In Neural Network, independent station tables, computed states and
+  contours use the neural prediction and physical reconstruction, never the
+  analytical reference solution. Unsupported fields are explicitly unavailable.
+  Forward sonic-ratio tasks do not determine a spatial field; the shock-tube
+  field is the initial similarity solution only. Contour values use the selected
+  unit system, and hovering or tapping shows the selected property. Compare
+  Methods retains the original analytical field and tables as reference.
 - Neural Network and Compare Methods fix the working gas to air (gamma 1.4,
   R = 287 J/(kg·K)); both shock-tube chambers use this gas. The previous
   analytical gas selection is restored when returning to Analytical.

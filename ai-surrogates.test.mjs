@@ -242,3 +242,62 @@ test('Neural and comparison views fix air at gamma 1.4, then restore analytical 
  assert.match(app,/filter\(f=>!fixedAIGasView\|\|!aiGasKeys.includes\(f.key\)\)/);
  assert.match(app,/fixedAIGasView\?aiGasReadout\(id\):''/);
 });
+
+test('Neural fields, station states and selected contour values use learned/reconstructed results in every compatible example',async()=>{
+ const {renderNeuralField,neuralProperties}=await import('./ai-field.js');
+ const cases=[
+  ['rayleigh',rayleighBookInputs,'duct'],
+  ['rayleigh',{rayleighInput:'Outlet pressure',M1:.5,p1:100,T1:300,targetPressure:80},'duct'],
+  ...fannoExamples.filter(e=>[1,2,7].includes(e.number)).map(e=>['fanno',e.inputs,'duct']),
+  ...chapter6BookExamples.slice(0,3).map(e=>[e.lab,e.inputs,'corner']),
+  ...aiWallExamples.map(e=>['wall',e.inputs,'corner']),
+  ...aiNozzleExamples.map(e=>['nozzle',e.inputs,'nozzle']),
+  ['tube',{unsteadyExperiment:'Shock tube',tubeInput:'Chamber pressures',p4:200,p1:5,T4:293.15,T1:298.15},'tube'],
+ ];
+ for(const [id,preset,kind] of cases){
+  const raw={...defaults(id),...preset},d=calculate(id,raw),a=aiExperiment(d,load(id),{rawInputs:raw}),p=a.prediction;
+  assert.equal(p.kind,kind,p.note);
+  assert.ok(p.stations.length>=2);
+  for(const z of p.stations)for(const k of ['M','p','T','rho','u','p0','T0'])assert.ok(Number.isFinite(z.state[k]),id+' '+z.name+' '+k);
+  for(const unit of ['SI','US'])for(const key of Object.keys(neuralProperties)){
+   const f=renderNeuralField(p,key,createUnitView(unit));
+   assert.ok(f&&f.min<=f.max,id+' '+key);
+   assert.match(f.svg,/data-ai-probe="/);
+   assert.doesNotMatch(f.svg,/NaN|Infinity|undefined/);
+   assert.match(f.svg,new RegExp('data-neural-contour="'+kind+'"'));
+  }
+  if(kind==='duct'){
+   const s=p.stations.at(-1).state;
+   assert.equal(p.samples[0].state,p.stations[0].state);
+   assert.equal(p.samples.at(-1).state,s);
+   const m=a.rows.find(z=>/^(Mach number|Outlet mach number)$/i.test(z.label));
+   if(m)near(s.M,m.ai);
+  }
+  if(kind==='corner')near(p.stations[1].state.M,a.rows.find(z=>z.label.startsWith('Downstream Mach')).ai);
+  if(kind==='nozzle'){
+   near(p.stations.at(-1).state.M,a.rows.find(z=>z.label==='Exit Mach').ai);
+   near(p.shockX,a.rows.find(z=>z.label==='Shock position xₛ/L').ai);
+   assert.ok(p.stations.some(z=>z.name==='Before shock')&&p.stations.some(z=>z.name==='After shock'));
+  }
+  if(kind==='tube'){
+   near(p.stations[1].state.u,a.rows.find(z=>z.label==='Gas speed behind incident shock').ai);
+   near(p.stations[2].state.u,a.rows.find(z=>z.label==='Gas speed behind expansion').ai);
+   assert.match(p.note,/before any wall interaction/);
+  }
+ }
+ for(const id of ['rayleigh','fanno']){
+  const a=aiExperiment(run(id),load(id),{task:'forward'});
+  assert.equal(a.prediction.kind,'unavailable');
+  assert.equal(renderNeuralField(a.prediction,'pressure',createUnitView('SI')),null);
+ }
+});
+
+test('Predicted unknown inlet and outlet states do not copy modified analytical reference states',()=>{
+ for(const [id,preset] of [['fanno',fannoExamples[6].inputs],['rayleigh',rayleighBookInputs]]){
+  const raw={...defaults(id),...preset},d=calculate(id,raw),models=load(id),a=aiExperiment(d,models,{rawInputs:raw});
+  const s=id==='fanno'?'s1':'s2';
+  const modified={...d,result:{...d.result,[s]:{...d.result[s],M:.99,p:123,T:456}}};
+  const b=aiExperiment(modified,models,{rawInputs:raw});
+  assert.deepEqual(b.prediction.stations,a.prediction.stations);
+ }
+});

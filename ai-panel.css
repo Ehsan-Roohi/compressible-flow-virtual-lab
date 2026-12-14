@@ -32,3 +32,31 @@ body[data-ai-view="compare"] #pinnedChartCard{display:none!important}
 
 .ai-fixed-gas .ai-gas-value{font-size:1.05rem;font-weight:600;padding:3px 0;color:var(--ink)}
 .ai-fixed-gas .control-hint{margin:3px 0 0}
+
+/* A neural-only result has its own field, station table and computed state. */
+.ai-neural-only[hidden]{display:none!important}
+body:not([data-ai-view="neural"]) .ai-neural-only{display:none!important}
+body[data-ai-view="neural"] .scene-card,
+body[data-ai-view="neural"] #regionTablePanel,
+body[data-ai-view="neural"] #flowChartPanel,
+body[data-ai-view="neural"] #surfacePlotToggle,
+body[data-ai-view="neural"] #pinnedChartCard,
+body[data-ai-view="neural"] #trackingEventPanel,
+body[data-ai-view="neural"] #airfoilPanel,
+body[data-ai-view="neural"] .output-column>.results,
+body[data-ai-view="neural"] #calculatorTablePanel,
+body[data-ai-view="neural"] #balancePanel,
+body[data-ai-view="neural"] #airfoilWavePanel,
+body[data-ai-view="neural"] #shockResults{display:none!important}
+.ai-neural-only{min-width:0;overflow:hidden}
+.ai-neural-only .card-head{padding:12px 14px 4px}
+.ai-field-image{margin:4px 10px}
+.ai-field-image svg{width:100%;height:auto;display:block}
+.ai-field-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 14px}
+.ai-field-controls select{flex:1;min-width:0}
+.ai-field-scale{display:flex;align-items:center;gap:8px;margin:8px 14px;font-size:.82rem}
+.ai-field-scale .ai-field-ramp{height:12px;flex:1;border-radius:8px}
+.ai-field-probe{margin:6px 14px;min-height:1.2em;color:var(--muted);font-size:.86rem}
+.ai-neural-only .ai-summary-table{margin-top:8px}
+.ai-station-table{width:100%;font-variant-numeric:tabular-nums}
+.ai-station-table th,.ai-station-table td{white-space:nowrap}

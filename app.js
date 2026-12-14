@@ -1,4 +1,4 @@
-import {createAIView} from './ai-panel.js?v=20261214-ai-compare-clean';
+import {createAIView} from './ai-panel.js?v=20261214-ai-neural-field';
 import {aiGasKeys,createAIGasPolicy,aiGasReadout} from './ai-gas.js?v=20261214-ai-fixed-gas';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js?v=20261214-sciml-more-modes';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
