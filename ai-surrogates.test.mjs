@@ -378,3 +378,72 @@ test('Rayleigh concise output notes identify the actual learned quantities and l
  assert.match(panel,/compactRayleigh\?'':'<p class="ai-note">'\+esc\(exp.note\)/);
  assert.match(panel,/id==='rayleigh'\?'Uniform heat transfer per unit duct length\.'/);
 });
+
+test('AI mode removes only unsupported categorical problem choices',async()=>{
+ const {restrictAIInputFields,normalizeAIInputs,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan}=await import('./ai-inputs.js');
+ const {chapter6WallGeometries}=await import('./chapter6-book.js');
+ const choices=(id,x,key)=>restrictAIInputFields(id,inputDefinitions(id,x)).find(f=>f.key===key)?.options;
+ for(const id of ['rayleigh','fanno']){
+  const base=defaults(id);
+  assert.equal(choices(id,base,'ductProblem').length,1);
+  assert.deepEqual(choices(id,base,'ductProblem'),['Single duct']);
+  assert.ok(inputDefinitions(id,base).find(f=>f.key==='ductProblem').options.length>1);
+ }
+ const wall=normalizeAIInputs('wall',{...defaults('wall'),wallShape:'Expansion corner'},defaults);
+ assert.equal(wall.wallShape,'Compression ramp');
+ assert.deepEqual(aiWallGeometryOptions(chapter6WallGeometries).map(g=>g.name),['Compression ramp']);
+ assert.equal(choices('wall',wall,'channelSolver'),undefined);
+ assert.equal(choices('wall',wall,'compressionCornerInput').length,4);
+ assert.deepEqual(choices('wall',wall,'branch'),['weak','strong']);
+ const nozzle=normalizeAIInputs('nozzle',{...defaults('nozzle'),nozzleType:'Converging'},defaults,{entering:true});
+ assert.deepEqual(choices('nozzle',nozzle,'nozzleType'),['Converging–diverging']);
+ assert.deepEqual(choices('nozzle',nozzle,'nozzleSolve'),['Specified back pressure']);
+ assert.deepEqual(choices('nozzle',nozzle,'nozzleView'),['Internal flow']);
+ assert.deepEqual(choices('nozzle',nozzle,'nozzleBackPressureInput'),['Pressure ratio','Absolute pressure','Flow regime']);
+ assert.deepEqual(choices('nozzle',{...nozzle,nozzleBackPressureInput:'Flow regime'},'nozzleFlowRegime'),['Internal normal shock','Internal normal shock · specified section']);
+ assert.deepEqual(choices('nozzle',{...nozzle,nozzleBackPressureInput:'Absolute pressure',nozzlePressureType:'Static pressure'},'nozzleBackPressureBranch'),['Choked flow']);
+ for(const Ae of [1.5,2,3,5]){
+  const plan=aiNozzleSweepPlan({...nozzle,areaRatio:Ae});
+  assert.ok(plan.enabled&&plan.min<plan.max);
+  for(const pb of [plan.min,(plan.min+plan.max)/2,plan.max])assert.ok(inverseNozzle(Ae,pb,load('nozzle'))>1);
+  assert.throws(()=>inverseNozzle(Ae,plan.min-1e-5,load('nozzle')),/outside/);
+  assert.throws(()=>inverseNozzle(Ae,plan.max+1e-5,load('nozzle')),/outside/);
+  assert.ok(plan.milestones.every(x=>x.label==='Internal normal shock'));
+ }
+ const tube=normalizeAIInputs('tube',{...defaults('tube'),unsteadyExperiment:'Two-stage piston'},defaults);
+ assert.equal(tube.tubeDomain,initialTubeDomain);
+ assert.deepEqual(choices('tube',tube,'unsteadyExperiment'),['Shock tube']);
+ assert.deepEqual(choices('tube',tube,'tubeSolutionMethod'),['Nonlinear']);
+ assert.equal(choices('tube',tube,'tubeInput').length,5);
+ const fields=restrictAIInputFields('tube',inputDefinitions('tube',tube));
+ assert.ok(fields.every(f=>!/^finite|Boundary$/.test(f.key)&&f.key!=='tubeDomain'));
+ const exact=calculate('tube',tube);
+ assert.equal(!!exact.result.finiteTube,false);
+ assert.ok(aiExperiment(exact,load('tube'),{rawInputs:tube}).prediction.kind==='tube');
+});
+
+test('Entering an AI view safely switches incompatible saved cases without losing analytical settings',async()=>{
+ const {createAIInputPolicy,normalizeAIInputs}=await import('./ai-inputs.js');
+ const cases=[
+  ['rayleigh',{ductProblem:'Reservoir-fed duct'}],['fanno',{ductProblem:'Nozzle + Fanno duct'}],
+  ['wall',{wallShape:'Expansion corner'}],['nozzle',{nozzleType:'Diverging'}],['tube',{unsteadyExperiment:'Single-stage piston'}]
+ ];
+ for(const [id,preset] of cases){
+  const policy=createAIInputPolicy(defaults),original={...defaults(id),...preset};
+  const ai=policy.sync(id,original,true);
+  const d=calculate(id,ai);assert.ok(aiExperiment(d,load(id),{rawInputs:ai}).rows.length>0,id);
+  assert.deepEqual(policy.forStorage(id,ai),{...ai,...original});
+  assert.deepEqual(policy.sync(id,ai,false),{...ai,...original});
+ }
+ const p=createAIInputPolicy(defaults),tube={...defaults('tube'),tubeDomain:'Finite tube · closed ends',tubeSolutionMethod:'Linearized'};
+ const fixed=p.sync('tube',tube,true);
+ const edited=p.sync('tube',{...fixed,p1:7},true);
+ const restored=p.sync('tube',edited,false);
+ assert.equal(restored.p1,7);assert.equal(restored.tubeDomain,tube.tubeDomain);assert.equal(restored.tubeSolutionMethod,tube.tubeSolutionMethod);
+ const raw={...defaults('nozzle'),nozzleType:'Converging–diverging',nozzleSolve:'Specified back pressure',nozzleBackPressureInput:'Pressure ratio',areaRatio:3,backRatio:.6,nozzleFlowRegime:'Supersonic exit · perfectly expanded'};
+ const n=normalizeAIInputs('nozzle',raw,defaults,{entering:true});
+ assert.equal(n.nozzleFlowRegime,'Internal normal shock');
+ const regime=normalizeAIInputs('nozzle',{...n,nozzleBackPressureInput:'Flow regime'},defaults);
+ assert.equal(regime.nozzleBackPressureInput,'Flow regime');
+ assert.ok(aiExperiment(calculate('nozzle',regime),load('nozzle'),{rawInputs:regime}).rows.length>0);
+});

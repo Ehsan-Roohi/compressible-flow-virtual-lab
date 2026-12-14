@@ -1,4 +1,5 @@
 import {createAIView} from './ai-panel.js?v=20261215-rayleigh-guide';
+import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-ai-problems';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js?v=20261214-sciml-more-modes';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
@@ -353,6 +354,7 @@ let openedSharedCase=false,copyCaseTimer;
 let incompleteDecimalControl=null,deferredDraftSolve=false;
 let acceptedAIInputs=null;
 const aiGasPolicy=createAIGasPolicy();
+const aiInputPolicy=createAIInputPolicy(experimentDefaults);
 const worker=new Worker(new URL('./worker.js?v=20261214-sciml-more-modes',import.meta.url),{type:'module'});
 const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();},loadPreset:lab=>{
  if(lab!==id)return;
@@ -537,6 +539,7 @@ function openLab(){
    $('caseLinkStatus').hidden=false;
   }
  }
+ if(aiView.mode(id)!=='analytical'&&!openedSharedCase&&!requestedExample&&!params.has('geometry')&&aiInputPolicy.activeCase(id))inputs={...aiInputPolicy.activeCase(id)};
  if(id==='nozzle')inputs=normalizeNozzleSolveMode(inputs);
  if(id==='heat-friction')inputs.ductProblem=heatedFrictionMode;
  if(id==='wall')inputs.cornerView='Analytical contours';
@@ -584,13 +587,15 @@ function openLab(){
 }
 function waveGeometrySelector(){
  if(labs[id].chapter!==6)return '';
- const value=id==='wall'?activeChapter6WallGeometry(inputs):inputs.interactionType;
- return `<div class="input-group"><div class="input-top"><label for="waveGeometrySelect">Geometry</label></div><select id="waveGeometrySelect"><option value="" disabled ${!value?'selected':''}>Select geometry…</option>${chapter6WallGeometries.map(g=>`<option ${g.name===value?'selected':''}>${g.name}</option>`).join('')}</select></div>`;
+ const aiOnly=aiView.mode(id)!=='analytical',value=id==='wall'?activeChapter6WallGeometry(inputs):inputs.interactionType;
+ const geometries=aiOnly?aiWallGeometryOptions(chapter6WallGeometries):chapter6WallGeometries;
+ return `<div class="input-group"><div class="input-top"><label for="waveGeometrySelect">Geometry</label></div><select id="waveGeometrySelect">${aiOnly?'':`<option value="" disabled ${!value?'selected':''}>Select geometry…</option>`}${geometries.map(g=>`<option ${g.name===value?'selected':''}>${g.name}</option>`).join('')}</select></div>`;
 }
 function bindWaveGeometrySelector(){
  const select=$('waveGeometrySelect');if(!select)return;
  select.onchange=()=>{
-  const geometry=chapter6WallGeometries.find(g=>g.name===select.value);
+  const geometries=aiView.mode(id)==='analytical'?chapter6WallGeometries:aiWallGeometryOptions(chapter6WallGeometries);
+  const geometry=geometries.find(g=>g.name===select.value);
   if(!geometry)return;
   if(geometry.example){openChapter6Example(geometry.example);return;}
   const hash='#wall?geometry=custom-wall';
@@ -871,6 +876,7 @@ function showCriticalMachDataAngles(){
 function renderInputs(){
  cancelDecimalDraft();
  const fixedAIGasView=aiView.mode(id)!=='analytical';
+ inputs=aiInputPolicy.sync(id,inputs,fixedAIGasView);
  inputs=aiGasPolicy.sync(id,inputs,fixedAIGasView);
  const nozzleViewControl=$('nozzleViewControl');
  nozzleViewControl.replaceChildren();
@@ -880,7 +886,7 @@ function renderInputs(){
  restoreChapterControls();const samplingOpen=$('samplingSettings')?.open??false;if(id==='wall'&&inputs.customInteraction===multiRampMode){
   inputs=inletDimensionsInMeters(inputs);
   if(inputs.inletTerminal==='None')inputs.inletTerminal='Compression only';
- }if(id==='tube'){inputs.tubeDomain=finiteTubeMode;inputs.pistonDomain=closedPistonMode;const ends=endSelection(inputs);inputs.tubeLeftBoundary=ends.left;inputs.tubeRightBoundary=ends.right;
+ }if(id==='tube'){inputs.tubeDomain=fixedAIGasView?initialTubeDomain:finiteTubeMode;inputs.pistonDomain=closedPistonMode;const ends=endSelection(inputs);inputs.tubeLeftBoundary=ends.left;inputs.tubeRightBoundary=ends.right;
  if(['closed-piston-demo','sinusoidal-ten-cycles'].includes(inputs.bookExample))inputs.bookExample='';
  if(canonicalExample(inputs.bookExample)==='7-12')inputs.bookExample=tubeExamples[0].value;
  const sinusoidal=inputs.unsteadyExperiment===sinusoidalExperiment;const single=inputs.unsteadyExperiment==='Single-stage piston';const piston=pistonTypes.includes(inputs.unsteadyExperiment);const valve=inputs.unsteadyExperiment===valveExperiment;const finite=!piston&&!valve&&inputs.tubeDomain===finiteTubeMode,closed=piston&&inputs.pistonDomain===closedPistonMode;$('labTitle').textContent=sinusoidal?'Sinusoidal piston':single?'Single-stage piston':closed?'Two-stage piston · closed tube':finite?'Finite shock tube':valve?valveExperiment:piston?'Two-stage piston':'Shock tube';$('model').textContent=closed?'One-dimensional Euler equations · moving gas boundary and fixed end wall':finite?'One-dimensional Euler equations · uniform initial chamber velocities · reflecting walls':valve?'One-dimensional Euler equations · moving piston and closed valve':piston?'Initially stationary gas · two sudden piston speed increases · constant heat capacities':labs.tube.model;$('limitations').textContent=closed?'Initially stationary ideal gas. The numerical solve stops at a gas gap of 10% of the initial tube length, or at the selected end time, whichever comes first.':finite?'Inviscid constant-area tube with constant heat capacities. Numerical fronts spread across several cells.':valve?'The upstream piston continues at the gas inlet speed. The solve stops at the selected end time or when 10% of the initial gas gap remains.':piston?'Requires 0 < first speed < second speed and a positive delay. Ends at shock catch-up; post-interaction waves and end-wall reflections are not solved.':labs.tube.limitations;}if(id==='airfoil')inputs=migrateAirfoilGeometry(inputs);if(id==='airfoil'&&inputs.airfoilShape==='Diamond'&&!diamondModes.includes(inputs.geometryInput)){try{Object.assign(inputs,diamondInputValues(airfoilGeometry(inputs)));inputs.geometryInput='Angle & length ratio';}catch{}}arrangePropertyPanels();if(id==='fanno'&&![fannoRayleighMode,heatedFrictionMode].includes(inputs.ductProblem))inputs=migrateFannoInputs(inputs);if(id==='rayleigh'&&inputs.rayleighInput==='Inlet Mach + outlet stagnation temperature'){const cp=inputs.gamma*inputs.R/(inputs.gamma-1),T0=inputs.temperatureInput==='Stagnation temperature'?inputs.inletT0:inputs.T1*(1+(inputs.gamma-1)*inputs.M1*inputs.M1/2);inputs.q=cp*(inputs.outletT0-T0)/1000;inputs.rayleighInput='Heat transfer + Inlet Mach';}if(id==='rayleigh'&&inputs.ductProblem==='Reservoir-fed duct'&&!['Sonic outlet','Specified back pressure','Heat + outlet Mach','Outlet Mach + outlet pressure','Upstream reference + sonic outlet'].includes(inputs.ductSolve))inputs.ductSolve='Sonic outlet';if(id==='rayleigh'&&inputs.ductProblem==='Upstream adjustment to sonic outlet'){inputs.ductProblem='Reservoir-fed duct';inputs.ductSolve='Upstream reference + sonic outlet';}if(id==='rayleigh'&&inputs.ductProblem==='Two-stage heating to sonic outlet'){Object.assign(inputs,{ductProblem:'Single duct',rayleighInput:'Heat transfer + Inlet Mach',velocityInput:'Flow speed',temperatureInput:'Static temperature'});}if(id==='rayleigh'&&inputs.rayleighInput==='Heat transfer')inputs.rayleighInput='Heat transfer + Inlet Mach';if(id==='rayleigh'&&(inputs.ductProblem??'Single duct')==='Single duct'&&inputs.rayleighInput==='Sonic outlet'){inputs.rayleighInput='Outlet Mach';inputs.targetMach=1;}if(id==='rayleigh'&&inputs.rayleighInput==='Outlet Mach + stagnation temperatures'){inputs.q=inputs.gamma*inputs.R/(inputs.gamma-1)*(inputs.outletT0-inputs.inletT0)/1000;inputs.rayleighInput='Heat transfer + Outlet Mach';}if(id==='collision')inputs.geometryMode='Custom geometry';if(id==='wall'){inputs.channelSolver=channelSolverName(inputs.channelSolver);if(inputs.wallShape!=='Custom wall')inputs.boundaryMode='Single wall';}$('cvPresets').hidden=true;$('balancePanel').hidden=id!=='balances';$('isentropicPanel').hidden=true;if(id==='nozzle'){const info=nozzleInfo(inputs);$('model').textContent=info.model;$('limitations').textContent=info.limitations;}if(id==='cone')$('limitations').textContent=inputs.bodyGeometry==='Wedge'&&inputs.nearbyWall&&inputs.nearbyWall!=='None'?'Two attached wedge shocks and one regular wall reflection. The view ends before a further shock/body encounter. Trailing-edge waves, Mach reflection and expansion-side configurations are excluded.':inputs.bodyGeometry==='Cone'?labs.cone.limitations:'Weak attached shocks and centred expansions on the two wedge faces. Detached fields are omitted. The cone, when selected for comparison, remains at zero incidence.';if(id==='wall')$('limitations').textContent=inputs.wallShape===ramjetMode?ramjetLimit:inputs.channelSolver==='Method of characteristics'&&inputs.boundaryMode==='Channel'?'Numerical characteristics; regular fitted shocks and smooth shock–fan interactions are supported. Shock/shock/contact topology, Mach reflection and subsonic continuation stop the field. Refine resolution to assess sensitivity.':labs.wall.limitations;
@@ -910,7 +916,7 @@ function renderInputs(){
   temperatureInput:'Static temperature',driverTemperatureType:'Static temperature'
  });
  const pistonType=id==='tube'&&pistonTypes.includes(inputs.unsteadyExperiment);
- const fields=(id==='rayleigh'?rayleighFormFields(definedFields,inputs):id==='fanno'?fannoFormFields(definedFields,inputs):definedFields).filter(field=>id!=='tube'||!['tubeDomain','pistonDomain'].includes(field.key))
+ let fields=(id==='rayleigh'?rayleighFormFields(definedFields,inputs):id==='fanno'?fannoFormFields(definedFields,inputs):definedFields).filter(field=>id!=='tube'||!['tubeDomain','pistonDomain'].includes(field.key))
  .filter(field=>!shockTube||!['inletPressureType','driverPressureType','temperatureInput','driverTemperatureType'].includes(field.key))
  .filter(field=>!shockTube||!['p1','p4'].includes(field.key)||inputs.tubeInput==='Chamber pressures'||
   field.key==='p1'&&inputs.tubeInput===tubeShockSpeedMode)
@@ -926,6 +932,7 @@ function renderInputs(){
  .filter(f=>!fixedAIGasView||!aiGasKeys.includes(f.key))
  .filter(f=>f.key!=='gamma'||inputs.fluid==='Custom gas')
  .filter(f=>f.key!=='plotProperty'&&!(id==='fanno'&&f.key==='fannoUnknown'&&inputs.fannoCondition===fannoConditions[0])&&!(id==='collision'&&f.key==='interactionType')&&(!['gamma','R'].includes(f.key)||!f.readOnly));
+ if(fixedAIGasView)fields=restrictAIInputFields(id,fields);
  if(shockTube)fields.sort((a,b)=>tubeInputOrder.indexOf(a.key)-tubeInputOrder.indexOf(b.key));
  if(id==='collision')fields.sort((a,b)=>Number(b.key==='interactionType')-Number(a.key==='interactionType'));
  const geometryPanel=$('wallSetupPanel');
@@ -1332,6 +1339,7 @@ function showSolveFailure(status,message){
 }
 function solve({stream=false}={}){
  if(incompleteDecimalControl){deferredDraftSolve=true;return;}
+ inputs=aiInputPolicy.sync(id,inputs,aiView.mode(id)!=='analytical');
  inputs=aiGasPolicy.sync(id,inputs,aiView.mode(id)!=='analytical');
  if(id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0]&&Number.isFinite(inputs.backRatio)){
   inputs.backRatio=Math.max(0,Math.min(1,inputs.backRatio));
@@ -1375,7 +1383,7 @@ worker.onmessage=({data})=>{
     [wedgeKnownInputs.angle,wedgeKnownInputs.pressure].includes(inputs.wedgeKnownInput))inputs.M=current.result.wedge.M;
  if(current.id==='nozzle'&&nozzleUsesAbsoluteBackPressure(inputs)){
   inputs.backRatio=current.result.backRatio;
-  if(current.inputs.nozzleBackPressureBranch)inputs.nozzleBackPressureBranch=current.inputs.nozzleBackPressureBranch;
+  if(aiView.mode(id)==='analytical'&&current.inputs.nozzleBackPressureBranch)inputs.nozzleBackPressureBranch=current.inputs.nozzleBackPressureBranch;
  }
  syncNozzleBackPressureBranch();
  const bookResult=chapter6BookResult(current);
@@ -1392,7 +1400,8 @@ worker.onmessage=({data})=>{
   if(inputs.fannoSystemSolve===fannoSolves[1])inputs.reservoirP0=current.result.supplyPressure/1000;
  }
  if(!openedSharedCase){
-  const saved=id==='tube'?{unsteadyExperiment:inputs.unsteadyExperiment}:aiGasPolicy.forStorage(id,inputs);
+  const original=aiInputPolicy.forStorage(id,aiGasPolicy.forStorage(id,inputs));
+  const saved=id==='tube'?{unsteadyExperiment:original.unsteadyExperiment}:original;
   try{localStorage.setItem('gdvl-inputs-'+id+(id==='balances'?'-cv2':''),JSON.stringify(saved));}catch{}
  }
  renderResult();
@@ -2230,7 +2239,7 @@ function loadNozzleExample(selection){
  renderInputs();
  solve();
 }
-$('reset').onclick=()=>{if(id==='nozzle'){loadNozzleExample(inputs);return;}if(id==='tube'){openTubeExperiment(inputs.unsteadyExperiment);return;}stopSweep();clearTimeout(timer);sweepPositioned=false;sweepFinished=false;inputs=defaults(id,inputs);renderInputs();solve();};
+$('reset').onclick=()=>{if(id==='nozzle'){loadNozzleExample(aiView.mode(id)!=='analytical'&&!aiExampleAllowed(id,inputs.bookExample)?{bookExample:aiNozzleExample.value}:inputs);return;}if(id==='tube'){openTubeExperiment(inputs.unsteadyExperiment);return;}stopSweep();clearTimeout(timer);sweepPositioned=false;sweepFinished=false;inputs=defaults(id,inputs);renderInputs();solve();};
 $('pin').onclick=()=>{if(!current||incompleteDecimalControl||current.result.endPreview)return;pinned={id,inputs:{...inputs},rows:current.rows.map(x=>({...x}))};try{localStorage.setItem('gdvl-pinned',JSON.stringify(pinned));}catch{}renderCompare();};
 try{pinned=JSON.parse(localStorage.getItem('gdvl-pinned'));}catch{}
 function renderCompare(){let box=$('comparison');if(!current||!pinned||pinned.id!==id){box.hidden=true;return;}box.hidden=false;box.innerHTML='<b>Pinned / current</b><table><tr><th>Property</th><th>Pinned</th><th>Current</th></tr>'+current.rows.map((r,i)=>`<tr><td>${propertyLabelHTML(r.label,r.unit)}</td><td>${displayValue(pinned.rows.find(v=>v.label===r.label&&v.unit===r.unit)?.value,r.unit)}</td><td>${displayValue(r.value,r.unit)} ${valueUnitHTML(r.unit,r)}</td></tr>`).join('')+'</table><button class="text-btn" id="clearPin">Clear comparison</button>';addDisplayedExports(box,'comparison');$('clearPin').onclick=()=>{pinned=null;try{localStorage.removeItem('gdvl-pinned');}catch{}renderCompare();};}
@@ -2261,8 +2270,8 @@ $('animate').onclick=()=>{if(id==='nozzle'){toggleSweep();return;}if(!current)re
 $('chartPlay').onclick=()=>{$('animate').onclick();};
 let sweepPlaying=false,sweepTimer=null,sweepPositioned=false,sweepAtEnd=false,sweepDelay=100,sweepFinished=false,solvePending=false,sweepPlanCache=null,sweepPlanKey='';
 function getSweepPlan(){
- const key=JSON.stringify([id,inputs.ductProblem,inputs.fannoSystemSolve,inputs.systemAreaRatio,inputs.nozzleContraction,inputs.nozzleLength,inputs.ductLength,inputs.ductSection,inputs.ductWidth,inputs.ductHeight,inputs.lambda,inputs.frictionInput,inputs.hydraulicDiameter,inputs.frictionFactor,inputs.frictionConvention,inputs.reservoirT0,inputs.nozzleType,inputs.areaRatio,inputs.contractionRatio,inputs.MIn,inputs.sonicBranch,inputs.outletCondition,inputs.gamma]);
- if(key!==sweepPlanKey||!sweepPlanCache){sweepPlanKey=key;try{sweepPlanCache=id==='fanno'?fannoPressurePlan(inputs):pressureSweepPlan(inputs);}catch(e){sweepPlanCache={enabled:false,min:.001,max:1,milestones:[],message:e.message};}}
+ const key=JSON.stringify([id,aiView.mode(id),inputs.ductProblem,inputs.fannoSystemSolve,inputs.systemAreaRatio,inputs.nozzleContraction,inputs.nozzleLength,inputs.ductLength,inputs.ductSection,inputs.ductWidth,inputs.ductHeight,inputs.lambda,inputs.frictionInput,inputs.hydraulicDiameter,inputs.frictionFactor,inputs.frictionConvention,inputs.reservoirT0,inputs.nozzleType,inputs.areaRatio,inputs.contractionRatio,inputs.MIn,inputs.sonicBranch,inputs.outletCondition,inputs.gamma]);
+ if(key!==sweepPlanKey||!sweepPlanCache){sweepPlanKey=key;try{sweepPlanCache=id==='fanno'?fannoPressurePlan(inputs):aiView.mode(id)!=='analytical'?aiNozzleSweepPlan(inputs):pressureSweepPlan(inputs);}catch(e){sweepPlanCache={enabled:false,min:.001,max:1,milestones:[],message:e.message};}}
  return sweepPlanCache;
 }
 function sweepInputRange(plan){
@@ -2344,7 +2353,7 @@ function toggleSweep(){
  if(matchMedia('(prefers-reduced-motion: reduce)').matches){$('sweepAvailability').textContent='Reduced motion is enabled. Adjust the pressure ratio or jump to a flow regime to inspect each steady state.';return;}
  clearTimeout(timer);stopAnimation();const direction=Number($('sweepDirection').value),end=direction===1?plan.max:plan.min;
  if(!sweepPositioned||!Number.isFinite(inputs.backRatio)||Math.abs(inputs.backRatio-end)<1e-12)inputs.backRatio=direction===1?plan.min:plan.max;
- inputs.backRatio=Math.max(plan.min,Math.min(plan.max,inputs.backRatio));if(id==='nozzle')inputs.nozzleView='Nozzle + external waves';if(id==='fanno')inputs.fannoCondition=fannoConditions[0];sweepPlaying=true;sweepPositioned=true;sweepFinished=false;sweepDelay=700;sweepAtEnd=false;renderInputs();setSweepPressure(inputs.backRatio);solve({stream:true});
+ inputs.backRatio=Math.max(plan.min,Math.min(plan.max,inputs.backRatio));if(id==='nozzle'&&aiView.mode(id)==='analytical')inputs.nozzleView='Nozzle + external waves';if(id==='fanno')inputs.fannoCondition=fannoConditions[0];sweepPlaying=true;sweepPositioned=true;sweepFinished=false;sweepDelay=700;sweepAtEnd=false;renderInputs();setSweepPressure(inputs.backRatio);solve({stream:true});
 }
 $('sweepPlay').onclick=toggleSweep;
 $('sweepRestart').onclick=()=>{stopSweep();clearTimeout(timer);sweepPositioned=true;sweepFinished=false;const p=getSweepPlan();if(p.enabled){setSweepPressure(Number($('sweepDirection').value)===1?p.min:p.max);solve({stream:true});}};
@@ -2655,7 +2664,7 @@ function renderExamples(){
  if(id==='critical-mach')entries=[{
   value:'naca-0012',label:'NACA 0012',note:'At zero angle of attack, low-speed wind-tunnel data give a minimum pressure coefficient of −0.43.',inputs:defaults(id),
  }];
- if(id==='tube')entries=aiOnly?tubeExamples.map(e=>e.value==='7–13'?{...e,note:e.note+' AI predicts the initial waves only, before wall reflections.'}:e.value==='moving-normal-shock-speed'?{...e,note:e.note+' AI also predicts the required driver pressure by numerical inversion of the learned shock-tube relation.'}:e):tubeExamples;
+ if(id==='tube')entries=aiOnly?tubeExamples.map(e=>e.value==='7–13'?{...e,label:'Initial shock-tube waves',note:'Use the example chamber conditions to predict the initial shock, contact and expansion before wall reflections.'}:e.value==='moving-normal-shock-speed'?{...e,note:e.note+' AI also predicts the required driver pressure by numerical inversion of the learned shock-tube relation.'}:e):tubeExamples;
  if(id==='normal')entries=[
   {value:normalBookPreset.bookExample,label:'Downstream shock state',note:'For air at M₁ = 2, p₁ = 137.9 kPa and T₁ = 277.78 K, find the downstream state, stagnation-pressure loss and entropy increase.',inputs:normalBookPreset},
   {value:'3-2',label:'Shock ratios and entropy',note:'Find the shock property ratios and entropy increase for air at M₁ = 1.8. The dimensional results use p₁ = 101 kPa and T₁ = 300 K.',inputs:{M1:1.8,p1:101,T1:300}},
@@ -2732,7 +2741,7 @@ function renderExamples(){
  updateExampleSelection=undefined;
  if(!entries.length){box.replaceChildren();return;}
  const cases=entries.map((entry,index)=>({...entry,originalIndex:index})).filter(entry=>!aiOnly||aiExampleAllowed(id,entry.value)).map(entry=>{
-  const index=entry.originalIndex,preset=exampleInputs(entry);
+  const index=entry.originalIndex,source=exampleInputs(entry),preset=aiOnly&&source?normalizeAIInputs(id,source,experimentDefaults):source;
   return {...entry,preset,keys:preset?exampleInputKeys(preset):[],menuLabel:entry.numbered===false
    ?entry.label:`Example ${entry.menuNumber??index+1} · ${entry.label}`};
  });
@@ -2793,7 +2802,8 @@ function exampleInputKeys(preset){
  if(id==='airfoil'&&preset.bookExample==='6–12')displayFields.push('airfoilMethod');
  if(id==='nozzle'&&preset.bookExample==='10-2')displayFields.push('nozzleFlowRegime');
  if(id==='critical-mach')displayFields.push('compressibilityCorrection');
- const keys=inputDefinitions(id,preset).map(field=>field.key).filter(key=>!displayFields.includes(key));
+ const defined=inputDefinitions(id,preset);
+ const keys=(aiView.mode(id)!=='analytical'?restrictAIInputFields(id,defined):defined).map(field=>field.key).filter(key=>!displayFields.includes(key));
  if(id==='wall')keys.push('wallShape','boundaryMode','customInteraction');
  if(id==='airfoil')keys.push('geometryInput','lowerSegments');
  return keys;

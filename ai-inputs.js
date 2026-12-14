@@ -1,0 +1,118 @@
+// Restrict the user-facing problem types to the trained canonical domains.
+// Numerical bounds and physical admissibility are still checked by inference.
+import * as p from './physics.js';
+import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js';
+import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleBackPressureBranches,absoluteNozzleBackPressure} from './nozzle-back-pressure.js';
+import {fannoInletMachModes} from './duct-input.js';
+import {tubeModes} from './tube-input.js';
+
+const regimes=[nozzleFlowRegimes.internalShock,nozzleFlowRegimes.knownShock];
+const pressureInputs=[nozzleBackPressureInputs.ratio,nozzleBackPressureInputs.absolute,nozzleBackPressureInputs.regime];
+const supported={
+ rayleigh:{ductProblem:['Single duct']},
+ fanno:{ductProblem:['Single duct']},
+ wall:{wallShape:['Compression ramp'],channelSolver:['Shock–Expansion']},
+ oblique:{},
+ nozzle:{nozzleType:['Converging–diverging'],nozzleSolve:['Specified back pressure'],nozzleView:['Internal flow'],
+  nozzleBackPressureInput:pressureInputs,nozzleFlowRegime:regimes,nozzleBackPressureBranch:[nozzleBackPressureBranches.choked]},
+ tube:{unsteadyExperiment:['Shock tube'],tubeSolutionMethod:['Nonlinear'],tubeInput:tubeModes},
+};
+const rayleighModes=['Heat transfer','Heat transfer + Inlet Mach','Heat transfer + Outlet Mach','Outlet Mach','Outlet pressure','Sonic outlet','Inlet Mach + outlet stagnation temperature','Outlet Mach + stagnation temperatures'];
+const fannoModes=['Friction length','Outlet Mach',...Object.values(fannoInletMachModes)];
+const tubeHidden=new Set(['tubeDomain','pistonDomain','tubeLeftBoundary','tubeRightBoundary','finiteDriverLength','finiteDrivenLength','finiteEndTime','finiteCells','pistonType']);
+export const aiInputLabs=Object.keys(supported);
+export function restrictAIInputFields(id,fields){
+ if(!supported[id])return fields;
+ return fields.flatMap(f=>{
+  if(id==='tube'&&tubeHidden.has(f.key)||id==='wall'&&f.key==='channelSolver')return [];
+  const allow=supported[id][f.key];
+  if(!allow||!f.options)return [f];
+  const options=f.options.filter(v=>allow.includes(v));
+  return options.length?[{...f,options,...(f.selection!==undefined?{selection:options.includes(f.selection)?f.selection:options[0]}:{})}]:[];
+ });
+}
+export function aiWallGeometryOptions(geometries){return geometries.filter(g=>g.name==='Compression ramp');}
+export const initialTubeDomain='Before wall reflections';
+export function aiNozzleTrainedBand(Ae){
+ if(!Number.isFinite(Ae)||Ae<1.5||Ae>5)throw Error('The nozzle model requires 1.5 ≤ Aₑ/Aₜ ≤ 5.');
+ const at=S=>{
+  const m=p.machFromArea(S,'supersonic',1.4),n=p.normalShock(m,1.4),star=S/p.areaMach(n.M2,1.4);
+  const Me=p.machFromArea(Ae/star,'subsonic',1.4);
+  return n.p0/p.isentropic(Me,1.4).p0p;
+ };
+ return {min:at(1+.975*(Ae-1)),max:at(1+.025*(Ae-1))};
+}
+export function aiNozzleSweepPlan(x){
+ try{
+  const {min,max}=aiNozzleTrainedBand(x.areaRatio);
+  return {enabled:true,min,max,milestones:[{pressure:(min+max)/2,label:'Internal normal shock'}],
+   message:'Neural model: pressure sweep restricted to the trained internal-normal-shock interval.'};
+ }catch(e){return {enabled:false,min:.001,max:1,milestones:[],message:e.message};}
+}
+function unsupportedType(id,x){
+ if(id==='rayleigh')return (x.ductProblem??'Single duct')!=='Single duct'||!rayleighModes.includes(x.rayleighInput??'Heat transfer + Inlet Mach');
+ if(id==='fanno')return (x.ductProblem??'Single duct')!=='Single duct'||!fannoModes.includes(x.fannoInput??'Friction length');
+ if(id==='wall')return x.wallShape!=='Compression ramp'||!!x.customInteraction;
+ if(id==='nozzle')return x.nozzleType!=='Converging–diverging'||x.nozzleSolve!=='Specified back pressure'||!pressureInputs.includes(x.nozzleBackPressureInput)||
+  x.nozzleBackPressureInput===nozzleBackPressureInputs.regime&&!regimes.includes(x.nozzleFlowRegime);
+ if(id==='tube')return x.unsteadyExperiment!=='Shock tube'||!tubeModes.includes(x.tubeInput??tubeModes[0]);
+ return false;
+}
+function nozzleOutsideBand(x){
+ try{
+  const {min,max}=aiNozzleTrainedBand(x.areaRatio);
+  if(x.nozzleBackPressureInput===nozzleBackPressureInputs.regime){
+   if(x.nozzleFlowRegime===nozzleFlowRegimes.knownShock){
+    const fraction=(x.nozzleShockAreaRatio-1)/(x.areaRatio-1);return !(fraction>=.025&&fraction<=.975);
+   }
+   return false;
+  }
+  const ratio=x.nozzleBackPressureInput===nozzleBackPressureInputs.absolute?
+   absoluteNozzleBackPressure({...x,gamma:1.4,R:287,nozzleBackPressureBranch:nozzleBackPressureBranches.choked}).backRatio:x.backRatio;
+  return !(ratio>=min&&ratio<=max);
+ }catch{return true;}
+}
+// Fixed but irrelevant choices should not switch the physical inputs of an
+// otherwise compatible case. Restore them if the user returns to Analytical.
+function fixedOptions(id){
+ if(id==='wall')return {wallShape:'Compression ramp',customInteraction:'',boundaryMode:'Single wall',channelSolver:'Shock–Expansion'};
+ if(id==='nozzle')return {nozzleType:'Converging–diverging',nozzleSolve:'Specified back pressure',nozzleView:'Internal flow',nozzleBackPressureBranch:nozzleBackPressureBranches.choked};
+ if(id==='tube')return {unsteadyExperiment:'Shock tube',tubeSolutionMethod:'Nonlinear',tubeDomain:initialTubeDomain,tubeLeftBoundary:'Closed end',tubeRightBoundary:'Closed end'};
+ if(id==='rayleigh'||id==='fanno')return {ductProblem:'Single duct'};
+ return {};
+}
+export function normalizeAIInputs(id,x,makeDefaults,{entering=false}={}){
+ if(!supported[id])return x;
+ const replace=unsupportedType(id,x)||(entering&&id==='nozzle'&&nozzleOutsideBand(x));
+ let output=replace?makeDefaults(id):x;
+ if(replace&&id==='nozzle')output={...output,...aiNozzleExample.inputs,bookExample:aiNozzleExample.value};
+ output={...output,...fixedOptions(id)};
+ if(id==='nozzle'&&!regimes.includes(output.nozzleFlowRegime))output.nozzleFlowRegime=nozzleFlowRegimes.internalShock;
+ // A saved linearized comparison is not a separate neural problem.
+ if(output.bookExample&&!aiExampleAllowed(id,output.bookExample))output.bookExample='';
+ return output;
+}
+export function createAIInputPolicy(makeDefaults){
+ const snapshots=new Map(),activeCases=new Map();
+ return {
+  sync(id,x,active){
+   if(!supported[id])return x;
+   if(!active){
+    const saved=snapshots.get(id);snapshots.delete(id);activeCases.delete(id);
+    return saved?{...x,...saved}:x;
+   }
+   const entering=!snapshots.has(id);
+   if(entering){
+    const replace=unsupportedType(id,x)||(id==='nozzle'&&nozzleOutsideBand(x));
+    const keep=replace?{...x}:Object.fromEntries(Object.keys(fixedOptions(id)).filter(k=>Object.hasOwn(x,k)).map(k=>[k,x[k]]));
+    snapshots.set(id,keep);
+   }
+   const value=normalizeAIInputs(id,x,makeDefaults,{entering});
+   activeCases.set(id,value);
+   return value;
+  },
+  // Preserve the original analytical case in normal local storage.
+  forStorage(id,x){return snapshots.has(id)?{...x,...snapshots.get(id)}:x;},
+  activeCase(id){return activeCases.get(id);},
+ };
+}

@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import {calculate, defaults, inputDefinitions} from './labs.js';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {aiExampleAllowed} from './ai-examples.js';
+import {normalizeAIInputs,restrictAIInputFields} from './ai-inputs.js';
 import {reservoirExamples} from './reservoir-examples.js';
 import {fannoRayleighPreset,fannoRayleighExample,rayleighFannoPreset,rayleighFannoExample} from './fanno-rayleigh.js';
 import {heatedFrictionPreset,heatedFrictionExample} from './heated-friction-duct.js';
@@ -13,7 +14,7 @@ test('Subsonic outlet-pressure example is the mode default, solves correctly and
  const source = readFileSync(new URL('./app.js', import.meta.url), 'utf8');
  const elements = new Map(['examplesPanel', 'exampleSelect'].map(key => [key, {}]));
  const context = vm.createContext({
-  aiView:{mode:()=>'analytical'},aiExampleAllowed,
+  aiView:{mode:()=>'analytical'},aiExampleAllowed,normalizeAIInputs,restrictAIInputFields,experimentDefaults:defaults,
   $: key => elements.get(key), inputDefinitions, structuredClone,
   id: 'rayleigh', inputs: {}, updateExampleSelection: undefined,
   rayleighBookInputs, reservoirExamples, fannoRayleighPreset, fannoRayleighExample,
