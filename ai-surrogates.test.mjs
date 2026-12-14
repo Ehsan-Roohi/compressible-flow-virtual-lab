@@ -220,3 +220,25 @@ test('Compare Methods hides only redundant bottom chart cards without changing o
  const css=fs.readFileSync(new URL('./ai-panel.css',import.meta.url),'utf8');
  assert.match(css,/body\[data-ai-view="compare"\] #flowChartPanel,\s*body\[data-ai-view="compare"\] #surfacePlotToggle,\s*body\[data-ai-view="compare"\] #pinnedChartCard\{display:none!important\}/);
 });
+
+
+test('Neural and comparison views fix air at gamma 1.4, then restore analytical gas preferences',async()=>{
+ const {createAIGasPolicy,aiGasKeys,aiGasReadout}=await import('./ai-gas.js');
+ const policy=createAIGasPolicy(),helium={fluid:'Helium (He)',gamma:1.667,R:2076.9,M1:2};
+ for(const id of ['rayleigh','fanno','wall','oblique','nozzle','tube']){
+  const raw={...helium,...(id==='tube'?{driverGas:'Custom gas',driverGamma:1.5,driverR:500}:{})};
+  const ai=policy.sync(id,raw,true);
+  assert.equal(ai.gamma,1.4);assert.equal(ai.R,287);assert.equal(ai.fluid,'Air');
+  if(id==='tube'){assert.equal(ai.driverGas,'Same as driven gas');assert.equal(ai.driverGamma,1.4);assert.equal(ai.driverR,287);}
+  const updated=policy.sync(id,{...ai,M1:3,fluid:'Nitrogen (N₂)'},true);
+  assert.equal(updated.fluid,'Air');assert.equal(updated.M1,3);
+  assert.deepEqual(policy.forStorage(id,updated),{...raw,M1:3});
+  assert.deepEqual(policy.sync(id,updated,false),{...raw,M1:3});
+  assert.match(aiGasReadout(id),/γ = 1.4/);assert.doesNotMatch(aiGasReadout(id),/<select|<input/);
+ }
+ assert.equal(policy.sync('normal',helium,false),helium);
+ assert.deepEqual(aiGasKeys,['fluid','gamma','R','driverGas','driverGamma','driverR']);
+ const app=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
+ assert.match(app,/filter\(f=>!fixedAIGasView\|\|!aiGasKeys.includes\(f.key\)\)/);
+ assert.match(app,/fixedAIGasView\?aiGasReadout\(id\):''/);
+});

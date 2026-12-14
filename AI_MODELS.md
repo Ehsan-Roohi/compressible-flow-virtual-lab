@@ -72,6 +72,9 @@ guaranteed.
 - Exact output bounds do not guarantee all physical identities. The panel
   reports closure residuals and approximate predictions separately from the
   reference. The displayed analytical results elsewhere on the page are unchanged.
+- Neural Network and Compare Methods fix the working gas to air (gamma 1.4,
+  R = 287 J/(kg·K)); both shock-tube chambers use this gas. The previous
+  analytical gas selection is restored when returning to Analytical.
 - Neural Network and Compare Methods list only curated compatible examples;
   the complete original example menu and its numbering remain in Analytical.
   The nozzle and compression ramp have additional canonical AI examples.

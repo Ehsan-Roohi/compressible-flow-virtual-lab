@@ -29,3 +29,6 @@
 body[data-ai-view="compare"] #flowChartPanel,
 body[data-ai-view="compare"] #surfacePlotToggle,
 body[data-ai-view="compare"] #pinnedChartCard{display:none!important}
+
+.ai-fixed-gas .ai-gas-value{font-size:1.05rem;font-weight:600;padding:3px 0;color:var(--ink)}
+.ai-fixed-gas .control-hint{margin:3px 0 0}

@@ -1,4 +1,5 @@
 import {createAIView} from './ai-panel.js?v=20261214-ai-compare-clean';
+import {aiGasKeys,createAIGasPolicy,aiGasReadout} from './ai-gas.js?v=20261214-ai-fixed-gas';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js?v=20261214-sciml-more-modes';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
@@ -350,8 +351,9 @@ const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
 let incompleteDecimalControl=null,deferredDraftSolve=false;
 let acceptedAIInputs=null;
+const aiGasPolicy=createAIGasPolicy();
 const worker=new Worker(new URL('./worker.js?v=20261214-sciml-more-modes',import.meta.url),{type:'module'});
-const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,onModeChange:()=>renderExamples(),loadPreset:lab=>{
+const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();},loadPreset:lab=>{
  if(lab!==id)return;
  stopSweep();clearTimeout(timer);sweepFinished=false;sweepPositioned=false;
  const base=defaults(id),common={fluid:'Air',gamma:1.4,R:287,bookExample:''};
@@ -867,6 +869,8 @@ function showCriticalMachDataAngles(){
 }
 function renderInputs(){
  cancelDecimalDraft();
+ const fixedAIGasView=aiView.mode(id)!=='analytical';
+ inputs=aiGasPolicy.sync(id,inputs,fixedAIGasView);
  const nozzleViewControl=$('nozzleViewControl');
  nozzleViewControl.replaceChildren();
  const calculatorMode=inputs.calculatorMode??calculatorModes.isentropic;
@@ -918,6 +922,7 @@ function renderInputs(){
    optionLabels:{'Single-stage piston':'Single-stage','Two-stage piston':'Two-stage','Sinusoidal piston':'Sinusoidal'}}]:[])
  ]:[field])
  .map(field=>/ type$/i.test(field.label)?{...field,label:field.label.replace(/ type$/i,'')}:field)
+ .filter(f=>!fixedAIGasView||!aiGasKeys.includes(f.key))
  .filter(f=>f.key!=='gamma'||inputs.fluid==='Custom gas')
  .filter(f=>f.key!=='plotProperty'&&!(id==='fanno'&&f.key==='fannoUnknown'&&inputs.fannoCondition===fannoConditions[0])&&!(id==='collision'&&f.key==='interactionType')&&(!['gamma','R'].includes(f.key)||!f.readOnly));
  if(shockTube)fields.sort((a,b)=>tubeInputOrder.indexOf(a.key)-tubeInputOrder.indexOf(b.key));
@@ -932,7 +937,7 @@ function renderInputs(){
  };
  geometryPanel.dataset.inletLayout=inletLayout;
  geometryPanel.replaceChildren();
- $('inputs').innerHTML=waveGeometrySelector()+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.key==='nozzleBackPressureBranch'||x.sonicOutletOnly&&inputs.targetMach!==1||x.key==='sonicBranch'&&inputs.MIn!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${propertyLabelHTML(x.label,x.unit)}</label><span class="unit">${valueUnitHTML(x.unit)}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${x.readOnly?formatInput(fieldNumber(inputs[x.key],x)):fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${labelWithRatio(x.label,x.unit)} ${valueUnit(x.unit)}" required></div>`}</div>`).join('');
+ $('inputs').innerHTML=waveGeometrySelector()+(fixedAIGasView?aiGasReadout(id):'')+fields.map(x=>`${x.section?`<h3 class="input-section">${x.section}</h3>`:''}<div class="input-group"${x.stationInput?' data-station-input':''}${x.key==='nozzleBackPressureBranch'||x.sonicOutletOnly&&inputs.targetMach!==1||x.key==='sonicBranch'&&inputs.MIn!==1?' hidden':''}><div class="input-top"><label for="value-${x.key}">${propertyLabelHTML(x.label,x.unit)}</label><span class="unit">${valueUnitHTML(x.unit)}</span></div>${id==='rayleigh'&&x.modeField?rayleighModeSelect(x):x.type==='wall-segments'?wallSegmentEditor(x):x.type==='segments'?segmentEditor(x):x.type==='textarea'?`<textarea id="value-${x.key}" name="${x.key}" rows="4" spellcheck="false">${String(inputs[x.key]??'').replaceAll('&','&amp;').replaceAll('<','&lt;')}</textarea>`:x.type==='text'?`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="text" inputmode="numeric" maxlength="12" autocomplete="off" spellcheck="false" required></div>`:x.options?`<select id="value-${x.key}" name="${x.key}">${x.options.map(v=>`<option value="${v}" ${(x.selection??inputs[x.key])===v?'selected':''}>${coefficientText(x.optionLabels?.[v]??v)}</option>`).join('')}</select>`:`<div class="number-wrap"><input id="value-${x.key}" name="${x.key}" type="number" value="${x.readOnly?formatInput(fieldNumber(inputs[x.key],x)):fieldNumber(inputs[x.key],x)}" min="${fieldLimit(x.min,x)}" max="${fieldLimit(x.max,x)}" step="any" inputmode="decimal" ${x.readOnly?'readonly':''} aria-label="${labelWithRatio(x.label,x.unit)} ${valueUnit(x.unit)}" required></div>`}</div>`).join('');
  if(id==='nozzle'&&inputs.nozzlePressureTarget===nozzlePressureTargets.exitShock){
   const backPressure=$('value-nozzleExitPressure');
   if(backPressure){
@@ -1326,6 +1331,7 @@ function showSolveFailure(status,message){
 }
 function solve({stream=false}={}){
  if(incompleteDecimalControl){deferredDraftSolve=true;return;}
+ inputs=aiGasPolicy.sync(id,inputs,aiView.mode(id)!=='analytical');
  if(id==='fanno'&&inputs.ductProblem===fannoSystemMode&&inputs.fannoCondition===fannoConditions[0]&&Number.isFinite(inputs.backRatio)){
   inputs.backRatio=Math.max(0,Math.min(1,inputs.backRatio));
   syncDecimalValue($('value-backRatio'),inputs.backRatio);
@@ -1385,7 +1391,7 @@ worker.onmessage=({data})=>{
   if(inputs.fannoSystemSolve===fannoSolves[1])inputs.reservoirP0=current.result.supplyPressure/1000;
  }
  if(!openedSharedCase){
-  const saved=id==='tube'?{unsteadyExperiment:inputs.unsteadyExperiment}:inputs;
+  const saved=id==='tube'?{unsteadyExperiment:inputs.unsteadyExperiment}:aiGasPolicy.forStorage(id,inputs);
   try{localStorage.setItem('gdvl-inputs-'+id+(id==='balances'?'-cv2':''),JSON.stringify(saved));}catch{}
  }
  renderResult();
