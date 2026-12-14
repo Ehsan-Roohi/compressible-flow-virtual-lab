@@ -1,4 +1,4 @@
-import {createAIView} from './ai-panel.js?v=20261214-sciml-more-modes';
+import {createAIView} from './ai-panel.js?v=20261214-ai-compare-clean';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples} from './ai-examples.js?v=20261214-sciml-more-modes';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';

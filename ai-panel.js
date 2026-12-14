@@ -16,6 +16,8 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,loadPreset
  function updateTabs(){
   const id=getLab(),enabled=aiLabs.includes(id);
   tabs.hidden=!enabled;
+  // Keep the reference chart state intact; only suppress its redundant display in comparison mode.
+  document.body.dataset.aiView=enabled?mode(id):'analytical';
   tabs.querySelectorAll('button').forEach(b=>{
    const active=b.dataset.aiMethod===mode(id);
    b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));

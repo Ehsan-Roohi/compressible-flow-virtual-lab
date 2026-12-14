@@ -24,3 +24,8 @@
 .ai-table th{white-space:normal;line-height:1.3}
 .ai-table :is(th,td){padding-inline:5px}
 .ai-model-input{color:var(--ink)}
+
+/* Comparison already includes a dedicated analytical/neural plot above the flow figure. */
+body[data-ai-view="compare"] #flowChartPanel,
+body[data-ai-view="compare"] #surfacePlotToggle,
+body[data-ai-view="compare"] #pinnedChartCard{display:none!important}

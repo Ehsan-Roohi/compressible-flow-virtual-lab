@@ -192,3 +192,31 @@ test('Shock tube inverse inputs infer the driver pressure and honor the learned 
  const raw={...defaults('tube'),tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:10,p1:100,T1:300,T4:300};
  assert.throws(()=>aiExperiment(calculate('tube',raw),models,{rawInputs:raw}),/trained domain/);
 });
+
+
+test('Compare Methods hides only redundant bottom chart cards without changing other views',async()=>{
+ const {createAIView}=await import('./ai-panel.js');
+ const oldDocument=globalThis.document;
+ const listeners=new Map(),buttons=['analytical','neural','compare'].map(method=>({
+  dataset:{aiMethod:method},classList:{toggle(){}},setAttribute(){},addEventListener(_,callback){listeners.set(method,callback);}
+ }));
+ const tabs={querySelectorAll:()=>buttons},node=()=>({hidden:false,replaceChildren(){}}),panel=node(),summary=node();
+ const elements={aiMethodTabs:tabs,aiPanel:panel,aiSummary:summary};
+ let lab='fanno';
+ globalThis.document={body:{dataset:{}},getElementById:id=>elements[id]??null};
+ try{
+  const view=createAIView({getLab:()=>lab,getCurrent:()=>null,unitView:{},loadPreset(){}});
+  view.updateTabs();
+  assert.equal(document.body.dataset.aiView,'analytical');
+  listeners.get('compare')();
+  assert.equal(document.body.dataset.aiView,'compare');assert.equal(panel.hidden,false);
+  listeners.get('neural')();
+  assert.equal(document.body.dataset.aiView,'neural');
+  listeners.get('compare')();
+  lab='normal';view.updateTabs();assert.equal(document.body.dataset.aiView,'analytical');
+  lab='fanno';view.updateTabs();assert.equal(document.body.dataset.aiView,'compare');
+  listeners.get('analytical')();assert.equal(document.body.dataset.aiView,'analytical');
+ }finally{if(oldDocument===undefined)delete globalThis.document;else globalThis.document=oldDocument;}
+ const css=fs.readFileSync(new URL('./ai-panel.css',import.meta.url),'utf8');
+ assert.match(css,/body\[data-ai-view="compare"\] #flowChartPanel,\s*body\[data-ai-view="compare"\] #surfacePlotToggle,\s*body\[data-ai-view="compare"\] #pinnedChartCard\{display:none!important\}/);
+});
