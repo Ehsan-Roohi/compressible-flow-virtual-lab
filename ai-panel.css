@@ -29,7 +29,7 @@ body[data-ai-view="compare"] #pinnedChartCard{display:none!important}
    copy of the analytical station tables or the network validation card. */
 body[data-ai-view="compare"] #aiStatePanel,
 body[data-ai-view="compare"] #regionTablePanel,
-body[data-ai-view="compare"] .output-column>.results,
+body[data-ai-view="compare"] .work-grid .results,
 body[data-ai-view="compare"] #calculatorTablePanel,
 body[data-ai-view="compare"] #balancePanel,
 body[data-ai-view="compare"] #shockResults,

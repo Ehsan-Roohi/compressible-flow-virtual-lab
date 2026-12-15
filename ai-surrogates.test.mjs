@@ -547,3 +547,31 @@ test('Neural-only and analytical charts use the same solid stroke and the native
  const app=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
  assert.match(app,/bindChartProbe:\(axis,root,data,box\)=>bindProbe\(axis,root,data,'ai-plot-',box\)/);
 });
+
+test('Chapter layout keeps numerical results in their output column when Examples moves left',async()=>{
+ const {runInNewContext}=await import('node:vm');
+ class Node{
+  constructor(){this.children=[];this.parentElement=null;}
+  get firstElementChild(){return this.children[0];}
+  get previousElementSibling(){return this.parentElement?.children[this.parentElement.children.indexOf(this)-1];}
+  get nextElementSibling(){return this.parentElement?.children[this.parentElement.children.indexOf(this)+1];}
+  detach(){if(this.parentElement)this.parentElement.children.splice(this.parentElement.children.indexOf(this),1);}
+  append(n){n.detach();n.parentElement=this;this.children.push(n);}
+  prepend(n){n.detach();n.parentElement=this;this.children.unshift(n);}
+  after(n){n.detach();n.parentElement=this.parentElement;this.parentElement.children.splice(this.parentElement.children.indexOf(this)+1,0,n);}
+  before(n){n.detach();n.parentElement=this.parentElement;this.parentElement.children.splice(this.parentElement.children.indexOf(this),0,n);}
+ }
+ const nodes=Object.fromEntries(['grid','controls','visual','output','examples','aiState','aiSummary','results','calculatorTable','sceneCard','scene','chartCard','sweep','shortcuts','sweepDetails','table','host'].map(k=>[k,new Node()]));
+ const {grid,controls,visual,output,examples,host,aiState,aiSummary,results,calculatorTable,sceneCard,scene,chartCard,sweep,shortcuts,table}=nodes;
+ grid.append(controls);grid.append(visual);grid.append(output);
+ controls.append(host);host.append(examples);
+ for(const n of [calculatorTable,aiState,aiSummary,results])output.append(n);
+ visual.append(sceneCard);visual.append(table);visual.append(chartCard);sceneCard.append(scene);sceneCard.append(shortcuts);sceneCard.append(sweep);
+ const s=fs.readFileSync(new URL('./chapter-layout.js',import.meta.url),'utf8');
+ const update=s.slice(s.indexOf('function updateLayout()'),s.indexOf("phone.addEventListener('change'"));
+ for(const [lab,mobile] of [['rayleigh',false],['rayleigh',true],['nozzle',false],['nozzle',true],['fanno',false]]){
+  runInNewContext(update+'\nupdateLayout();',{...nodes,phone:{matches:mobile},lab,document:{activeElement:null},restoreChapterControls(){},closeMenu(){},byId:()=>table});
+  assert.equal(examples.parentElement,host);
+  for(const n of [calculatorTable,aiState,aiSummary,results])assert.equal(n.parentElement,output);
+ }
+});

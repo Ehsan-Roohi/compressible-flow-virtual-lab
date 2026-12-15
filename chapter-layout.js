@@ -3,12 +3,13 @@ const byId = id => document.getElementById(id);
 const grid = document.querySelector('.work-grid');
 const controls = grid.querySelector('.controls');
 const visual = grid.querySelector('.visual-column');
+const output = grid.querySelector('.output-column');
 const scene = byId('scene');
 const sceneCard = scene.closest('.scene-card');
 const chartCard = byId('chart').closest('.chart-card');
 const results = byId('resultsTitle').closest('.results');
-const examples = byId('examplesPanel');
 const aiSummary = byId('aiSummary');
+const aiState = byId('aiStatePanel');
 const calculatorTable = byId('calculatorTablePanel');
 const sweep = byId('nozzleSweep');
 const sweepDetails = byId('sweepDetails');
@@ -63,7 +64,7 @@ function placePrimaryControl() {
   for (const key of fields[lab] ?? []) {
     const input = byId('value-' + key);
     const group = input?.closest('.input-group');
-    if (!group || input.disabled || input.readOnly || group.parentElement !== byId('inputs') || group.classList.contains('typed-input-group')) continue;
+    if (!group || !input.matches('input, select, textarea') || input.disabled || input.readOnly || group.parentElement !== byId('inputs') || group.classList.contains('typed-input-group')) continue;
     source = document.createComment('primary control');
     group.before(source);
     for (const control of group.querySelectorAll('input, select')) control.setAttribute('form', 'inputs');
@@ -84,14 +85,16 @@ function updateLayout() {
   const active = document.activeElement;
   restoreChapterControls();
   closeMenu();
-  // Keep the optional AI validation beside the main input/AI comparison views.
-  if (aiSummary && aiSummary.previousElementSibling !== examples) examples.after(aiSummary);
-  const resultAnchor = aiSummary ?? examples;
+  // Examples may live in the left column during Compare Methods.
+  // Keep all numerical result panels anchored to their own output column.
+  if (aiState.parentElement !== output) output.append(aiState);
+  if (aiSummary && aiSummary.previousElementSibling !== aiState) aiState.after(aiSummary);
+  const resultAnchor = aiSummary ?? aiState;
   if (results.previousElementSibling !== resultAnchor) resultAnchor.after(results);
   if (lab === 'foundations') {
     if (calculatorTable.parentElement !== visual) chartCard.before(calculatorTable);
   } else {
-    if (calculatorTable.nextElementSibling !== examples) examples.before(calculatorTable);
+    if (output.firstElementChild !== calculatorTable) output.prepend(calculatorTable);
   }
   if (mobile) {
     if (grid.firstElementChild !== visual) controls.before(visual);
