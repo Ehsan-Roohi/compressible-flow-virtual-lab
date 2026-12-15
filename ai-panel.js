@@ -1,3 +1,4 @@
+import {guideHref} from './guide-routing.js?v=20261216-user-guide';
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
 import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261215-expansion-neural';
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
@@ -84,7 +85,7 @@ export function nozzleOutputNote(exp){
  return 'Only the shock section is predicted by the network. Shock position and flow properties are reconstructed from physical relations.';
 }
 
-export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChange,bindChartProbe}){
+export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unitView,onModeChange,bindChartProbe}){
  const tabs=document.getElementById('aiMethodTabs'),panel=document.getElementById('aiPanel'),summary=document.getElementById('aiSummary');
  const modes=new Map(),tasks=new Map(),fieldProperties=new Map(),plotSelections=new Map();
  const plotPanel=document.getElementById('aiPlotPanel'),inputPanel=document.getElementById('aiInputPanel');
@@ -100,7 +101,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
   // Keep the reference chart state intact; only suppress its redundant display in comparison mode.
   document.body.dataset.aiView=enabled?mode(id):'analytical';
   const guide=document.getElementById('modelGuideLink');
-  if(enabled&&guide)guide.href=mode(id)==='analytical'?'./guide.html':id==='rayleigh'?rayleighGuideAnchor:id==='fanno'?fannoGuideAnchor:obliqueView(id)?(getRawInputs?.()?.wallShape==='Expansion corner'?expansionGuideAnchor:obliqueGuideAnchor):id==='tube'?tubeGuideAnchor:id==='nozzle'?nozzleGuideAnchor:'./guide.html#scientific-ml';
+  if(guide)guide.href=guideHref(id,getGuideInputs?.()??getRawInputs?.()??{},mode(id));
   tabs.querySelectorAll('button').forEach(b=>{
    const active=b.dataset.aiMethod===mode(id);
    b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));

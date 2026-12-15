@@ -446,7 +446,7 @@ test('Fanno compact view keeps correct task-specific provenance and detailed gui
  for(const term of ['Uniform friction parameter per unit duct length','Both Mach numbers specified','independent blind test grid','Bounded outputs alone','GasDynBench','closure residual','static-temperature or pressure ratio','without additional plots','0.2 ≤ M ≤ 5'])assert.ok(section.includes(term),term);
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
  assert.match(panel,/compactView=compactNeuralView\(id\),compact=compare\|\|compactView/);
- assert.match(panel,/id==='fanno'\?fannoGuideAnchor/);
+ assert.equal((await import('./guide-routing.js')).guideHref('fanno',{},'neural'),fannoGuideAnchor);
  assert.match(panel,/id==='fanno'\?'Uniform friction parameter per unit duct length\.'/);
  assert.match(panel,/compactNeuralView\(id\)\?'':'<p class="ai-note">Prescribed conditions/);
  assert.match(panel,/compactView\?'':'<p class="ai-note">Norms are over the blind test grid/);
@@ -473,7 +473,7 @@ test('Oblique compact view describes actual angular predictions and links to its
  for(const term of ['θ/θ','weak and strong shock angles','1.2 ≤ M₁ ≤ 8','static pressure ratio','downstream Mach','independent blind test grid','GasDynBench','deflection closure','above the wall','without plots'])assert.ok(section.includes(term),term);
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
  assert.match(panel,/const compactNeuralView=id=>compactDuctView\(id\)\|\|obliqueView\(id\)/);
- assert.match(panel,/Expansion corner'\?expansionGuideAnchor:obliqueGuideAnchor/);
+ assert.equal((await import('./guide-routing.js')).guideHref('wall',{wallShape:'Expansion corner'},'neural'),'./guide.html#scientific-ml-expansion');
  assert.match(panel,/obliqueView\(id\)\?'Uniform upstream and downstream regions of a planar wave\.'/);
 });
 
@@ -516,7 +516,7 @@ test('Shock-tube compact presentation retains actual prediction provenance and l
  for(const term of ['1.5 ≤ p₄/p₁ ≤ 300','0.5 ≤ T₄/T₁ ≤ 2','Known incident shock pressure ratio','Known incident shock speed or induced gas speed','Galilean translation','contact-velocity mismatch','before any wall interaction','independent blind test grid','not the worst pointwise relative error','Bounded neural outputs do not guarantee all conservation identities','GasDynBench'])assert.ok(section.includes(term),term);
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
  assert.match(panel,/const compactNeuralView=id=>compactDuctView\(id\)\|\|obliqueView\(id\)\|\|id==='tube'/);
- assert.match(panel,/id==='tube'\?tubeGuideAnchor/);
+ assert.equal((await import('./guide-routing.js')).guideHref('tube',{},'neural'),tubeGuideAnchor);
  assert.match(panel,/id==='tube'\?'Initial-wave similarity field \(x\/t\), before any wall interaction\.'/);
  assert.match(panel,/id==='tube'\?tubeOutputNote\(exp\)/);
 });
@@ -537,7 +537,7 @@ test('Nozzle compact presentation retains shock-section provenance and dedicated
  for(const term of ['1.5 ≤ Aₑ/Aₜ ≤ 5','2.5%–97.5%','area, not axial position','Known back pressure','Known internal shock section','back-pressure ratio closure','specified shock-section closure','independent blind test grid','Bounded outputs do not guarantee all conservation identities','GasDynBench'])assert.ok(section.includes(term),term);
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
  assert.match(panel,/const compactNeuralView=id=>compactDuctView\(id\)\|\|obliqueView\(id\)\|\|id==='tube'\|\|id==='nozzle'/);
- assert.match(panel,/id==='nozzle'\?nozzleGuideAnchor/);
+ assert.equal((await import('./guide-routing.js')).guideHref('nozzle',{},'neural'),nozzleGuideAnchor);
  assert.match(panel,/id==='nozzle'\?'Quasi-one-dimensional field with an internal normal shock\.'/);
  assert.match(panel,/id==='nozzle'\?nozzleOutputNote\(exp\)/);
 });

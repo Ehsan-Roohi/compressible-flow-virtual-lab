@@ -1,4 +1,5 @@
-import {createAIView} from './ai-panel.js?v=20261215-expansion-validation';
+import {guideHref} from './guide-routing.js?v=20261216-user-guide';
+import {createAIView} from './ai-panel.js?v=20261216-user-guide';
 import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-expansion-neural';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiExpansionExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js?v=20261215-expansion-neural';
@@ -356,7 +357,7 @@ let acceptedAIInputs=null;
 const aiGasPolicy=createAIGasPolicy();
 const aiInputPolicy=createAIInputPolicy(experimentDefaults);
 const worker=new Worker(new URL('./worker.js?v=20261215-expansion-neural',import.meta.url),{type:'module'});
-const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,bindChartProbe:(axis,root,data,box)=>bindProbe(axis,root,data,'ai-plot-',box),onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();}});
+const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,getGuideInputs:()=>inputs,unitView,bindChartProbe:(axis,root,data,box)=>bindProbe(axis,root,data,'ai-plot-',box),onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();}});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -534,7 +535,7 @@ function openLab(){
  if(id==='collision')inputs.geometryMode='Custom geometry';
  if(id==='wall')inputs.channelSolver=channelSolverName(openedSharedCase?inputs.channelSolver:wallSolver??inputs.channelSolver);
  const l=labs[id],chapter=chapters.find(x=>x[0]===l.chapter);
- $('modelGuideLink').href=id==='nozzle-design'?'./guide.html#nozzle-moc-fan':'./guide.html';
+ $('modelGuideLink').href=guideHref(id,inputs,aiView.mode(id));
  $('labTitle').textContent=l.chapter===6?'Supersonic Wave Lab':l.title;
  $('model').textContent=l.model;setCoefficientText($('limitations'),l.limitations);
  const hideTabs=l.chapter===6||chapter[3].length<2;
@@ -865,6 +866,7 @@ function renderInputs(){
  const fixedAIGasView=aiView.mode(id)!=='analytical';
  inputs=aiInputPolicy.sync(id,inputs,fixedAIGasView);
  inputs=aiGasPolicy.sync(id,inputs,fixedAIGasView);
+ $('modelGuideLink').href=guideHref(id,inputs,aiView.mode(id));
  const nozzleViewControl=$('nozzleViewControl');
  nozzleViewControl.replaceChildren();
  const calculatorMode=inputs.calculatorMode??calculatorModes.isentropic;
