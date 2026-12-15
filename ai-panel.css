@@ -1,7 +1,7 @@
 #aiMethodTabs{margin-top:10px;gap:8px}
 #aiMethodTabs[hidden],.ai-panel[hidden],.ai-summary[hidden]{display:none!important}
 .ai-panel,.ai-summary{min-width:0;overflow:hidden}
-.ai-panel{margin-bottom:12px}
+.ai-panel{margin-bottom:0}
 .ai-panel .card-head,.ai-summary .card-head{padding:12px 14px 4px}
 .ai-controls{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;padding:8px 14px}
 .ai-controls label{display:grid;gap:5px;min-width:0;flex:1}
@@ -33,6 +33,7 @@ body[data-ai-view="compare"] .work-grid .results,
 body[data-ai-view="compare"] #calculatorTablePanel,
 body[data-ai-view="compare"] #balancePanel,
 body[data-ai-view="compare"] #shockResults,
+body[data-ai-view="compare"] #airfoilWavePanel,
 body[data-ai-view="compare"] #aiSummary{display:none!important}
 .ai-result-only[hidden],body[data-ai-view="analytical"] .ai-result-only{display:none!important}
 .ai-result-only{min-width:0;overflow:hidden}
@@ -78,30 +79,6 @@ body[data-ai-view="compare"] #aiPlotPanel{display:none!important}
 .fixed-ai-value{display:block;line-height:1.45;overflow-wrap:anywhere}
 .input-group:has(.fixed-ai-value) .input-top{margin-bottom:3px}
 
-/* The comparison header keeps Examples at the right while the larger
-   visualization and table span the full result area below it. */
-body[data-ai-view="compare"] .work-grid,
-body[data-ai-view="compare"] .work-grid:not(:has(>.output-column>:not([hidden]))){
- grid-template-columns:minmax(0,1fr);
- grid-template-areas:"visual" "controls";
-}
-body[data-ai-view="compare"] .work-grid>.output-column{display:none!important}
-@media(min-width:801px){
- body[data-ai-view="compare"] .work-grid,
- body[data-ai-view="compare"] .work-grid:not(:has(>.output-column>:not([hidden]))){
-  grid-template-columns:var(--input-column-width) minmax(0,1fr);
-  grid-template-areas:"controls visual";
- }
-}
-#comparisonExamplesHost[hidden]{display:none!important}
-#aiHeaderRow{display:grid;gap:var(--workspace-gap);align-items:start;min-width:0}
-#aiHeaderRow:not(:has(>:not([hidden]))){display:none}
-#aiHeaderRow .ai-panel{margin-bottom:0}
-#comparisonExamplesHost{min-width:0;width:min(100%,var(--output-column-width));justify-self:end}
-@media(min-width:1000px){
- body[data-ai-view="compare"] #aiHeaderRow{grid-template-columns:minmax(0,1fr) var(--output-column-width)}
-}
-@media(max-width:800px){#comparisonExamplesHost{width:100%}}
 #aiInputPanel[hidden]{display:none!important}
 #aiInputPanel{min-width:0;border-bottom:1px solid var(--line);margin:0 var(--card-inset) 4px;padding-bottom:6px}
 #aiInputPanel .ai-controls{padding:6px 0}

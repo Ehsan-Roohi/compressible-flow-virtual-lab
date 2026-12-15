@@ -85,7 +85,6 @@ function updateLayout() {
   const active = document.activeElement;
   restoreChapterControls();
   closeMenu();
-  // Examples may live in the right-aligned comparison header.
   // Keep all numerical result panels anchored to their own output column.
   if (aiState.parentElement !== output) output.append(aiState);
   if (aiSummary && aiSummary.previousElementSibling !== aiState) aiState.after(aiSummary);
