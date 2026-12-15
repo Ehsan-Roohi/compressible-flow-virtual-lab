@@ -34,7 +34,7 @@ export const rayleighGuideAnchor='./guide.html#scientific-ml-rayleigh';
 export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChange,bindChartProbe}){
  const tabs=document.getElementById('aiMethodTabs'),panel=document.getElementById('aiPanel'),summary=document.getElementById('aiSummary');
  const modes=new Map(),tasks=new Map(),fieldProperties=new Map(),plotSelections=new Map();
- const plotPanel=document.getElementById('aiPlotPanel');
+ const plotPanel=document.getElementById('aiPlotPanel'),inputPanel=document.getElementById('aiInputPanel');
  const scenePanel=document.getElementById('aiScenePanel'),regionPanel=document.getElementById('aiRegionPanel'),statePanel=document.getElementById('aiStatePanel');
  let generation=0;
  const mode=id=>modes.get(id)??'analytical';
@@ -64,7 +64,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
    b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
   });
   if(!enabled){panel.hidden=true;summary.hidden=true;}
-  if(!enabled||mode(id)==='analytical')clearNeuralDetails();
+  if(!enabled||mode(id)==='analytical'){clearNeuralDetails();if(inputPanel){inputPanel.hidden=true;inputPanel.replaceChildren();}}
   if(plotPanel&&!showAIPlot(id,mode(id))){plotPanel.hidden=true;plotPanel.replaceChildren();}
  }
  function controls(id){
@@ -75,6 +75,13 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
  function renderControls(id){
   const task=document.getElementById('aiTask');
   if(task)task.onchange=()=>{tasks.set(id,task.value);render();};
+ }
+ function renderInputDetails(id,exp){
+  if(!inputPanel)return;
+  const modelInputs=exp?'<p class="ai-note ai-model-input"><strong>Model inputs:</strong> '+exp.inputs.map(r=>esc(r.label)+' = '+esc(display(r.exact,r.unit))+(unit(r.unit)?' '+esc(unit(r.unit)):'')).join(' · ')+'</p>':'';
+  inputPanel.innerHTML=controls(id)+modelInputs;
+  inputPanel.hidden=!inputPanel.innerHTML;
+  renderControls(id);
  }
  function display(n,unit){return fmt(unitView.value(n,unit));}
  function unit(unit){return unitView.label(unit??'')??'';}
@@ -207,24 +214,23 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
    panel.hidden=true;summary.hidden=true;panel.replaceChildren();summary.replaceChildren();return;
   }
   panel.hidden=false;summary.hidden=true;summary.replaceChildren();
-  panel.innerHTML=title(names[id]+' · Scientific machine learning')+controls(id)+
+  panel.innerHTML=title(names[id]+' · Scientific machine learning')+
    '<p class="ai-note" role="status">'+(d?'Loading the trained model…':'Waiting for an accepted analytical case. If the current inputs are invalid, choose a supported case from AI-compatible examples.')+'</p>';
-  renderControls(id);
+  renderInputDetails(id);
   if(!d||d.id!==id)return;
   try{
    const models=await loadAIModels(id);if(token!==generation)return;
    const exp=aiExperiment(d,models,{task:tasks.get(id),rawInputs});
    if(token!==generation)return;
    const compare=selected==='compare',compactRayleigh=id==='rayleigh',compact=compare||compactRayleigh;
-   panel.innerHTML=title(exp.title)+controls(id)+
+   panel.innerHTML=title(exp.title)+
     (compact?'':'<p class="ai-note">Shared inputs · '+esc(exp.bounds.replace(/(?:; |, )γ = 1\.4(?=;|\.)/g,''))+'</p>')+
-    '<p class="ai-note ai-model-input"><strong>Model inputs:</strong> '+exp.inputs.map(r=>esc(r.label)+' = '+esc(display(r.exact,r.unit))+(unit(r.unit)?' '+esc(unit(r.unit)):'')).join(' · ')+'</p>'+
     (compare?'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p>':'')+
     (exp.warning?'<p class="ai-warning" role="status">'+esc(exp.warning)+'</p>':'')+
     (compact?'':'<p class="ai-note">'+esc(exp.note)+'</p>')+
     (compact?'':sourceLink()+
     '<p class="ai-note">The neural-only field and computed-state tables below use the learned/reconstructed solution. Unsupported fields are not substituted with analytical results.</p>');
-   renderControls(id);
+   renderInputDetails(id,exp);
    if(compare)renderComparisonDetails(id,d,exp);
    else renderNeuralDetails(id,exp,d.inputs);
    if(showAIPlot(id,selected))renderBottomPlots(id,d,exp,models,false);
@@ -246,9 +252,9 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
    if(token!==generation)return;
    clearNeuralDetails();
    if(plotPanel){plotPanel.hidden=true;plotPanel.replaceChildren();}
-   panel.innerHTML=title(names[id]+' · Model unavailable for this case')+controls(id)+
+   panel.innerHTML=title(names[id]+' · Model unavailable for this case')+
     '<p class="ai-warning" role="status">'+esc(e.message)+'</p><p class="ai-note">No surrogate prediction is reported outside the supported domain. Choose a supported case from AI-compatible examples, or switch to Analytical for the reference solution.</p>'+(id==='rayleigh'?'':sourceLink());
-   renderControls(id);
+   renderInputDetails(id);
   }
  }
  tabs.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{modes.set(getLab(),b.dataset.aiMethod);onModeChange?.();render();}));

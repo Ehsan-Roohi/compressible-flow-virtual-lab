@@ -203,35 +203,41 @@ test('Compare Methods hides redundant reference cards without changing other vie
   dataset:{aiMethod:method},classList:{toggle(){}},setAttribute(){},addEventListener(_,callback){listeners.set(method,callback);}
  }));
  const tabs={querySelectorAll:()=>buttons},node=()=>({hidden:false,replaceChildren(){}}),panel=node(),summary=node();
- const state=node(),example=node(),output=node(),host=node();
+ const state=node(),example=node(),output=node(),host=node(),inputPanel=node();
  output.insertBefore=(child,before)=>{assert.equal(before,state);child.parentElement=output;};
  host.append=child=>{child.parentElement=host;};
  example.parentElement=output;
- const elements={aiMethodTabs:tabs,aiPanel:panel,aiSummary:summary,aiStatePanel:state,examplesPanel:example,comparisonExamplesHost:host,outputColumn:output};
+ const elements={aiMethodTabs:tabs,aiPanel:panel,aiSummary:summary,aiStatePanel:state,examplesPanel:example,comparisonExamplesHost:host,outputColumn:output,aiInputPanel:inputPanel};
  let lab='fanno';
  globalThis.document={body:{dataset:{}},getElementById:id=>elements[id]??null};
  try{
   const view=createAIView({getLab:()=>lab,getCurrent:()=>null,unitView:{},loadPreset(){}});
   view.updateTabs();
   assert.equal(document.body.dataset.aiView,'analytical');
-  assert.equal(example.parentElement,output);assert.equal(host.hidden,true);
+  assert.equal(example.parentElement,output);assert.equal(host.hidden,true);assert.equal(inputPanel.hidden,true);
   listeners.get('compare')();
   assert.equal(document.body.dataset.aiView,'compare');assert.equal(panel.hidden,false);
   assert.equal(example.parentElement,host);assert.equal(host.hidden,false);
+  assert.equal(inputPanel.hidden,false);assert.match(inputPanel.innerHTML,/id="aiTask"/);assert.doesNotMatch(panel.innerHTML,/id="aiTask"/);
   listeners.get('neural')();
   assert.equal(document.body.dataset.aiView,'neural');
   assert.equal(example.parentElement,output);assert.equal(host.hidden,true);
+  assert.equal(inputPanel.hidden,false);assert.match(inputPanel.innerHTML,/id="aiTask"/);
   listeners.get('compare')();
   lab='normal';view.updateTabs();assert.equal(document.body.dataset.aiView,'analytical');
   assert.equal(example.parentElement,output);assert.equal(host.hidden,true);
   lab='fanno';view.updateTabs();assert.equal(document.body.dataset.aiView,'compare');
   assert.equal(example.parentElement,host);assert.equal(host.hidden,false);
   listeners.get('analytical')();assert.equal(document.body.dataset.aiView,'analytical');
-  assert.equal(example.parentElement,output);assert.equal(host.hidden,true);
+  assert.equal(example.parentElement,output);assert.equal(host.hidden,true);assert.equal(inputPanel.hidden,true);
  }finally{if(oldDocument===undefined)delete globalThis.document;else globalThis.document=oldDocument;}
  const css=fs.readFileSync(new URL('./ai-panel.css',import.meta.url),'utf8');
  assert.match(css,/body\[data-ai-view="compare"\] \.work-grid>\.output-column\{display:none!important\}/);
  assert.match(css,/grid-template-areas:"controls visual"/);
+ assert.match(css,/#aiHeaderRow\{grid-template-columns:minmax\(0,1fr\) var\(--output-column-width\)/);
+ const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
+ assert.match(html,/<section id="aiInputPanel"[^>]*><\/section><form id="inputs"><\/form><\/section>/);
+ assert.match(html,/<div class="visual-column"><div id="aiHeaderRow"><section id="aiPanel"[^>]*><\/section><div id="comparisonExamplesHost" hidden><\/div><\/div>/);
  const source=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
  assert.doesNotMatch(source,/Computed state · comparison/);
  assert.match(css,/body\[data-ai-view="compare"\] #flowChartPanel,\s*body\[data-ai-view="compare"\] #surfacePlotToggle,\s*body\[data-ai-view="compare"\] #pinnedChartCard\{display:none!important\}/);
@@ -548,7 +554,7 @@ test('Neural-only and analytical charts use the same solid stroke and the native
  assert.match(app,/bindChartProbe:\(axis,root,data,box\)=>bindProbe\(axis,root,data,'ai-plot-',box\)/);
 });
 
-test('Chapter layout keeps numerical results in their output column when Examples moves left',async()=>{
+test('Chapter layout keeps numerical results in the output column when Examples moves into the right header',async()=>{
  const {runInNewContext}=await import('node:vm');
  class Node{
   constructor(){this.children=[];this.parentElement=null;}
@@ -564,7 +570,7 @@ test('Chapter layout keeps numerical results in their output column when Example
  const nodes=Object.fromEntries(['grid','controls','visual','output','examples','aiState','aiSummary','results','calculatorTable','sceneCard','scene','chartCard','sweep','shortcuts','sweepDetails','table','host'].map(k=>[k,new Node()]));
  const {grid,controls,visual,output,examples,host,aiState,aiSummary,results,calculatorTable,sceneCard,scene,chartCard,sweep,shortcuts,table}=nodes;
  grid.append(controls);grid.append(visual);grid.append(output);
- controls.append(host);host.append(examples);
+ visual.append(host);host.append(examples);
  for(const n of [calculatorTable,aiState,aiSummary,results])output.append(n);
  visual.append(sceneCard);visual.append(table);visual.append(chartCard);sceneCard.append(scene);sceneCard.append(shortcuts);sceneCard.append(sweep);
  const s=fs.readFileSync(new URL('./chapter-layout.js',import.meta.url),'utf8');

@@ -78,8 +78,8 @@ body[data-ai-view="compare"] #aiPlotPanel{display:none!important}
 .fixed-ai-value{display:block;line-height:1.45;overflow-wrap:anywhere}
 .input-group:has(.fixed-ai-value) .input-top{margin-bottom:3px}
 
-/* Examples are still accessible in Compare, above the input controls.
-   The former numerical-results column is entirely available to the field and table. */
+/* The comparison header keeps Examples at the right while the larger
+   visualization and table span the full result area below it. */
 body[data-ai-view="compare"] .work-grid,
 body[data-ai-view="compare"] .work-grid:not(:has(>.output-column>:not([hidden]))){
  grid-template-columns:minmax(0,1fr);
@@ -94,4 +94,16 @@ body[data-ai-view="compare"] .work-grid>.output-column{display:none!important}
  }
 }
 #comparisonExamplesHost[hidden]{display:none!important}
-#comparisonExamplesHost #examplesPanel{border:0;border-radius:0;box-shadow:none;background:transparent;padding:0 var(--card-inset) 6px}
+#aiHeaderRow{display:grid;gap:var(--workspace-gap);align-items:start;min-width:0}
+#aiHeaderRow:not(:has(>:not([hidden]))){display:none}
+#aiHeaderRow .ai-panel{margin-bottom:0}
+#comparisonExamplesHost{min-width:0;width:min(100%,var(--output-column-width));justify-self:end}
+@media(min-width:1000px){
+ body[data-ai-view="compare"] #aiHeaderRow{grid-template-columns:minmax(0,1fr) var(--output-column-width)}
+}
+@media(max-width:800px){#comparisonExamplesHost{width:100%}}
+#aiInputPanel[hidden]{display:none!important}
+#aiInputPanel{min-width:0;border-bottom:1px solid var(--line);margin:0 var(--card-inset) 4px;padding-bottom:6px}
+#aiInputPanel .ai-controls{padding:6px 0}
+#aiInputPanel .ai-controls label{font-weight:600;overflow-wrap:anywhere}
+#aiInputPanel .ai-note{margin:7px 0 3px;overflow-wrap:anywhere}

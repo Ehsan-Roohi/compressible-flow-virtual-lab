@@ -79,7 +79,9 @@ guaranteed.
   unit system, and hovering or tapping shows the selected property. Compare
   Methods retains the analytical reference field and a single paired-output
   comparison table across the full result area; identical prescribed inputs
-  are omitted. Compatible examples move above the inputs, and fixed one-option
+  are omitted. Compatible examples remain on the right in every mode; in Compare Methods
+  they occupy the right side of the header above the full-width field and table.
+  Neural task and model inputs appear in the left input column. Fixed one-option
   choices are displayed as plain text in both AI views. Model-validation
   metrics and closure residuals are shown only in Neural Network. The neural
   view shares the analytical diagram geometry and typography where the models
