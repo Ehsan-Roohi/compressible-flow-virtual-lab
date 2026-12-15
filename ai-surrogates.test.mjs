@@ -611,3 +611,10 @@ test('Chapter layout keeps examples and numerical results in their usual output 
   for(const n of [calculatorTable,aiState,aiSummary,results])assert.equal(n.parentElement,output);
  }
 });
+
+
+test('Neural task choices use regular weight and model-input notes are smaller',()=>{
+ const css=fs.readFileSync(new URL('./ai-panel.css',import.meta.url),'utf8');
+ assert.match(css,/#aiInputPanel \.ai-controls select,#aiInputPanel \.ai-controls option\{font-weight:400\}/);
+ assert.match(css,/#aiInputPanel \.ai-model-input\{font-size:\.82rem;line-height:1\.45\}/);
+});
