@@ -1,10 +1,12 @@
 // Curated examples within the trained canonical problem domains.
+import {nozzleExamples} from './nozzle-book.js?v=20261206-converging-outlet';
+import {nozzleFlowRegimes} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 // Filtering after numbering preserves existing analytical example references.
 const supported={
  rayleigh:new Set(['4-1','4-2','4-3','4-5','4-8','ai-rayleigh-heating']),
  fanno:new Set(['5-1','5-2','5-7','ai-fanno-friction']),
  wall:new Set(['6-1','6-2','6-3','ai-wall-wave','ai-wall-pressure','ai-wall-downstream']),
- nozzle:new Set(['ai-nozzle-internal-shock','ai-nozzle-known-shock']),
+ nozzle:new Set(['ai-nozzle-internal-shock','ai-nozzle-known-shock','ai-nozzle-example-2-shock']),
  tube:new Set(['7-13','moving-normal-shock-speed']),
 };
 export const aiExampleAllowed=(id,value)=>supported[id]?.has(String(value).replace(/[–−]/g,'-'))??false;
@@ -37,4 +39,12 @@ export const aiWallExamples=[
  {value:'ai-wall-pressure',label:'AI Example 2 · Specified pressure ratio',note:'Find the flow turn from the specified static pressure ratio of 3.',inputs:{...wallBase,compressionCornerInput:'Static pressure ratio',compressionPressureRatio:3}},
  {value:'ai-wall-downstream',label:'AI Example 3 · Specified downstream Mach',note:'Infer the wave angle and turn from the specified downstream Mach of 2.',inputs:{...wallBase,compressionCornerInput:'Downstream Mach',compressionDownstreamMach:2}},
 ].map(e=>({...e,numbered:false,aiBenchmark:true}));
-export const aiNozzleExamples=[aiNozzleExample,aiNozzleKnownShockExample];
+// Example 2 explores multiple regimes analytically. Only its internal-shock
+// subcase is in the trained domain; retain the original geometry and gas state.
+export const aiNozzleFlowRegimeExample={
+ value:'ai-nozzle-example-2-shock',label:'Example 2 · C–D nozzle · Internal normal shock',numbered:false,aiBenchmark:true,
+ note:'The internal-normal-shock case of analytical Example 2. Use the same area ratio and reservoir conditions, with the back pressure selected for an internal shock.',
+ inputs:{...aiNozzleExample.inputs,...nozzleExamples.find(e=>e.value==='10-2').inputs,
+  nozzleFlowRegime:nozzleFlowRegimes.internalShock},
+};
+export const aiNozzleExamples=[aiNozzleExample,aiNozzleKnownShockExample,aiNozzleFlowRegimeExample];

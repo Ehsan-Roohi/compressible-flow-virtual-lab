@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {calculate,defaults,inputDefinitions} from './labs.js';
 import {chapter6BookExamples} from './chapter6-book.js';
-import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js';
+import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiNozzleFlowRegimeExample,aiWallExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js';
 import {fannoExamples} from './fanno-examples.js';
 import {rayleighBookInputs} from './rayleigh-book.js';
-import {nozzleExamples} from './nozzle-book.js';
+import {nozzleExamples,nozzleModeDefaults} from './nozzle-book.js';
+import {nozzleFlowRegimes} from './nozzle-back-pressure.js';
 import {aiExperiment,modelNames,inverseDuct,inverseOblique,inverseNozzle,inverseTube,forwardDuct,forwardOblique} from './ai-surrogates.js';
 import {shockLimit,rayleighRatios,fannoRatios} from './physics.js';
 import {chartSVG} from './graphics.js';
@@ -134,6 +135,21 @@ test('Curated AI examples preserve original IDs and have supported neural predic
  for(const e of ['7–1','7–2','7–3','7–4','7–7','7–10','tube-helium-air'])assert.equal(aiExampleAllowed('tube',e),false);
 });
 
+
+test('Analytical nozzle Example 2 retains its design default and provides a neural internal-shock variant',()=>{
+ const example=nozzleModeDefaults(defaults('nozzle'),{bookExample:'10-2'});
+ const raw={...defaults('nozzle'),...aiNozzleFlowRegimeExample.inputs};
+ assert.equal(example.nozzleFlowRegime,nozzleFlowRegimes.design);
+ assert.equal(raw.nozzleFlowRegime,nozzleFlowRegimes.internalShock);
+ for(const key of ['areaRatio','p0','T0','minAreaCm2','gamma','R','nozzleType','nozzleBackPressureInput'])
+  assert.equal(raw[key],example[key],key);
+ assert.ok(aiExampleAllowed('nozzle',aiNozzleFlowRegimeExample.value));
+ assert.equal(aiExampleAllowed('nozzle','10-2'),false);
+ const d=calculate('nozzle',raw);
+ assert.equal(d.result.regime,'Internal normal shock');
+ const result=aiExperiment(d,load('nozzle'),{rawInputs:raw});
+ assert.ok(result.rows.every(r=>Number.isFinite(r.ai)));
+});
 
 test('Fanno new data modes predict unknowns without reusing the analytically solved inlet',()=>{
  const cases=[fannoExamples[1].inputs,fannoExamples[6].inputs,
