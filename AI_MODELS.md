@@ -82,8 +82,10 @@ guaranteed.
   are omitted. Compatible examples remain in the right column in every mode.
   Neural task and model inputs appear in the left input column. Fixed one-option
   choices are displayed as plain text where useful; the fixed single-duct
-  problem selector is omitted in both AI views. Model-validation
-  metrics and closure residuals are shown only in Neural Network. The neural
+  problem selector is omitted in both AI views. Rayleigh and Fanno use compact
+  result views, concise output-provenance notes, and corresponding dedicated
+  scientific-ML guide sections for their assumptions, reconstruction, and
+  validation details. Model-validation metrics and closure residuals are shown only in Neural Network. The neural
   view shares the analytical diagram geometry and typography where the models
   describe the same physical domain. Analytical and Neural Network each offer
   selectable axes at the bottom of the page. Compare Methods omits plots and

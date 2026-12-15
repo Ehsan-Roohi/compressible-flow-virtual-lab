@@ -400,10 +400,39 @@ test('Rayleigh concise output notes identify the actual learned quantities and l
  const section=guide.split('<section id="scientific-ml-rayleigh">')[1].split('</section>')[0];
  for(const term of ['Uniform heat transfer per unit duct length','Both Mach numbers specified','independent blind test grid','Bounded outputs alone','GasDynBench','closure residual'])assert.ok(section.includes(term),term);
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
- assert.match(panel,/compactRayleigh=id==='rayleigh'/);
+ assert.match(panel,/const compactDuctView=id=>\['rayleigh','fanno'\]\.includes\(id\)/);
  assert.match(panel,/compact\?'':'<p class="ai-note">Shared inputs/);
  assert.match(panel,/compact\?'':'<p class="ai-note">'\+esc\(exp.note\)/);
  assert.match(panel,/id==='rayleigh'\?'Uniform heat transfer per unit duct length\.'/);
+});
+
+test('Fanno compact view keeps correct task-specific provenance and detailed guide',async()=>{
+ const {fannoOutputNote,fannoGuideAnchor}=await import('./ai-panel.js');
+ const models=load('fanno');
+ const cases=[
+  [aiFannoBenchmark.inputs,/Only Mach is predicted/],
+  [{...aiFannoBenchmark.inputs,lambda:0},/endpoint Mach is imposed exactly/],
+  [{...aiFannoBenchmark.inputs,lambda:fannoRatios(2,1.4).F},/endpoint Mach is imposed exactly/],
+  [fannoExamples[1].inputs,/Both Mach numbers are prescribed.*Fanno property ratios and friction/],
+  [fannoExamples[6].inputs,/Inlet Mach is inferred by inverting the learned temperature or pressure ratio/],
+  [{fannoInput:'Outlet Mach + pressure ratio',targetMach:.8,fannoPressureRatio:.6},/Inlet Mach is inferred by inverting/],
+  [{fannoInput:'Outlet Mach + friction length',targetMach:1,inletBranch:'Supersonic',lambda:.15,frictionInput:'Dimensionless'},/Only Mach is predicted/],
+ ];
+ for(const [preset,pattern] of cases){
+  const raw={...defaults('fanno'),...preset},d=calculate('fanno',raw),exp=aiExperiment(d,models,{rawInputs:raw});
+  assert.match(fannoOutputNote(exp),pattern);
+ }
+ const d=run('fanno');assert.match(fannoOutputNote(aiExperiment(d,models,{task:'forward'})),/Mach is prescribed.*sonic-reference ratios and the friction parameter/);
+ assert.equal(fannoGuideAnchor,'./guide.html#scientific-ml-fanno');
+ const guide=fs.readFileSync(new URL('./guide.html',import.meta.url),'utf8');
+ const section=guide.split('<section id="scientific-ml-fanno">')[1].split('</section>')[0];
+ for(const term of ['Uniform friction parameter per unit duct length','Both Mach numbers specified','independent blind test grid','Bounded outputs alone','GasDynBench','closure residual','static-temperature or pressure ratio','without additional plots','0.2 ≤ M ≤ 5'])assert.ok(section.includes(term),term);
+ const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
+ assert.match(panel,/compactDuct=compactDuctView\(id\),compact=compare\|\|compactDuct/);
+ assert.match(panel,/id==='fanno'\?fannoGuideAnchor/);
+ assert.match(panel,/id==='fanno'\?'Uniform friction parameter per unit duct length\.'/);
+ assert.match(panel,/compactDuctView\(id\)\?'':'<p class="ai-note">Prescribed conditions/);
+ assert.match(panel,/compactDuct\?'':'<p class="ai-note">Norms are over the blind test grid/);
 });
 
 test('Fixed AI choices become text, while genuine alternatives remain interactive',async()=>{

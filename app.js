@@ -1,4 +1,4 @@
-import {createAIView} from './ai-panel.js?v=20261215-ai-standard-layout';
+import {createAIView} from './ai-panel.js?v=20261215-fanno-compact';
 import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-ai-compact-layout-2';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js?v=20261215-ai-example-menu';

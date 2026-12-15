@@ -29,6 +29,26 @@ export function rayleighOutputNote(exp){
  return 'Both Mach numbers are prescribed. The network predicts pressure and temperature ratios; other properties follow from physical relations.';
 }
 export const rayleighGuideAnchor='./guide.html#scientific-ml-rayleigh';
+export const fannoGuideAnchor='./guide.html#scientific-ml-fanno';
+
+const compactDuctView=id=>['rayleigh','fanno'].includes(id);
+
+// State what is actually learned for each Fanno data formulation, rather
+// than attributing reconstructed properties or an imposed endpoint to the MLP.
+export function fannoOutputNote(exp){
+ if(exp.modelKey==='Fanno inverse'){
+  const stations=exp.prediction?.stations;
+  if(/^The (exact sonic endpoint|zero-change boundary)/.test(exp.note)||
+     stations?.length===2&&stations[0].state.M===stations[1].state.M)
+   return 'The endpoint Mach is imposed exactly; other properties follow from physical relations.';
+  return 'Only Mach is predicted by the inverse network; other properties are reconstructed from physical relations.';
+ }
+ if(exp.task==='Numerical inversion of forward network')
+  return 'Inlet Mach is inferred by inverting the learned temperature or pressure ratio. Friction and remaining properties follow from learned ratios and physical relations.';
+ if(exp.title.includes('sonic property ratios'))
+  return 'Mach is prescribed; the forward network predicts sonic-reference ratios and the friction parameter.';
+ return 'Both Mach numbers are prescribed. The network supplies Fanno property ratios and friction; dimensional lengths and remaining properties follow from physical relations.';
+}
 
 
 export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChange,bindChartProbe}){
@@ -47,7 +67,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
   // Keep the reference chart state intact; only suppress its redundant display in comparison mode.
   document.body.dataset.aiView=enabled?mode(id):'analytical';
   const guide=document.getElementById('modelGuideLink');
-  if(enabled&&guide)guide.href=mode(id)==='analytical'?'./guide.html':id==='rayleigh'?rayleighGuideAnchor:'./guide.html#scientific-ml';
+  if(enabled&&guide)guide.href=mode(id)==='analytical'?'./guide.html':id==='rayleigh'?rayleighGuideAnchor:id==='fanno'?fannoGuideAnchor:'./guide.html#scientific-ml';
   tabs.querySelectorAll('button').forEach(b=>{
    const active=b.dataset.aiMethod===mode(id);
    b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
@@ -127,7 +147,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
   }else{
    scenePanel.innerHTML=title('Flow visualization · Neural / hybrid')+
     '<div id="aiFieldImage" class="scene ai-field-image"></div><section class="field-controls" aria-label="Neural contour controls"><label for="aiFieldProperty">Contour variable</label><select id="aiFieldProperty">'+Object.entries(neuralProperties).map(([key,p])=>'<option value="'+key+'" '+(property===key?'selected':'')+'>'+esc(p.label)+'</option>').join('')+'</select>'+
-    '<div id="aiFieldScale" class="field-scale ai-field-scale"></div><p id="aiFieldProbe" class="ai-field-probe" aria-live="polite"></p></section><p class="ai-note">'+esc(id==='rayleigh'?'Uniform heat transfer per unit duct length.':prediction.note)+'</p>';
+    '<div id="aiFieldScale" class="field-scale ai-field-scale"></div><p id="aiFieldProbe" class="ai-field-probe" aria-live="polite"></p></section><p class="ai-note">'+esc(id==='rayleigh'?'Uniform heat transfer per unit duct length.':id==='fanno'?'Uniform friction parameter per unit duct length.':prediction.note)+'</p>';
    const draw=key=>{
     const field=renderNeuralField(prediction,key,unitView,caseInputs),image=document.getElementById('aiFieldImage'),scale=document.getElementById('aiFieldScale'),probe=document.getElementById('aiFieldProbe');
     if(!field){image.textContent='No finite neural contour is available.';scale.replaceChildren();probe.replaceChildren();return;}
@@ -144,12 +164,12 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
    draw(property);
   }
   regionPanel.hidden=!stations?.length;
-  if(stations?.length)regionPanel.innerHTML=title('Flow properties · Neural / hybrid')+stationTable(stations)+(id==='rayleigh'?'':'<p class="ai-note">Prescribed conditions and states reconstructed from the neural prediction. No analytical-reference states are substituted.</p>');
+  if(stations?.length)regionPanel.innerHTML=title('Flow properties · Neural / hybrid')+stationTable(stations)+(compactDuctView(id)?'':'<p class="ai-note">Prescribed conditions and states reconstructed from the neural prediction. No analytical-reference states are substituted.</p>');
   statePanel.hidden=false;
   const rows=computedRows(id,exp);
   statePanel.innerHTML=title('Computed state · Neural / hybrid')+'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p><table class="ai-summary-table"><tbody>'+
    rows.map(r=>'<tr><th scope="row">'+esc(r.label)+(unit(r.unit)?' <small>'+esc(unit(r.unit))+'</small>':'')+'</th><td>'+esc(display(r.ai,r.unit))+'</td></tr>').join('')+'</tbody></table>'+
-   (id==='rayleigh'?'<p class="ai-note">'+esc(rayleighOutputNote(exp))+'</p>':'');
+   (compactDuctView(id)?'<p class="ai-note">'+esc(id==='rayleigh'?rayleighOutputNote(exp):fannoOutputNote(exp))+'</p>':'');
  }
  function renderComparisonDetails(id,d,exp){
   if(!regionPanel)return;
@@ -211,7 +231,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
    const models=await loadAIModels(id);if(token!==generation)return;
    const exp=aiExperiment(d,models,{task:tasks.get(id),rawInputs});
    if(token!==generation)return;
-   const compare=selected==='compare',compactRayleigh=id==='rayleigh',compact=compare||compactRayleigh;
+   const compare=selected==='compare',compactDuct=compactDuctView(id),compact=compare||compactDuct;
    panel.innerHTML=(compact?'':'<p class="ai-note">Shared inputs · '+esc(exp.bounds.replace(/(?:; |, )γ = 1\.4(?=;|\.)/g,''))+'</p>')+
     (exp.warning?'<p class="ai-warning" role="status">'+esc(exp.warning)+'</p>':'')+
     (compact?'':'<p class="ai-note">'+esc(exp.note)+'</p>')+
@@ -234,15 +254,15 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
      (metric?'<p class="ai-note">Underlying network · independent blind-grid evaluation</p><table class="ai-summary-table"><tbody>'+
        diag('Relative L₂ error',fmt(metric.rel_l2*100)+'%')+diag('Relative L∞ norm',fmt(metric.rel_linf*100)+'%')+
        diag('Mean absolute error',fmt(metric.mae))+diag('Maximum absolute error',fmt(metric.max_abs))+
-       '</tbody></table>'+(compactRayleigh?'':'<p class="ai-note">Norms are over the blind test grid, not worst pointwise relative error. Angular benchmark errors are in radians.</p>'):'')+
-      (compactRayleigh&&!exp.warning?'':'<p class="ai-note">'+esc(exp.warning?'Review physical validity before using the prediction.':'Bounded outputs do not guarantee every conservation identity.')+'</p>');
+       '</tbody></table>'+(compactDuct?'':'<p class="ai-note">Norms are over the blind test grid, not worst pointwise relative error. Angular benchmark errors are in radians.</p>'):'')+
+      (compactDuct&&!exp.warning?'':'<p class="ai-note">'+esc(exp.warning?'Review physical validity before using the prediction.':'Bounded outputs do not guarantee every conservation identity.')+'</p>');
   }catch(e){
    if(token!==generation)return;
    clearNeuralDetails();
    if(plotPanel){plotPanel.hidden=true;plotPanel.replaceChildren();}
    panel.hidden=false;
    panel.innerHTML=title(names[id]+' · Model unavailable for this case')+
-    '<p class="ai-warning" role="status">'+esc(e.message)+'</p><p class="ai-note">No surrogate prediction is reported outside the supported domain. Choose a supported case from AI-compatible examples, or switch to Analytical for the reference solution.</p>'+(id==='rayleigh'?'':sourceLink());
+    '<p class="ai-warning" role="status">'+esc(e.message)+'</p><p class="ai-note">No surrogate prediction is reported outside the supported domain. Choose a supported case from AI-compatible examples, or switch to Analytical for the reference solution.</p>'+(compactDuctView(id)?'':sourceLink());
    renderInputDetails(id);
   }
  }
