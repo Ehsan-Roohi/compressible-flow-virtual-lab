@@ -428,11 +428,55 @@ test('Fanno compact view keeps correct task-specific provenance and detailed gui
  const section=guide.split('<section id="scientific-ml-fanno">')[1].split('</section>')[0];
  for(const term of ['Uniform friction parameter per unit duct length','Both Mach numbers specified','independent blind test grid','Bounded outputs alone','GasDynBench','closure residual','static-temperature or pressure ratio','without additional plots','0.2 ≤ M ≤ 5'])assert.ok(section.includes(term),term);
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
- assert.match(panel,/compactDuct=compactDuctView\(id\),compact=compare\|\|compactDuct/);
+ assert.match(panel,/compactView=compactNeuralView\(id\),compact=compare\|\|compactView/);
  assert.match(panel,/id==='fanno'\?fannoGuideAnchor/);
  assert.match(panel,/id==='fanno'\?'Uniform friction parameter per unit duct length\.'/);
- assert.match(panel,/compactDuctView\(id\)\?'':'<p class="ai-note">Prescribed conditions/);
- assert.match(panel,/compactDuct\?'':'<p class="ai-note">Norms are over the blind test grid/);
+ assert.match(panel,/compactNeuralView\(id\)\?'':'<p class="ai-note">Prescribed conditions/);
+ assert.match(panel,/compactView\?'':'<p class="ai-note">Norms are over the blind test grid/);
+});
+
+test('Oblique compact view describes actual angular predictions and links to its guide',async()=>{
+ const {obliqueOutputNote,obliqueGuideAnchor}=await import('./ai-panel.js');
+ const models=load('wall');
+ const cases=[
+  [{wallShape:'Compression ramp',compressionCornerInput:'Turn angle',M1:3,theta:20,branch:'weak'},/inverse network predicts weak and strong shock angles/],
+  [{wallShape:'Compression ramp',compressionCornerInput:'Turn angle',M1:3,theta:20,branch:'strong'},/inverse network predicts weak and strong shock angles/],
+  [aiWallExamples[0].inputs,/direct network predicts the flow-turn angle/],
+  [aiWallExamples[1].inputs,/direct network predicts the flow-turn angle/],
+  [aiWallExamples[2].inputs,/Wave angle is inferred by inverting/],
+  [{wallShape:'Compression ramp',compressionCornerInput:'Wave angle',compressionWaveAngle:90,M1:3},/endpoint is imposed exactly/],
+ ];
+ for(const [preset,pattern] of cases){
+  const raw={...defaults('wall'),...preset},d=calculate('wall',raw),exp=aiExperiment(d,models,{rawInputs:raw});
+  assert.match(obliqueOutputNote(exp),pattern);
+ }
+ assert.equal(obliqueGuideAnchor,'./guide.html#scientific-ml-oblique');
+ const guide=fs.readFileSync(new URL('./guide.html',import.meta.url),'utf8');
+ const section=guide.split('<section id="scientific-ml-oblique">')[1].split('</section>')[0];
+ for(const term of ['θ/θ','weak and strong shock angles','1.2 ≤ M₁ ≤ 8','static pressure ratio','downstream Mach','independent blind test grid','GasDynBench','deflection closure','above the wall','without plots'])assert.ok(section.includes(term),term);
+ const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
+ assert.match(panel,/const compactNeuralView=id=>compactDuctView\(id\)\|\|obliqueView\(id\)/);
+ assert.match(panel,/obliqueView\(id\)\?obliqueGuideAnchor/);
+ assert.match(panel,/obliqueView\(id\)\?'Uniform upstream and downstream regions of a planar wave\.'/);
+});
+
+test('Wall neural geometry is fixed; all physical known-data controls and analytical orientation remain available',async()=>{
+ const {createAIInputPolicy,restrictAIInputFields}=await import('./ai-inputs.js');
+ const original={...defaults('wall'),wallShape:'Compression ramp',compressionCornerInput:'Turn angle',M1:3,theta:20,branch:'strong',wallSide:'Gas below wall'};
+ const policy=createAIInputPolicy(defaults),neural=policy.sync('wall',original,true);
+ assert.equal(neural.wallSide,'Gas above wall');assert.equal(neural.theta,20);assert.equal(neural.branch,'strong');
+ for(const [mode,key] of [['Turn angle','theta'],['Wave angle','compressionWaveAngle'],['Static pressure ratio','compressionPressureRatio'],['Downstream Mach','compressionDownstreamMach']]){
+  const x={...neural,compressionCornerInput:mode};
+  const fields=restrictAIInputFields('wall',inputDefinitions('wall',x));
+  assert.ok(fields.some(f=>f.key===key),mode);
+  assert.ok(fields.every(f=>!['wallSide','channelSolver'].includes(f.key)),mode);
+ }
+ const restored=policy.sync('wall',{...neural,theta:16},false);
+ assert.equal(restored.wallSide,'Gas below wall');assert.equal(restored.theta,16);
+ assert.ok(inputDefinitions('wall',restored).some(f=>f.key==='wallSide'));
+ const source=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
+ assert.match(source,/if\(labs\[id\]\.chapter!==6\|\|id==='wall'&&aiView.mode\(id\)!=='analytical'\)return ''/);
+ assert.match(source,/const groups=id==='wall'&&aiView.mode\(id\)!=='analytical'\?\[\]:geometryInputKeys/);
 });
 
 test('Fixed AI choices become text, while genuine alternatives remain interactive',async()=>{
@@ -478,6 +522,9 @@ test('AI mode removes only unsupported categorical problem choices',async()=>{
  assert.equal(wall.wallShape,'Compression ramp');
  assert.deepEqual(aiWallGeometryOptions(chapter6WallGeometries).map(g=>g.name),['Compression ramp']);
  assert.equal(choices('wall',wall,'channelSolver'),undefined);
+ assert.equal(choices('wall',wall,'wallSide'),undefined);
+ assert.equal(wall.wallSide,'Gas above wall');
+ assert.ok(inputDefinitions('wall',wall).some(f=>f.key==='theta'));
  assert.equal(choices('wall',wall,'compressionCornerInput').length,4);
  assert.deepEqual(choices('wall',wall,'branch'),['weak','strong']);
  const nozzle=normalizeAIInputs('nozzle',{...defaults('nozzle'),nozzleType:'Converging'},defaults,{entering:true});

@@ -24,7 +24,7 @@ export const aiInputLabs=Object.keys(supported);
 export function restrictAIInputFields(id,fields){
  if(!supported[id])return fields;
  return fields.flatMap(f=>{
-  if(id==='tube'&&tubeHidden.has(f.key)||id==='wall'&&f.key==='channelSolver')return [];
+  if(id==='tube'&&tubeHidden.has(f.key)||id==='wall'&&['channelSolver','wallSide'].includes(f.key))return [];
   const allow=supported[id][f.key];
   if(!allow||!f.options)return [f];
   const options=f.options.filter(v=>allow.includes(v));
@@ -101,7 +101,7 @@ const needsNewAIProblem=(id,x,entering)=>unsupportedType(id,x)||(entering&&(id==
 // Fixed but irrelevant choices should not switch the physical inputs of an
 // otherwise compatible case. Restore them if the user returns to Analytical.
 function fixedOptions(id){
- if(id==='wall')return {wallShape:'Compression ramp',customInteraction:'',boundaryMode:'Single wall',channelSolver:'Shock–Expansion'};
+ if(id==='wall')return {wallShape:'Compression ramp',customInteraction:'',boundaryMode:'Single wall',channelSolver:'Shock–Expansion',wallSide:'Gas above wall'};
  if(id==='nozzle')return {nozzleType:'Converging–diverging',nozzleSolve:'Specified back pressure',nozzleView:'Internal flow',nozzleBackPressureBranch:nozzleBackPressureBranches.choked};
  if(id==='tube')return {unsteadyExperiment:'Shock tube',tubeSolutionMethod:'Nonlinear',tubeDomain:initialTubeDomain,tubeLeftBoundary:'Closed end',tubeRightBoundary:'Closed end'};
  if(id==='rayleigh'||id==='fanno')return {ductProblem:'Single duct'};

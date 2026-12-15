@@ -1,5 +1,5 @@
-import {createAIView} from './ai-panel.js?v=20261215-fanno-compact';
-import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-ai-compact-layout-2';
+import {createAIView} from './ai-panel.js?v=20261215-wave-compact';
+import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-wave-compact';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js?v=20261215-ai-example-menu';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
@@ -573,7 +573,7 @@ function openLab(){
  solve();
 }
 function waveGeometrySelector(){
- if(labs[id].chapter!==6)return '';
+ if(labs[id].chapter!==6||id==='wall'&&aiView.mode(id)!=='analytical')return '';
  const aiOnly=aiView.mode(id)!=='analytical',value=id==='wall'?activeChapter6WallGeometry(inputs):inputs.interactionType;
  const geometries=aiOnly?aiWallGeometryOptions(chapter6WallGeometries):chapter6WallGeometries;
  return `<div class="input-group"><div class="input-top"><label for="waveGeometrySelect">Geometry</label></div><select id="waveGeometrySelect">${aiOnly?'':`<option value="" disabled ${!value?'selected':''}>Select geometry…</option>`}${geometries.map(g=>`<option ${g.name===value?'selected':''}>${g.name}</option>`).join('')}</select></div>`;
@@ -681,7 +681,7 @@ function changeAirfoilGeometry(key,value){
 }
 function arrangeGeometryInputs(fields,{editorsOpen,settingsOpen}){
  const panel=$('wallSetupPanel');
- const groups=geometryInputKeys(id,fields)
+ const groups=id==='wall'&&aiView.mode(id)!=='analytical'?[]:geometryInputKeys(id,fields)
   .map(key=>$(key==='waveGeometrySelect'?key:'value-'+key)?.closest('.input-group'))
   .filter(Boolean);
  const active=groups.length>0;
