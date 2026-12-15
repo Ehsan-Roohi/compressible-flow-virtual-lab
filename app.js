@@ -1,8 +1,8 @@
-import {guideHref} from './guide-routing.js?v=20261216-user-guide';
-import {createAIView} from './ai-panel.js?v=20261216-user-guide';
-import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-expansion-neural';
+import {guideHref} from './guide-routing.js?v=20261216-heated-ai';
+import {createAIView} from './ai-panel.js?v=20261216-heated-ai';
+import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261216-heated-ai';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
-import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiExpansionExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js?v=20261215-expansion-neural';
+import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiExpansionExamples,aiRayleighBenchmark,aiFannoBenchmark,heatedAIExamples} from './ai-examples.js?v=20261216-heated-ai';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
 import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,changeCalculatorObliqueGiven,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
@@ -1708,7 +1708,7 @@ const coneLimitHelp=new Map([
 ]);
 function renderResult(){let d=current;renderingExactResults=true;try{const coefficientsOnly=d.id==='airfoil'&&d.result.models.length===2;
  if(d.inspectTrackingEvent===undefined&&d.result.tracking?.events.some(e=>e.stopsTracking&&e.index===d.result.selectedTrackingEvent))d.inspectTrackingEvent=true;
- $('results').closest('.results').hidden=coefficientsOnly;arrangeCollisionOutput(d.result);const matchingView=!!d.result.tracking&&!!d.result.finalStreamMatch&&!d.inspectTrackingEvent;if($('engineLabel'))$('engineLabel').textContent=d.result.mixedNumerical?'TWO-GAS FINITE VOLUME':d.result.contactInteraction?'ANALYTICAL CONTACT INTERACTION':d.result.analyticalReflection?'ANALYTICAL FIRST REFLECTION':d.result.analyticalPreview?'ANALYTICAL INITIAL WAVES':d.result.finiteTube?'FINITE-VOLUME EULER':d.result.bodyLab?(d.result.bodyComparison?'WEDGE vs CONE':'2D WEDGE'):d.result.comparison?'COMPARE BOTH':d.result.tracking?'SHOCK–EXPANSION':d.id==='nozzle-design'?'NUMERICAL MOC':d.result.moc?.fitted?'MOC · FITTED SHOCKS':d.result.moc?'NUMERICAL MOC':'ANALYTICAL ENGINE';if(d.result.tracking)$('limitations').textContent='Attached, downstream-supersonic waves only. Expansion fans use finite fronts; check refinement. The field stops at a physical, accuracy or event-budget limit.';else if(d.result.interaction)$('limitations').textContent='The regular shock interaction and slip direction are solved. The view ends before the next wall reflection. General shock–fan interactions and Mach reflections are outside this model.';$('model').textContent=d.model;
+ $('results').closest('.results').hidden=coefficientsOnly;arrangeCollisionOutput(d.result);const matchingView=!!d.result.tracking&&!!d.result.finalStreamMatch&&!d.inspectTrackingEvent;if($('engineLabel'))$('engineLabel').textContent=d.result.mixedNumerical?'TWO-GAS FINITE VOLUME':d.result.contactInteraction?'ANALYTICAL CONTACT INTERACTION':d.result.analyticalReflection?'ANALYTICAL FIRST REFLECTION':d.result.analyticalPreview?'ANALYTICAL INITIAL WAVES':d.result.finiteTube?'FINITE-VOLUME EULER':d.result.bodyLab?(d.result.bodyComparison?'WEDGE vs CONE':'2D WEDGE'):d.result.comparison?'COMPARE BOTH':d.result.tracking?'SHOCK–EXPANSION':d.id==='heat-friction'?'NUMERICAL ODE':d.id==='nozzle-design'?'NUMERICAL MOC':d.result.moc?.fitted?'MOC · FITTED SHOCKS':d.result.moc?'NUMERICAL MOC':'ANALYTICAL ENGINE';if(d.result.tracking)$('limitations').textContent='Attached, downstream-supersonic waves only. Expansion fans use finite fronts; check refinement. The field stops at a physical, accuracy or event-budget limit.';else if(d.result.interaction)$('limitations').textContent='The regular shock interaction and slip direction are solved. The view ends before the next wall reflection. General shock–fan interactions and Mach reflections are outside this model.';$('model').textContent=d.model;
  renderGasSummary(d.gas,d.result.driverGas,coefficientsOnly);
  let notice=d.notice;
  if(d.result.inletAdjustment){
@@ -2704,6 +2704,7 @@ function renderExamples(){
   {value:heatedFrictionExample,label:'Constant wall temperature',
    note:'Air enters at Mach 0.5 with a wall-to-inlet stagnation temperature ratio of 4 and a Fanning factor of 0.005. The section at L/D ≈ 1.68 has T₀/T₀₁ = 1.05.',
    inputs:heatedFrictionPreset},
+  ...heatedAIExamples.map(e=>({...e,inputs:{...heatedFrictionPreset,...e.inputs,ductProblem:heatedFrictionMode}})),
  ];
  if(id==='wall'||id==='collision'||id==='airfoil'){
   const cases=chapter6BookExamples.filter(e=>e.lab===(id==='airfoil'?'airfoil':'wall'));

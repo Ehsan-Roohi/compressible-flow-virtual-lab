@@ -13,6 +13,7 @@ export function comparisonRows(d,exp){
  return exp.rows.filter(row=>{
   if(!same(row.exact,row.ai))return true;
   const label=row.label;
+  if(kind==='heat-friction'&&/^(?:Outlet stagnation temperature|Stagnation-temperature ratio|Net heat transfer)/.test(label))return false;
   if(['rayleigh','fanno'].includes(kind)){
    if(/^Inlet (?:Mach|static pressure|static temperature|density|flow speed|stagnation)/i.test(label))return false;
    if(givenMach&&/^(?:Outlet )?Mach number$/i.test(label))return false;

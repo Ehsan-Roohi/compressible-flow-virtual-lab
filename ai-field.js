@@ -31,6 +31,12 @@ export function renderNeuralField(prediction,key='pressure',unitView,caseInputs=
  const inputs={gamma:1.4,R:287,ductProblem:'Single duct',cornerView:'Analytical contours',bookExample:caseInputs.bookExample};
  let view,probe,palette=ductPalette;
  if(kind==='duct'){
+  if(prediction.process==='heat-friction'){
+   const system={heatedFriction:true,stations,longitudinal:samples,s1:stations[0].state,s2:stations[1].state,
+    endFraction:1,heatAdded:prediction.heatAdded,shockAt:null};
+   view=sceneSVG({kind:'ductSystem',process:'heat-friction',system,neuralProperty:{label:prop.label,symbol:prop.symbol,units:prop.unit,get:prop.value}},inputs,.001,key);
+   probe=(x,y)=>view.probe?.(x,y)?.value??null;
+  }else {
   view=sceneSVG({kind:'duct',process:prediction.process,s1:stations[0].state,s2:stations[1].state,longitudinal:samples,
    neuralProperty:{label:prop.label,symbol:prop.symbol,units:prop.unit,get:prop.value}},inputs,.001,key);
   // The book's upstream-boundary illustration has a special geometry.
@@ -42,6 +48,7 @@ export function renderNeuralField(prediction,key='pressure',unitView,caseInputs=
    palette=contourRamp;
    probe=(px,py)=>px<185||px>690||py<105||py>205?null:prop.value(sampleAt(samples,(px-185)/505).state);
   }else probe=(x,y)=>view.probe?.(x,y)?.value??null;
+  }
  }else if(kind==='nozzle'){
   const a=prediction.nozzle;
   if(!a)return null;

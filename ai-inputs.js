@@ -1,7 +1,7 @@
 // Restrict the user-facing problem types to the trained canonical domains.
 // Numerical bounds and physical admissibility are still checked by inference.
 import * as p from './physics.js';
-import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261215-expansion-neural';
+import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261216-heated-ai';
 import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleBackPressureBranches,absoluteNozzleBackPressure} from './nozzle-back-pressure.js';
 import {fannoInletMachModes} from './duct-input.js';
 import {tubeModes,resolveTubeInputs} from './tube-input.js';
@@ -9,6 +9,7 @@ import {tubeModes,resolveTubeInputs} from './tube-input.js';
 const regimes=[nozzleFlowRegimes.internalShock,nozzleFlowRegimes.knownShock];
 const pressureInputs=[nozzleBackPressureInputs.ratio,nozzleBackPressureInputs.absolute,nozzleBackPressureInputs.regime];
 const supported={
+ 'heat-friction':{},
  rayleigh:{ductProblem:['Single duct']},
  fanno:{ductProblem:['Single duct']},
  wall:{wallShape:['Compression ramp','Expansion corner'],channelSolver:['Shock–Expansion']},

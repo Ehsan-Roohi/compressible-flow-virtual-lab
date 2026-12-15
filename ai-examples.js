@@ -3,6 +3,7 @@ import {nozzleExamples} from './nozzle-book.js?v=20261206-converging-outlet';
 import {nozzleFlowRegimes} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 // Filtering after numbering preserves existing analytical example references.
 const supported={
+ 'heat-friction':new Set(['shapiro-8-9','heated-ai-sub-flux','heated-ai-sup-flux','heated-ai-sup-wall']),
  rayleigh:new Set(['4-1','4-2','4-3','4-5','4-8','ai-rayleigh-heating']),
  fanno:new Set(['5-1','5-2','5-7','ai-fanno-friction']),
  wall:new Set(['6-1','6-2','6-3','6-6','ai-wall-wave','ai-wall-pressure','ai-wall-downstream','ai-expansion-pressure','ai-expansion-downstream','ai-expansion-upstream']),
@@ -54,3 +55,10 @@ export const aiNozzleFlowRegimeExample={
   nozzleFlowRegime:nozzleFlowRegimes.internalShock},
 };
 export const aiNozzleExamples=[aiNozzleExample,aiNozzleKnownShockExample,aiNozzleFlowRegimeExample];
+
+// These cases are also useful with the numerical reference.
+export const heatedAIExamples=[
+ {value:'heated-ai-sub-flux',label:'Subsonic · Uniform heat flux',note:'Air enters at M₁ = 0.5, p₁ = 100 kPa and T₁ = 300 K. The duct friction parameter is 0.1 and heat addition is 25 kJ/kg.',inputs:{...ductBase,heatedDuctModel:'Uniform heat flux',heatedFluxInput:'Total heat per unit mass',heatedTotalHeat:25,heatedFrictionInput:'Friction parameter',heatedFrictionParameter:.1,M1:.5}},
+ {value:'heated-ai-sup-flux',label:'Supersonic · Uniform heat flux',note:'Air enters at M₁ = 2, p₁ = 100 kPa and T₁ = 300 K. The duct friction parameter is 0.05 and heat addition is 20 kJ/kg.',inputs:{...ductBase,heatedDuctModel:'Uniform heat flux',heatedFluxInput:'Total heat per unit mass',heatedTotalHeat:20,heatedFrictionInput:'Friction parameter',heatedFrictionParameter:.05,M1:2}},
+ {value:'heated-ai-sup-wall',label:'Supersonic · Constant wall temperature',note:'Air enters at M₁ = 2, p₁ = 100 kPa and T₁ = 300 K. The wall-to-inlet stagnation temperature ratio is 2 and the friction parameter is 0.05.',inputs:{...ductBase,heatedDuctModel:'Constant wall temperature',heatedWallInput:'Wall temperature ratio',heatedWallRatio:2,heatedFrictionInput:'Friction parameter',heatedFrictionParameter:.05,M1:2}},
+];

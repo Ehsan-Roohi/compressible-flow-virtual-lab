@@ -2,9 +2,9 @@
 // neural series is built from learned values or their physical reconstruction.
 import * as p from './physics.js';
 import {colors} from './graphics.js?v=20261215-expansion-neural';
-import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261215-expansion-neural';
+import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261216-heated-ai';
 import {tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
-import {neuralProperties} from './ai-field.js?v=20261215-expansion-neural';
+import {neuralProperties} from './ai-field.js?v=20261216-heated-ai';
 const dimAxes=Object.fromEntries(Object.entries(neuralProperties).map(([k,v])=>[k,{label:v.label,axis:v.symbol+(v.unit?' ('+v.unit+')':'')}]));
 const axis=(label,axis=label)=>({label,axis});
 const position=axis('Relative position x/L','Relative position x/L');
@@ -49,6 +49,9 @@ export function aiPlotFamilies(d,exp,models){
   const reference=ms.map(M=>ratios(id,M,models,false)),neural=ms.map(M=>ratios(id,M,models,true));
   if(id==='fanno')axes.F=axis('Available friction parameter','fᴅL*/D');
   add('relations','Sonic-reference relations',axes,reference,neural,'M','p','Forward-network predictions on the trained Mach interval.'+(id==='fanno'?' Speed and stagnation-temperature ratios are reconstructed.':''));
+ }else if(id==='heat-friction'&&pr.kind==='duct'){
+  add('profile','Axial flow profiles',{x:position,...dimAxes,entropy},axial(r.longitudinal),axial(pr.samples),'x','pressure',pr.note,true);
+  add('entropy','Temperature–entropy diagram',{entropy,temperature:dimAxes.temperature},axial(r.longitudinal),axial(pr.samples),'entropy','temperature','Entropy change is relative to the inlet state.',true);
  }else if(pr.kind==='expansion'){
   const rows=samples=>{const a=samples[0].state;return samples.map(z=>({theta:-p.deg(z.omega),...srow(z.state),
    pressureRatio:z.state.p/a.p,temperatureRatio:z.state.T/a.T,densityRatio:z.state.rho/a.rho,speedRatio:z.state.u/a.u,

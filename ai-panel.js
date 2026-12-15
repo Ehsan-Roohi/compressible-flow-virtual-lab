@@ -1,13 +1,13 @@
-import {guideHref} from './guide-routing.js?v=20261216-user-guide';
+import {guideHref} from './guide-routing.js?v=20261216-heated-ai';
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261215-expansion-neural';
+import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261216-heated-ai';
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
-import {neuralProperties,renderNeuralField} from './ai-field.js?v=20261215-expansion-neural';
-import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261215-expansion-neural';
-import {comparisonRows} from './ai-comparison.js?v=20261215-expansion-neural';
+import {neuralProperties,renderNeuralField} from './ai-field.js?v=20261216-heated-ai';
+import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261216-heated-ai';
+import {comparisonRows} from './ai-comparison.js?v=20261216-heated-ai';
 import {chartSVG} from './graphics.js?v=20261215-expansion-neural';
-const names={rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
+const names={'heat-friction':'Heat transfer + wall friction',rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const fmt=n=>Number.isFinite(n)?formatResult(n):'—';
 const error=(a,b)=>Math.abs(a-b);
@@ -38,7 +38,7 @@ export const nozzleGuideAnchor='./guide.html#scientific-ml-nozzle';
 
 const compactDuctView=id=>['rayleigh','fanno'].includes(id);
 const obliqueView=id=>['wall','oblique'].includes(id);
-const compactNeuralView=id=>compactDuctView(id)||obliqueView(id)||id==='tube'||id==='nozzle';
+const compactNeuralView=id=>compactDuctView(id)||obliqueView(id)||id==='tube'||id==='nozzle'||id==='heat-friction';
 
 // State what is actually learned for each Fanno data formulation, rather
 // than attributing reconstructed properties or an imposed endpoint to the MLP.
@@ -103,6 +103,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
   const guide=document.getElementById('modelGuideLink');
   if(guide)guide.href=guideHref(id,getGuideInputs?.()??getRawInputs?.()??{},mode(id));
   tabs.querySelectorAll('button').forEach(b=>{
+   if(b.dataset.aiMethod==='analytical')b.textContent=id==='heat-friction'?'Numerical':'Analytical';
    const active=b.dataset.aiMethod===mode(id);
    b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
   });
@@ -131,7 +132,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
  function unit(unit){return unitView.label(unit??'')??'';}
  const title=(text)=>'<div class="card-head"><h2>'+esc(text)+'</h2></div>';
  function table(rows,compare){
-  const headings=['Property',...(compare?['Analytical']:[]),'AI prediction',...(compare?['Abs. difference','Rel. difference']:[])];
+  const headings=['Property',...(compare?[getLab()==='heat-friction'?'Numerical reference':'Analytical']:[]),'AI prediction',...(compare?['Abs. difference','Rel. difference']:[])];
   return '<div class="region-table-scroll" tabindex="0" role="region" aria-label="Neural surrogate results"><table class="region-table ai-table"><thead><tr>'+headings.map(t=>'<th scope="col">'+esc(t)+'</th>').join('')+'</tr></thead><tbody>'+
    rows.map(r=>{
     const u=unit(r.unit),e=unitView.value(r.exact,r.unit),a=unitView.value(r.ai,r.unit);
@@ -151,7 +152,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
   const prediction=exp.prediction,stations=prediction?.stations;
   if(!stations?.length)return exp.rows;
   const a=stations[0].state,b=stations.at(-1).state,rows=exp.rows.filter(r=>{
-   if(['rayleigh','fanno'].includes(id)){
+   if(['rayleigh','fanno','heat-friction'].includes(id)){
     const label=r.label.replace(/^(Inlet |Outlet )/i,'').toLowerCase();
     return !/^(mach number|mach m₁|static pressure(?: p₁)?|static temperature(?: t₁)?|density|flow speed|stagnation pressure|stagnation temperature)$/.test(label);
    }
@@ -203,7 +204,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
   const rows=computedRows(id,exp);
   statePanel.innerHTML=title('Computed state · Neural / hybrid')+'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p><table class="ai-summary-table"><tbody>'+
    rows.map(r=>'<tr><th scope="row">'+esc(r.label)+(unit(r.unit)?' <small>'+esc(unit(r.unit))+'</small>':'')+'</th><td>'+esc(display(r.ai,r.unit))+'</td></tr>').join('')+'</tbody></table>'+
-   (compactNeuralView(id)?'<p class="ai-note">'+esc(id==='rayleigh'?rayleighOutputNote(exp):id==='fanno'?fannoOutputNote(exp):id==='tube'?tubeOutputNote(exp):id==='nozzle'?nozzleOutputNote(exp):exp.modelKey==='Expansion inverse'?(exp.task==='Inverse'?'Only the unknown Mach is predicted by the inverse network; other properties follow from isentropic relations.':'The turn angle is inferred from the learned Mach relation; other properties follow from isentropic relations.'):obliqueOutputNote(exp))+'</p>':'');
+   (compactNeuralView(id)?'<p class="ai-note">'+esc(id==='heat-friction'?'The network predicts local Mach. Other properties are reconstructed from mass conservation, energy and perfect-gas relations.':id==='rayleigh'?rayleighOutputNote(exp):id==='fanno'?fannoOutputNote(exp):id==='tube'?tubeOutputNote(exp):id==='nozzle'?nozzleOutputNote(exp):exp.modelKey==='Expansion inverse'?(exp.task==='Inverse'?'Only the unknown Mach is predicted by the inverse network; other properties follow from isentropic relations.':'The turn angle is inferred from the learned Mach relation; other properties follow from isentropic relations.'):obliqueOutputNote(exp))+'</p>':'');
  }
  function renderComparisonDetails(id,d,exp){
   if(!regionPanel)return;
@@ -258,7 +259,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
    panel.hidden=true;summary.hidden=true;panel.replaceChildren();summary.replaceChildren();return;
   }
   panel.hidden=false;summary.hidden=true;summary.replaceChildren();
-  panel.innerHTML='<p class="ai-note" role="status">'+(d?'Loading the trained model…':'Waiting for an accepted analytical case. If the current inputs are invalid, choose a supported case from AI-compatible examples.')+'</p>';
+  panel.innerHTML='<p class="ai-note" role="status">'+(d?'Loading the trained model…':'Waiting for an accepted reference case. If the current inputs are invalid, choose a supported case from AI-compatible examples.')+'</p>';
   renderInputDetails(id);
   if(!d||d.id!==id)return;
   try{

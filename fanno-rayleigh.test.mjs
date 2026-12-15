@@ -8,6 +8,7 @@ import {plotOptions} from './plot-options.js';
 import {fannoSystemMode} from './fanno-system.js';
 import {fannoRatios} from './physics.js';
 import {fannoRayleighMode, fannoRayleighPreset, fannoRayleighExample, fannoRayleighOrder, rayleighFannoOrder, rayleighFannoPreset, rayleighFannoExample, stagedDuctDefaults, changeDuctStageOrder, specifiedRayleighHeat} from './fanno-rayleigh.js';
+import {heatedAIExamples} from './ai-examples.js';
 import {heatedFrictionMode,heatedFrictionPreset,heatedFrictionExample} from './heated-friction-duct.js';
 
 const run = (id, changes = {}) => calculate(id, {...defaults(id), ...fannoRayleighPreset, ...changes});
@@ -74,7 +75,7 @@ test('Both labs load the correct default and example for each stage order', () =
   aiView:{mode:()=>'analytical'},
   $: key => byId.get(key), inputDefinitions, structuredClone, updateExampleSelection:undefined, experimentDefaults: defaults, id: 'fanno', inputs: {},
   fannoRayleighMode, fannoRayleighPreset, fannoRayleighExample, rayleighFannoPreset, rayleighFannoExample, stagedDuctDefaults,
-  heatedFrictionMode, heatedFrictionPreset, heatedFrictionExample,
+  heatedFrictionMode, heatedFrictionPreset, heatedFrictionExample, heatedAIExamples,
   fannoExamples: [], reservoirExamples: [], rayleighBookExamples: {}, request: 0, timer: 0,
   sweepFinished: false, sweepPositioned: false,
   addDataExport() {}, clearTimeout() {}, stopSweep() {}, renderInputs() {}, solve() {},

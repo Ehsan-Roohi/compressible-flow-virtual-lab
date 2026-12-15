@@ -126,3 +126,7 @@ learned angular Mach distribution and isentropic ratios, with a turn closure
 residual. No analytical reference field is substituted in Neural Network.
 The wall geometry choices in the AI views are now Compression ramp and
 Expansion corner only. Other wave geometries remain analytical.
+
+## Simultaneous heat and friction (local extension)
+
+The four `heated-{sub,sup}-{wall,flux}.json` networks are independently trained (not from the published GasDynBench benchmark). Run `OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/train-heated-friction-models.py` to reproduce. Each has 20,480 training and 4,096 blind points; the training code integrates log Mach, with a finer blind integration. The three features and conservative heating-only domain are documented in the user guide. Maximum observed pointwise relative Mach error across four blind sets: 0.02045%. The local Mach predictions are directly sampled along the duct; temperatures follow the prescribed heat law and dimensional states follow mass conservation. No extrapolation, choking, cooling or variable gas properties are supported. The reference is still evaluated by the shared UI pipeline; no end-to-end speedup is claimed.
