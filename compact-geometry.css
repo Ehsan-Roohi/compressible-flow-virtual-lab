@@ -42,6 +42,16 @@
     gap: 6px 12px;
     padding: 0;
   }
+  /* Wedge & Cone has no separate heading cell. Its controls need the
+     entire grid width instead of the intrinsic-width heading column. */
+  #wallSetupPanel[data-compact-geometry="cone"]:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #wallSetupPanel[data-compact-geometry="cone"] > #wallSetupControls,
+  #wallSetupPanel[data-compact-geometry="cone"] > .wall-setup-details {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
   #wallSetupPanel[data-compact-geometry] #wallSetupControls .input-top {
     min-height: 0;
     margin-bottom: 3px;

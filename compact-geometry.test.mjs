@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import {calculatorModes, conicalInputs} from './appendix-calculator.js';
 import {geometryInputKeys} from './compact-geometry.js';
 import {automaticPressure} from './critical-mach-pressure.js';
@@ -58,4 +59,12 @@ test('tube lengths follow the experiment while gas and simulation inputs stay ou
     assert.deepEqual(visibleGeometry('tube', {unsteadyExperiment, tubeDomain:finiteTubeMode}),
       ['unsteadyExperiment', ...lengths, ...config]);
   }
+});
+
+
+test('Heading-free Wedge & Cone geometry toolbar occupies the full row on desktop', () => {
+  const css = readFileSync(new URL('./compact-geometry.css', import.meta.url), 'utf8');
+  assert.match(css, /#wallSetupPanel\[data-compact-geometry="cone"\]:not\(\[hidden\]\)\s*\{\s*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(css, /#wallSetupPanel\[data-compact-geometry="cone"\] > #wallSetupControls,\s*#wallSetupPanel\[data-compact-geometry="cone"\] > \.wall-setup-details\s*\{\s*grid-column: 1 \/ -1/);
+  assert.deepEqual(visibleGeometry('cone', {bodyGeometry:'Wedge', nearbyWall:'Above wedge'}), ['bodyGeometry', 'nearbyWall', 'wallDistance', 'thetaCone']);
 });
