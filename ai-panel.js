@@ -277,7 +277,8 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
    if(showAIPlot(id,selected))renderBottomPlots(id,d,exp,models,false);
    // The model-validation and blind-grid metrics belong in Neural Network only.
    if(compare)return;
-   const primary=exp.rows[0],metric=exp.metrics;
+   const primary=exp.modelKey==='Expansion inverse'&&exp.task==='Inverse'?
+    exp.rows.find(r=>r.label===(exp.inputs.some(z=>z.label==='Specified outlet Mach M₂')?'Inlet Mach M₁':'Downstream Mach M₂'))??exp.rows[0]:exp.rows[0],metric=exp.metrics;
    const diag=(label,v,u='')=>'<tr><th scope="row">'+esc(label)+'</th><td>'+esc(v)+(u?' '+esc(u):'')+'</td></tr>';
    summary.hidden=false;
    summary.innerHTML=title('AI validation')+'<p class="ai-note">Current case · '+esc(primary.label)+'</p><table class="ai-summary-table"><tbody>'+

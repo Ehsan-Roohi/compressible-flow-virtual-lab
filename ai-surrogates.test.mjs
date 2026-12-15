@@ -674,7 +674,7 @@ test('Comparison omits common prescribed values, but preserves distinct predicti
  assert.match(css,/body\[data-ai-view="compare"\] #aiSummary\{display:none!important\}/);
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
  assert.match(panel,/if\(compare\)renderComparisonDetails\(id,d,exp\);/);
- assert.match(panel,/if\(compare\)return;\s*const primary=exp.rows\[0\]/);
+ assert.match(panel,/if\(compare\)return;\s*const primary=exp.modelKey==='Expansion inverse'/);
  assert.ok(fs.readFileSync(new URL('./index.html',import.meta.url),'utf8').indexOf('id="aiRegionPanel"')>fs.readFileSync(new URL('./index.html',import.meta.url),'utf8').indexOf('id="regionTablePanel"'));
 });
 

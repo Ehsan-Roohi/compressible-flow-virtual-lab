@@ -1,4 +1,4 @@
-import {createAIView} from './ai-panel.js?v=20261215-expansion-neural';
+import {createAIView} from './ai-panel.js?v=20261215-expansion-validation';
 import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-expansion-neural';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiExpansionExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js?v=20261215-expansion-neural';
