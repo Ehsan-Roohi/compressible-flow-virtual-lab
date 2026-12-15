@@ -40,7 +40,7 @@ export function cornerDrawing(s,inputs,{txt,line,poly,shade,fmt}){
  const wallY=y-L*Math.tan(angle),domain=[[20,52],[right,52],[right,wallY],[x,y],[20,y]];
  const end=a=>{const dx=Math.cos(a),dy=-Math.sin(a),times=[];if(dx>1e-12)times.push((right-x)/dx);if(dy< -1e-12)times.push((52-y)/dy);if(dy>1e-12)times.push((292-y)/dy);const t=Math.min(...times.filter(t=>t>=0));return [x+t*dx,y+t*dy];};
  const densityCells=[];
- const paint=(points,value)=>{if(inputs._cornerQuantity==='density')densityCells.push({points,rho:value,mask:domain});return poly(points,shade(value));};
+ const paint=(points,value)=>{if(inputs._cornerQuantity==='density'&&!s.neuralField)densityCells.push({points,rho:value,mask:domain});return poly(points,shade(value));};
  const region=(cx,cy,n)=>regionNumber([cx,cy],n,colored?shade(n==='1'?inputs._cornerUp:inputs._cornerDown):'#f8fbf6');
  const annotation=colored?'#ffffff':'#263c4d';
  const arc=(a,b,r,label)=>{if(Math.abs(b-a)<1e-7)return '';const points=linspace(a,b,28).map(t=>[x+r*Math.cos(t),y-r*Math.sin(t)]),mid=(a+b)/2;return `<polyline points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${annotation}" stroke-width="1"/>`+txt(x+(r+10)*Math.cos(mid),y-(r+10)*Math.sin(mid)+4,label,annotation,14,'middle');};
@@ -98,16 +98,16 @@ function expansionDrawing(s,inputs,{txt,line,poly,shade,fmt}){
  const sector=(a,b)=>[origin,end(a),...corners.filter(c=>c.angle>a&&c.angle<b).map(c=>c.point),end(b)];
  const domain=sector(-turn,Math.PI),downstream=sector(-turn,tail),densityCells=[];
  const paint=(points,value)=>{
-  if(inputs._cornerQuantity==='density')densityCells.push({points,rho:value,mask:domain});
+  if(inputs._cornerQuantity==='density'&&!s.neuralField)densityCells.push({points,rho:value,mask:domain});
   const fill=shade(value);
   return poly(points,fill,fill,.45);
  };
  // Sample uniformly in flow-turn angle. Even a very large outlet Mach number
  // must not collapse the entire intermediate fan into one band.
  const samples=linspace(0,turn,97).map((omega,i)=>{
-  const M=i===0?s.M:i===96?s.M2:expansion(s.M,omega,g).M2;
+  const M=i===0?s.M:i===96?s.M2:s.neuralMachAt?s.neuralMachAt(omega):expansion(s.M,omega,g).M2;
   const tr=(1+(g-1)*s.M*s.M/2)/(1+(g-1)*M*M/2);
-  const value=inputs._cornerQuantity==='mach'?M:inputs._cornerQuantity==='temperature'?tr:
+  const value=s.neuralValueAt?s.neuralValueAt(omega):inputs._cornerQuantity==='mach'?M:inputs._cornerQuantity==='temperature'?tr:
    inputs._cornerQuantity==='density'?tr**(1/(g-1)):inputs._cornerQuantity==='speed'?(M/s.M)*Math.sqrt(tr):tr**(g/(g-1));
   return {omega,M,phi:Math.asin(1/M)-omega,tr,value};
  });

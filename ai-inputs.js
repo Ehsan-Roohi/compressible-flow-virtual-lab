@@ -1,7 +1,7 @@
 // Restrict the user-facing problem types to the trained canonical domains.
 // Numerical bounds and physical admissibility are still checked by inference.
 import * as p from './physics.js';
-import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261215-nozzle-example-2';
+import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261215-expansion-neural';
 import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleBackPressureBranches,absoluteNozzleBackPressure} from './nozzle-back-pressure.js';
 import {fannoInletMachModes} from './duct-input.js';
 import {tubeModes,resolveTubeInputs} from './tube-input.js';
@@ -11,7 +11,7 @@ const pressureInputs=[nozzleBackPressureInputs.ratio,nozzleBackPressureInputs.ab
 const supported={
  rayleigh:{ductProblem:['Single duct']},
  fanno:{ductProblem:['Single duct']},
- wall:{wallShape:['Compression ramp'],channelSolver:['Shock–Expansion']},
+ wall:{wallShape:['Compression ramp','Expansion corner'],channelSolver:['Shock–Expansion']},
  oblique:{},
  nozzle:{nozzleType:['Converging–diverging'],nozzleSolve:['Specified back pressure'],nozzleView:['Internal flow'],
   nozzleBackPressureInput:pressureInputs,nozzleFlowRegime:regimes,nozzleBackPressureBranch:[nozzleBackPressureBranches.choked]},
@@ -49,7 +49,7 @@ export function renderFixedAIChoices(root){
   select.replaceWith(value);
  }
 }
-export function aiWallGeometryOptions(geometries){return geometries.filter(g=>g.name==='Compression ramp');}
+export function aiWallGeometryOptions(geometries){return geometries.filter(g=>['Compression ramp','Expansion corner'].includes(g.name));}
 export const initialTubeDomain='Before wall reflections';
 export function aiNozzleTrainedBand(Ae){
  if(!Number.isFinite(Ae)||Ae<1.5||Ae>5)throw Error('The nozzle model requires 1.5 ≤ Aₑ/Aₜ ≤ 5.');
@@ -70,7 +70,7 @@ export function aiNozzleSweepPlan(x){
 function unsupportedType(id,x){
  if(id==='rayleigh')return (x.ductProblem??'Single duct')!=='Single duct'||!rayleighModes.includes(x.rayleighInput??'Heat transfer + Inlet Mach');
  if(id==='fanno')return (x.ductProblem??'Single duct')!=='Single duct'||!fannoModes.includes(x.fannoInput??'Friction length');
- if(id==='wall')return x.wallShape!=='Compression ramp'||!!x.customInteraction;
+ if(id==='wall')return !['Compression ramp','Expansion corner'].includes(x.wallShape)||!!x.customInteraction;
  if(id==='nozzle')return x.nozzleType!=='Converging–diverging'||x.nozzleSolve!=='Specified back pressure'||!pressureInputs.includes(x.nozzleBackPressureInput)||
   x.nozzleBackPressureInput===nozzleBackPressureInputs.regime&&!regimes.includes(x.nozzleFlowRegime);
  if(id==='tube')return x.unsteadyExperiment!=='Shock tube'||!tubeModes.includes(x.tubeInput??tubeModes[0]);
@@ -101,7 +101,7 @@ const needsNewAIProblem=(id,x,entering)=>unsupportedType(id,x)||(entering&&(id==
 // Fixed but irrelevant choices should not switch the physical inputs of an
 // otherwise compatible case. Restore them if the user returns to Analytical.
 function fixedOptions(id){
- if(id==='wall')return {wallShape:'Compression ramp',customInteraction:'',boundaryMode:'Single wall',channelSolver:'Shock–Expansion',wallSide:'Gas above wall'};
+ if(id==='wall')return {customInteraction:'',boundaryMode:'Single wall',channelSolver:'Shock–Expansion',wallSide:'Gas above wall'};
  if(id==='nozzle')return {nozzleType:'Converging–diverging',nozzleSolve:'Specified back pressure',nozzleView:'Internal flow',nozzleBackPressureBranch:nozzleBackPressureBranches.choked};
  if(id==='tube')return {unsteadyExperiment:'Shock tube',tubeSolutionMethod:'Nonlinear',tubeDomain:initialTubeDomain,tubeLeftBoundary:'Closed end',tubeRightBoundary:'Closed end'};
  if(id==='rayleigh'||id==='fanno')return {ductProblem:'Single duct'};
@@ -111,6 +111,7 @@ export function normalizeAIInputs(id,x,makeDefaults,{entering=false}={}){
  if(!supported[id])return x;
  const replace=needsNewAIProblem(id,x,entering);
  let output=replace?makeDefaults(id):x;
+ if(replace&&id==='wall')output={...output,wallShape:'Compression ramp'};
  if(replace&&id==='nozzle')output={...output,...aiNozzleExample.inputs,bookExample:aiNozzleExample.value};
  if(replace&&id==='tube')output={...output,fluid:'Air',gamma:1.4,R:287,driverGas:'Same as driven gas',driverGamma:1.4,driverR:287,tubeInput:'Chamber pressures',tubeInitialVelocity:0,p1:5,p4:200,T1:298.15,T4:293.15,bookExample:'7–13'};
  output={...output,...fixedOptions(id)};

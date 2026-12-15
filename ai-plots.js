@@ -1,10 +1,10 @@
 // Profile/characteristic data for the neural and comparison views. Every
 // neural series is built from learned values or their physical reconstruction.
 import * as p from './physics.js';
-import {colors} from './graphics.js?v=20261215-ai-shared-graphics';
-import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261215-ai-shared-graphics';
+import {colors} from './graphics.js?v=20261215-expansion-neural';
+import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261215-expansion-neural';
 import {tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
-import {neuralProperties} from './ai-field.js?v=20261215-ai-shared-graphics';
+import {neuralProperties} from './ai-field.js?v=20261215-expansion-neural';
 const dimAxes=Object.fromEntries(Object.entries(neuralProperties).map(([k,v])=>[k,{label:v.label,axis:v.symbol+(v.unit?' ('+v.unit+')':'')}]));
 const axis=(label,axis=label)=>({label,axis});
 const position=axis('Relative position x/L','Relative position x/L');
@@ -49,6 +49,15 @@ export function aiPlotFamilies(d,exp,models){
   const reference=ms.map(M=>ratios(id,M,models,false)),neural=ms.map(M=>ratios(id,M,models,true));
   if(id==='fanno')axes.F=axis('Available friction parameter','fᴅL*/D');
   add('relations','Sonic-reference relations',axes,reference,neural,'M','p','Forward-network predictions on the trained Mach interval.'+(id==='fanno'?' Speed and stagnation-temperature ratios are reconstructed.':''));
+ }else if(pr.kind==='expansion'){
+  const rows=samples=>{const a=samples[0].state;return samples.map(z=>({theta:-p.deg(z.omega),...srow(z.state),
+   pressureRatio:z.state.p/a.p,temperatureRatio:z.state.T/a.T,densityRatio:z.state.rho/a.rho,speedRatio:z.state.u/a.u,
+   pressureRecovery:z.state.p0/a.p0,nu:p.deg(p.prandtlMeyer(z.state.M,g)),mu:p.deg(Math.asin(1/z.state.M))}));};
+  const axes={theta:axis('Flow direction','Flow direction θ (°)'),pressureRatio:axis('Static-pressure ratio','p/p₁'),
+   ...dimAxes,temperatureRatio:axis('Static-temperature ratio','T/T₁'),densityRatio:axis('Density ratio','ρ/ρ₁'),
+   speedRatio:axis('Speed ratio','u/u₁'),pressureRecovery:axis('Stagnation-pressure ratio','p₀/p₀₁'),
+   nu:axis('Prandtl–Meyer angle','ν (°)'),mu:axis('Mach angle','μ (°)')};
+  add('expansion','Centered expansion',axes,rows(exp.refSamples),rows(pr.samples),'pressureRatio','theta','State along the reconstructed expansion fan.');
  }else if(id==='wall'||id==='oblique'){
   const M=x.M1,T=x.T1,P=x.p1*1000,lim=p.shockLimit(M,g),branch=x.branch==='strong'?'strong':'weak';
   const axes={theta:axis('Flow turn','Flow turn θ (°)'),beta:axis('Wave angle','β (°)'),...dimAxes,

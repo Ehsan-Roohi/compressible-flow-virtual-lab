@@ -1,6 +1,6 @@
 // Reuse the analytical diagram renderer and typography with neural states only.
 // No reference solution state enters these reconstructed contours.
-import {sceneSVG} from './graphics.js?v=20261215-ai-shared-graphics';
+import {sceneSVG} from './graphics.js?v=20261215-expansion-neural';
 import {ductPalette} from './duct-contours.js?v=20261215-ai-shared-graphics';
 import {contourRamp,contourColor} from './contour-raster.js';
 import {uniformDiagramText} from './diagram-typography.js';
@@ -55,6 +55,25 @@ export function renderNeuralField(prediction,key='pressure',unitView,caseInputs=
    const right=245+Math.min(365,140/Math.max(1e-12,Math.abs(Math.tan(theta))));
    if(px<20||px>right||py<52||py>242-Math.max(0,px-245)*Math.tan(theta))return null;
    return prop.value(Math.cos(beta)*(py-242)+Math.sin(beta)*(px-245)>=0?b:a);
+  };
+ }else if(kind==='expansion'){
+  const {theta,mirror,atFraction}=prediction,a=stations[0].state,b=stations[1].state;
+  view=sceneSVG({kind:'expansion',M:a.M,M2:b.M,theta,mirrorCorner:mirror,
+   T:b.T/a.T,p:b.p/a.p,rho:b.rho/a.rho,
+   neuralField,neuralMachAt:omega=>atFraction(theta===0?0:omega/theta).M,
+   neuralValueAt:omega=>prop.value(atFraction(theta===0?0:omega/theta))},inputs,.001,key);
+  // Same angular sectors as the native fan; report the selected property's
+  // reconstructed value only, with no exact inverse in neural mode.
+  probe=(px,py)=>{
+   if(mirror)py=300-py;
+   if(px<20||px>620||py<42||py>276)return null;
+   const phi=Math.atan2(144-py,px-255);
+   if(phi<-theta)return null;
+   const head=Math.asin(1/a.M),tail=Math.asin(1/b.M)-theta;
+   if(phi>=head)return prop.value(a);if(phi<=tail)return prop.value(b);
+   let lo=0,hi=1;
+   for(let i=0;i<32;i++){const f=(lo+hi)/2,z=atFraction(f);if(Math.asin(1/z.M)-theta*f>phi)lo=f;else hi=f;}
+   return prop.value(atFraction((lo+hi)/2));
   };
  }else if(kind==='tube'){
   // Match the native tube drawing dimensions, but retain the similarity coordinate

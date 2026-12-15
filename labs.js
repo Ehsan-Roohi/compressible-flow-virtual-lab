@@ -39,7 +39,7 @@ import {compareCriticalMach,criticalMachMethods,solveCriticalMach} from './criti
 import {automaticPressure,manualPressure,resolveCriticalPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 import {ductReferenceTable,conicalRelations,coneReferenceTable} from './reference-relations.js?v=20261119-cone-limit-help';
 import {solveInteraction,interactionPair} from './wave-interaction.js?v=20261109-wedge-cone';
-import {expandedInput,validateMachInputs} from './input-ranges.js?v=20261109-wedge-cone';
+import {expandedInput,validateMachInputs} from './input-ranges.js?v=20261215-expansion-neural';
 import {gasInputFields,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
 import {controlVolume,controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {externalJet} from './jet.js?v=20261109-wedge-cone';
@@ -47,10 +47,10 @@ import * as p from './physics.js?v=20261210-wide-expansion';
 import {cone} from './cone.js?v=20261109-wedge-cone';
 import {coneLimits} from './cone-limits.js?v=20261109-wedge-cone';
 const input=(key,label,value,min,max,step=1,unit='')=>({key,label,value,min,max,step,unit});
-const expansionCornerInputs={angle:'Turn angle',pressure:'Static pressure ratio'};
+import {expansionModes as expansionCornerInputs,expansionFromInputs} from './expansion-input.js';
 export function expansionAngleLimit(x){
- const M=x.M1??2,g=x.gamma??1.4;
- return Number.isFinite(M)&&M>=1&&Number.isFinite(g)&&g>1?p.deg(p.expansionTurnLimit(M,g)):undefined;
+ const M=x.expansionCornerInput===expansionCornerInputs.upstream?x.expansionOutletMach:(x.M1??2),g=x.gamma??1.4;
+ return Number.isFinite(M)&&M>=1&&Number.isFinite(g)&&g>1?p.deg(x.expansionCornerInput===expansionCornerInputs.upstream?p.prandtlMeyer(M,g):p.expansionTurnLimit(M,g)):undefined;
 }
 const nozzleMocTargetFields={
  [nozzleMocTargets.mach]:'mocExitMach',
@@ -152,6 +152,7 @@ export const labs={
  {...input('compressionDownstreamMach','Downstream Mach',2,0,50,.01,'M₂'),slider:false},
 
  {...input('expansionPressureRatio','Static pressure ratio',.5,0,1,'any','p₂/p₁'),slider:false},
+ {...input('expansionOutletMach','Outlet Mach number',3,1,1e6,.01,'M₂'),slider:false},
  input('theta','Turn angle',12,0,60,.1,'°'),{key:'branch',label:'Shock branch',value:'weak',options:['weak','strong']},
  {key:'boundaryMode',label:'Boundary layout',value:'Single wall',options:['Single wall','Channel']},
  {key:'channelSolver',label:'Solution method',value:'Shock–Expansion',options:['Shock–Expansion','Method of characteristics','Compare both']},
@@ -360,12 +361,12 @@ function experimentInputs(id,x={}){
   const channel=x.wallShape==='Custom wall'&&x.boundaryMode==='Channel';
   const expansionCorner=x.wallShape==='Expansion corner';
   const compressionCorner=x.wallShape==='Compression ramp',compressionMode=x.compressionCornerInput??compressionModes.turn;
-  const byPressure=expansionCorner&&x.expansionCornerInput===expansionCornerInputs.pressure;
+  const byPressure=expansionCorner&&x.expansionCornerInput===expansionCornerInputs.pressure,byDownstream=expansionCorner&&x.expansionCornerInput===expansionCornerInputs.downstream,byUpstream=expansionCorner&&x.expansionCornerInput===expansionCornerInputs.upstream;
   const keys=wallSolverFields(x,channel).map(f=>f.key);
   const heightDesign=channelSupportsHeightDesign(x);
   const fromReflections=heightDesign&&x.channelHeightInput===channelHeightModes.reflections;
-  return labs.wall.inputs.filter(f=>!['wallCornerRampAngle','wallCornerUpperAngle'].includes(f.key)&&(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall'&&!byPressure&&(!compressionCorner||compressionMode===compressionModes.turn))&&(f.key!=='branch'||compressionCorner&&compressionMode===compressionModes.turn)&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&
-   (f.key!=='expansionCornerInput'||expansionCorner)&&(f.key!=='expansionPressureRatio'||byPressure)&&
+  return labs.wall.inputs.filter(f=>!['wallCornerRampAngle','wallCornerUpperAngle'].includes(f.key)&&(!wallSolverKeys.includes(f.key)||keys.includes(f.key))&&f.key!=='wallShape'&&(f.key!=='theta'||x.wallShape!=='Custom wall'&&!byPressure&&!byDownstream&&(!compressionCorner||compressionMode===compressionModes.turn))&&(f.key!=='branch'||compressionCorner&&compressionMode===compressionModes.turn)&&(!['wallSegments','boundaryMode'].includes(f.key)||x.wallShape==='Custom wall')&&(!['channelHeight','upperWallSegments'].includes(f.key)||channel)&&
+   (f.key!=='expansionCornerInput'||expansionCorner)&&(f.key!=='expansionPressureRatio'||byPressure)&&(f.key!=='expansionOutletMach'||byDownstream||byUpstream)&&(f.key!=='M1'||!byUpstream)&&
    (f.key!=='compressionCornerInput'||compressionCorner)&&
    (f.key!=='compressionWaveAngle'||compressionCorner&&compressionMode===compressionModes.wave)&&
    (f.key!=='compressionPressureRatio'||compressionCorner&&compressionMode===compressionModes.pressure)&&
@@ -764,6 +765,7 @@ export function calculate(id,x,publishedPressure){
  if(id==='wall'&&!derivedWall&&['Compression ramp','Expansion corner'].includes(x.wallShape)){
   const cornerKind=x.wallShape==='Compression ramp'?'oblique':'expansion';
   const d=calculate(cornerKind,{...x,theta:x.theta??Math.abs(x.wallSegments?.[0]?.angle??12),alpha:0});
+  x={...x,M1:d.inputs.M1};
   const theta=d.inputs.theta,side=x.wallSide==='Gas below wall'?-1:1,turn=side*(cornerKind==='oblique'?theta:-theta),ratios=d.result;
   const s1={...p.state(x.M1,x.T1,x.p1*1000,g,R),theta:0},s2={...p.state(ratios.M2,x.T1*ratios.T,x.p1*1000*ratios.p,g,R),theta:p.rad(turn)};
   const ramp=cornerKind==='oblique';
@@ -851,12 +853,13 @@ export function calculate(id,x,publishedPressure){
   let fn=id==='rayleigh'?p.rayleighRatios:p.fannoRatios;chart={title:id==='rayleigh'?'Rayleigh temperature & stagnation temperature':'Fanno temperature & pressure',xlabel:'Mach number',ylabel:'Ratio to sonic state',series:(id==='rayleigh'?['T','T0']:['T','p']).map(k=>({name:k==='T'?'T/T*':k==='T0'?'T₀/T₀*':'p/p*',points:p.linspace(.12,Math.max(4,s1.M*1.1,(s2?.M??0)*1.1)).map(m=>[m,fn(m,g)[k]])})),markers:[{name:'Inlet',x:s1.M,y:fn(s1.M,g).T},...(s2?[{name:'Outlet',x:s2.M,y:fn(s2.M,g).T}]:[])]};scene={kind:'duct',s1,s2,process:id,q:params.q/1000};if(id==='rayleigh')result.heatAdded=params.q/1000;if(s2){result.longitudinal=ductProfile(id,result,x);scene.longitudinal=result.longitudinal;}}
  else if(id==='oblique'||id==='expansion'){
   const oblique=id==='oblique';
-  const byPressure=!oblique&&x.expansionCornerInput===expansionCornerInputs.pressure;
-  if(!byPressure&&(!oblique||!x.compressionCornerInput||x.compressionCornerInput===compressionModes.turn)&&x.theta<0)throw new p.PhysicsError('wrong-wave',oblique?'The lower face turns away from the incident flow. Use the expansion experiment.':'The lower face compresses the incident flow. Use the oblique-shock experiment.');
-  result=oblique?compressionFromInputs(x,g):
-   byPressure?p.expansionFromPressureRatio(x.M1,x.expansionPressureRatio,g):p.expansion(x.M1,p.rad(x.theta),g);
-  const effective=oblique&&x.compressionCornerInput&&x.compressionCornerInput!==compressionModes.turn?p.deg(result.theta):byPressure?p.deg(result.nu2-result.nu1):x.theta;
-  if(byPressure||oblique)x={...x,theta:effective,...(oblique?{branch:result.branch}:{})};
+  const mode=x.expansionCornerInput??expansionCornerInputs.angle;
+  const prescribedTurn=!oblique&&[expansionCornerInputs.angle,expansionCornerInputs.upstream].includes(mode);
+  if((prescribedTurn||oblique&&(!x.compressionCornerInput||x.compressionCornerInput===compressionModes.turn))&&x.theta<0)throw new p.PhysicsError('wrong-wave',oblique?'The lower face turns away from the incident flow. Use the expansion experiment.':'The lower face compresses the incident flow. Use the oblique-shock experiment.');
+  if(oblique)result=compressionFromInputs(x,g);
+  else{const solved=expansionFromInputs(x,g);result=solved.result;x={...x,M1:solved.M1};}
+  const effective=oblique&&x.compressionCornerInput&&x.compressionCornerInput!==compressionModes.turn?p.deg(result.theta):!oblique&&!prescribedTurn?p.deg(result.nu2-result.nu1):x.theta;
+  x={...x,theta:effective,...(oblique?{branch:result.branch}:{})};
   result.alpha=0;
   result.effectiveTurn=effective;
   rows=[
@@ -869,7 +872,7 @@ export function calculate(id,x,publishedPressure){
   }else{
    result.mu1=p.deg(Math.asin(1/x.M1));
    result.mu2=p.deg(Math.asin(1/result.M2));
-   rows.unshift(row('Maximum expansion turn (M₂ → ∞)',expansionAngleLimit(x),'°'));
+   rows.unshift(row('Maximum expansion turn (M₂ → ∞)',p.deg(p.expansionTurnLimit(x.M1,g)),'°'));
   }
   rows.push(row('Speed ratio',(result.M2/x.M1)*Math.sqrt(result.T),'u₂/u₁'));
   checks={turning:Math.abs(result.residual??0)};

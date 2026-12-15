@@ -20,6 +20,12 @@ export function comparisonRows(d,exp){
    if(has(/Specified T₂\/T₁/)&&/^Static-temperature ratio T₂\/T₁/.test(label))return false;
    if(has(/Specified p₂\/p₁/)&&/^Static-pressure ratio p₂\/p₁/.test(label))return false;
   }
+  if(exp.modelKey==='Expansion inverse'){
+   if(has(/Specified inlet Mach/)&&/^Inlet Mach/.test(label))return false;
+   if(has(/Specified (outlet|downstream) Mach/)&&/^Downstream Mach/.test(label))return false;
+   if(has(/Specified turn angle/)&&/^Flow-turn/.test(label))return false;
+   if(givenObliquePressure&&/^Static-pressure ratio/.test(label))return false;
+  }
   if(kind==='wall'||kind==='oblique'){
    if(givenWave&&/^Wave angle β/.test(label))return false;
    if(givenDownstreamMach&&/^Downstream Mach/.test(label))return false;

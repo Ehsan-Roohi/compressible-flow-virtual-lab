@@ -5,6 +5,7 @@ import {ductPrediction,cornerPrediction,nozzlePrediction,tubePrediction} from '.
 import {compressionModes} from './compression-input.js';
 import {fannoInletMachModes} from './duct-input.js';
 import {tubeSimilarityProfile} from './tube-input.js';
+import {expansionModes} from './expansion-input.js';
 
 export const aiLabs=['rayleigh','fanno','wall','oblique','nozzle','tube'];
 export const aiLabKind=id=>id==='wall'?'oblique':id;
@@ -14,7 +15,7 @@ const modelFiles={
  oblique:['oblique-inverse','oblique-forward'],
  nozzle:['nozzle-inverse'],tube:['tube-inverse'],
 };
-export const modelNames=id=>modelFiles[aiLabKind(id)]??[];
+export const modelNames=id=>id==='wall'?[...modelFiles.oblique,'expansion-inverse']:(modelFiles[aiLabKind(id)]??[]);
 export const modelVersion='20261214-sciml-v1';
 const loaded=new Map();
 export function loadAIModel(name){
@@ -379,6 +380,71 @@ function obliqueExperiment(d,models,raw=d.inputs){
   note:'Two bounded angles come from the inverse network. Downstream ratios use normal-shock relations at the predicted angle. The plotted direct manifold is a separately trained network; the deflection residual reports inverse closure.',
   bounds:'1.25 ≤ M₁ ≤ 8; 0.02 ≤ θ/θmax ≤ 0.96; γ = 1.4.'};
 }
+// Standalone, independently trained (not the published oblique network).
+const NUINT=(Math.sqrt(6)-1)*Math.PI/2,NUMAX=p.prandtlMeyer(50,G),EMAX=(NUMAX/NUINT)**(2/3);
+export function inverseExpansion(nu,models){
+ assert(between(nu,0,NUMAX),'Prandtl–Meyer network requires 1 ≤ M ≤ 50. Use Analytical outside the trained range.');
+ if(nu<=0)return 1;if(nu>=NUMAX)return 50;
+ const t=(nu/NUINT)**(2/3),edge=Math.log(50*(1-EMAX)),z=mlp(models['expansion-inverse'],[t])[0];
+ return Math.exp(t/EMAX*edge+t*(1-t/EMAX)*z)/(1-t);
+}
+// The learned inverse is monotone; invert that model itself for known Mach.
+export function neuralExpansionNu(M,models){
+ assert(between(M,1,50),'Prandtl–Meyer network requires 1 ≤ M ≤ 50. Use Analytical outside the trained range.');
+ if(M<=1)return 0;if(M>=50)return NUMAX;
+ let lo=0,hi=NUMAX;
+ for(let i=0;i<54;i++){const mid=(lo+hi)/2;if(inverseExpansion(mid,models)<M)lo=mid;else hi=mid;}
+ return (lo+hi)/2;
+}
+function expansionExperiment(d,models,raw){
+ const r=d.result,mode=raw.expansionCornerInput??expansionModes.angle,R=d.gas.R;
+ const turn=p.rad(raw.theta),unknownInlet=mode===expansionModes.upstream,knownTurn=[expansionModes.angle,expansionModes.upstream].includes(mode);
+ let M1=raw.M1,M2,nu1,nu2;
+ if(unknownInlet){
+  M2=raw.expansionOutletMach;nu2=neuralExpansionNu(M2,models);
+  assert(Number.isFinite(turn)&&turn>=0&&turn<=p.prandtlMeyer(M2,G)+EPS,'Invalid expansion turn for the specified outlet Mach.');
+  nu1=Math.max(0,nu2-turn);M1=turn===0?M2:inverseExpansion(nu1,models);
+ }else{
+  nu1=neuralExpansionNu(M1,models);
+  if(mode===expansionModes.angle){
+   assert(Number.isFinite(turn)&&turn>=0&&p.prandtlMeyer(M1,G)+turn<=NUMAX+EPS,'The requested outlet Mach exceeds the trained limit of 50. Use Analytical.');
+   nu2=Math.min(NUMAX,nu1+turn);M2=turn===0?M1:inverseExpansion(nu2,models);
+  }else{
+   // The requested pressure ratio fixes Mach algebraically, then the learned
+   // angular coordinate is inferred by inverting the trained Mach network.
+   if(mode===expansionModes.pressure)M2=p.expansionFromPressureRatio(M1,raw.expansionPressureRatio,G).M2;
+   else {assert(mode===expansionModes.downstream,'Choose a supported expansion input mode.');M2=raw.expansionOutletMach;}
+   assert(M2>=M1,'An expansion requires M₂ ≥ M₁.');
+   nu2=neuralExpansionNu(M2,models);
+  }
+ }
+ const theta=knownTurn?turn:nu2-nu1;
+ assert(M1>=1&&M2>=M1&&M2<=50+EPS,'The predicted Mach values are outside the trained expansion domain.');
+ const a=p.state(M1,raw.T1,raw.p1*1000,G,R);
+ const atMach=m=>{const t=p.isentropic(M1,G).T0T/p.isentropic(m,G).T0T;return p.state(m,a.T*t,a.p*t**(G/(G-1)),G,R);};
+ const b=atMach(M2);
+ const atFraction=f=>{if(f<=0)return a;if(f>=1)return b;return atMach(inverseExpansion(nu1+(nu2-nu1)*f,models));};
+ const samples=p.linspace(0,1,97).map(x=>({x,omega:x*theta,state:atFraction(x)}));
+ const ra=r.regions[1],rb=r.regions[2],refTurn=p.rad(r.effectiveTurn);
+ const inputRows=[val(unknownInlet?'Specified outlet Mach M₂':'Specified inlet Mach M₁',unknownInlet?M2:M1,unknownInlet?M2:M1),
+  knownTurn?val('Specified turn angle θ',raw.theta,raw.theta,'°'):mode===expansionModes.pressure?val('Specified pressure ratio p₂/p₁',raw.expansionPressureRatio,raw.expansionPressureRatio):val('Specified downstream Mach M₂',M2,M2)];
+ if(knownTurn)inputRows.push(val(unknownInlet?'Target Prandtl–Meyer angle ν₁':'Target Prandtl–Meyer angle ν₂',p.deg(unknownInlet?nu1:nu2),p.deg(unknownInlet?nu1:nu2),'°'));
+ const ratios=[val('Static-pressure ratio p₂/p₁',r.p,b.p/a.p),val('Static-temperature ratio T₂/T₁',r.T,b.T/a.T),val('Density ratio ρ₂/ρ₁',r.rho,b.rho/a.rho),val('Speed ratio u₂/u₁',rb.u/ra.u,b.u/a.u),val('Total-pressure ratio p₀₂/p₀₁',1,b.p0/a.p0)];
+ const sign=raw.wallSide==='Gas below wall'?-1:1;
+ const rows=[val('Flow-turn magnitude θ',r.effectiveTurn,p.deg(theta),'°'),val('Inlet Mach M₁',ra.M,a.M),val('Downstream Mach M₂',rb.M,b.M),
+  val('Leading ray · to inlet direction',sign*r.mu1,sign*p.deg(Math.asin(1/M1)),'°'),
+  val('Trailing ray · to inlet direction',sign*(r.mu2-r.effectiveTurn),sign*p.deg(Math.asin(1/M2)-theta),'°'),
+  ...ratios,...pairStates(rb,b).filter(z=>z.label!=='Mach number').map(z=>({...z,label:'Outlet '+z.label.toLowerCase()}))];
+ const refSamples=p.linspace(0,1,97).map(x=>{const e=p.expansion(ra.M,refTurn*x,G);return {x,omega:x*refTurn,state:p.state(e.M2,ra.T*e.T,ra.p*e.p,G,R)};});
+ const prediction={kind:'expansion',theta,mirror:raw.wallSide==='Gas below wall',stations:[{name:'1',state:a},{name:'2',state:b}],samples,atFraction,
+  note:'Centered fan reconstructed from the trained Prandtl–Meyer inverse and isentropic ratios.'};
+ const closure=Math.abs(p.deg(p.prandtlMeyer(M2,G)-p.prandtlMeyer(M1,G)-theta));
+ return {title:'Centered Prandtl–Meyer expansion',task:knownTurn?'Inverse':'Numerical inversion of neural model',modelKey:'Expansion inverse',
+  prediction,inputs:inputRows,rows,residuals:[{label:'Prandtl–Meyer turn closure',value:closure,unit:'°'}],
+  chart:curve('Flow direction vs static pressure ratio','p₂/p₁','Flow direction θ (°)',refSamples.map(z=>[z.state.p/ra.p,-p.deg(z.omega)]),samples.map(z=>[z.state.p/a.p,-p.deg(z.omega)])),
+  refSamples,note:knownTurn?'The trained inverse predicts the unknown Mach; isentropic relations reconstruct the other properties.':'Both Mach numbers are specified or algebraically determined from the pressure ratio; the turn is inferred by inverting the trained Mach relation.',
+  bounds:'1 ≤ M₁, M₂ ≤ 50 (laboratory inlet limit 20); γ = 1.4; single centered expansion.'};
+}
 function nozzleExperiment(d,models,raw=d.inputs){
  const x=d.inputs,r=d.result;
  assert(r.nozzleType==='cd'&&r.regime==='Internal normal shock'&&x.nozzleSolve==='Specified back pressure',
@@ -442,9 +508,10 @@ export function aiExperiment(d,models,{task='inverse',property='p',rawInputs=d?.
  assert(Math.abs(d.gas.gamma-G)<EPS,'The published benchmark uses constant γ = 1.4. Other gases remain available via the analytical solver.');
  let exp;
  if(['rayleigh','fanno'].includes(d.id))exp=ductExperiment(d,models,task,property,rawInputs);
+ else if(d.id==='wall'&&d.result.cornerKind==='expansion')exp=expansionExperiment(d,models,rawInputs);
  else if(['wall','oblique'].includes(d.id))exp=obliqueExperiment(d,models,rawInputs);
  else if(d.id==='nozzle')exp=nozzleExperiment(d,models,rawInputs);
  else exp=tubeExperiment(d,models,rawInputs);
  assert(exp.rows.every(row=>Number.isFinite(row.ai)&&Number.isFinite(row.exact)),'Nonfinite surrogate output; use the reference solver.');
- return {...exp,metrics:models.manifest?.metrics?.[exp.modelKey]};
+ return {...exp,metrics:exp.modelKey==='Expansion inverse'?models['expansion-inverse']?.metrics:models.manifest?.metrics?.[exp.modelKey]};
 }

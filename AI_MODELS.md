@@ -1,6 +1,6 @@
 # Scientific machine learning — phase 1
 
-The five integrated benchmark views use real multilayer-perceptron parameters
+The five original integrated benchmark views use real multilayer-perceptron parameters
 reproduced from Ehsan Roohi's [GasDynamicsSciML / GasDynBench](https://github.com/Ehsan-Roohi/GasDynamicsSciML),
 source revision `374431a1033138f56e2752bf8bbf9b75a454d80c` (MIT), and the article
 [Physics-guided neural surrogates for canonical compressible thermal-fluid relations](https://doi.org/10.1016/j.aitf.2026.100054).
@@ -103,3 +103,26 @@ guaranteed.
   examples directly in the same menu. Existing equivalent cases are reused.
 - Classical interpolation, user training, and timing studies are subsequent
   phases, not included here.
+
+
+## Independent extension — centered Prandtl–Meyer expansion
+
+The isolated planar expansion option uses an independently trained 1–24–24–1
+tanh MLP, not a model from the original GasDynBench paper. Reproduce with
+`OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python scripts/train-expansion-model.py`.
+The input is the transformed Prandtl–Meyer angle, and the learned output is
+the residual of log Mach after an endpoint-anchored coordinate transform.
+The model is trained for air at gamma 1.4 and Mach 1–50; the existing laboratory
+inlet limit remains 20. It is monotone on the 20,001-point validation grid.
+The exported model JSON contains its own training metadata, blind-grid
+metrics (6,000 points) and Python/JS prediction parity cases independently of
+the original GasDynBench manifest. The maximum relative pointwise Mach error
+on the blind grid is approximately 0.00081%.
+
+The angle/input modes use the same learned mapping and bounded inversion;
+known pressure ratio determines outlet Mach algebraically and the learned
+relation supplies the turning angle. Fan states are reconstructed from the
+learned angular Mach distribution and isentropic ratios, with a turn closure
+residual. No analytical reference field is substituted in Neural Network.
+The wall geometry choices in the AI views are now Compression ramp and
+Expansion corner only. Other wave geometries remain analytical.

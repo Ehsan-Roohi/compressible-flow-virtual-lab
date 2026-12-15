@@ -1,7 +1,7 @@
-import {createAIView} from './ai-panel.js?v=20261215-tube-nozzle-compact';
-import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-nozzle-example-2';
+import {createAIView} from './ai-panel.js?v=20261215-expansion-neural';
+import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-expansion-neural';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
-import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js?v=20261215-nozzle-example-2';
+import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiExpansionExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js?v=20261215-expansion-neural';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
 import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,changeCalculatorObliqueGiven,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
@@ -65,8 +65,8 @@ import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-lab
 import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
-import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261214-sciml-more-modes';
-import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261215-ai-shared-graphics';
+import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261215-expansion-neural';
+import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261215-expansion-neural';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -355,7 +355,7 @@ let incompleteDecimalControl=null,deferredDraftSolve=false;
 let acceptedAIInputs=null;
 const aiGasPolicy=createAIGasPolicy();
 const aiInputPolicy=createAIInputPolicy(experimentDefaults);
-const worker=new Worker(new URL('./worker.js?v=20261214-sciml-more-modes',import.meta.url),{type:'module'});
+const worker=new Worker(new URL('./worker.js?v=20261215-expansion-neural',import.meta.url),{type:'module'});
 const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,unitView,bindChartProbe:(axis,root,data,box)=>bindProbe(axis,root,data,'ai-plot-',box),onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();}});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
@@ -573,7 +573,7 @@ function openLab(){
  solve();
 }
 function waveGeometrySelector(){
- if(labs[id].chapter!==6||id==='wall'&&aiView.mode(id)!=='analytical')return '';
+ if(labs[id].chapter!==6)return '';
  const aiOnly=aiView.mode(id)!=='analytical',value=id==='wall'?activeChapter6WallGeometry(inputs):inputs.interactionType;
  const geometries=aiOnly?aiWallGeometryOptions(chapter6WallGeometries):chapter6WallGeometries;
  return `<div class="input-group"><div class="input-top"><label for="waveGeometrySelect">Geometry</label></div><select id="waveGeometrySelect">${aiOnly?'':`<option value="" disabled ${!value?'selected':''}>Select geometry…</option>`}${geometries.map(g=>`<option ${g.name===value?'selected':''}>${g.name}</option>`).join('')}</select></div>`;
@@ -2717,7 +2717,7 @@ function renderExamples(){
    note:'Air at Mach 3, 101.325 kPa and 300 K encounters a 14° lower ramp. The upper wall turns down 10° at the incident shock impact. Find the flow properties behind the reflected shock.'});
  }
 
- if(id==='wall'&&aiOnly)entries.push(...aiWallExamples);
+ if(id==='wall'&&aiOnly)entries.push(...aiWallExamples,...aiExpansionExamples);
  if(aiOnly&&id==='rayleigh')entries.push(aiRayleighBenchmark);
  if(aiOnly&&id==='fanno')entries.push(aiFannoBenchmark);
  if(id==='airfoil')entries.push({value:'9-7',label:'Linearized triangular airfoil',note:'At Mach 2, the upper surface peaks at x/c = 0.5 and y/c = 0.1 above a flat lower surface. Vary incidence from −10° to +10° and compare lift and wave drag.',inputs:chapter9Triangle});

@@ -1,11 +1,11 @@
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261215-ai-shared-graphics';
+import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261215-expansion-neural';
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
-import {neuralProperties,renderNeuralField} from './ai-field.js?v=20261215-ai-shared-graphics';
-import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261215-ai-compare-clean';
-import {comparisonRows} from './ai-comparison.js?v=20261215-ai-compare-clean';
-import {chartSVG} from './graphics.js?v=20261215-ai-shared-graphics';
+import {neuralProperties,renderNeuralField} from './ai-field.js?v=20261215-expansion-neural';
+import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261215-expansion-neural';
+import {comparisonRows} from './ai-comparison.js?v=20261215-expansion-neural';
+import {chartSVG} from './graphics.js?v=20261215-expansion-neural';
 const names={rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const fmt=n=>Number.isFinite(n)?formatResult(n):'—';
@@ -30,6 +30,7 @@ export function rayleighOutputNote(exp){
 }
 export const rayleighGuideAnchor='./guide.html#scientific-ml-rayleigh';
 export const fannoGuideAnchor='./guide.html#scientific-ml-fanno';
+export const expansionGuideAnchor='./guide.html#scientific-ml-expansion';
 export const obliqueGuideAnchor='./guide.html#scientific-ml-oblique';
 export const tubeGuideAnchor='./guide.html#scientific-ml-tube';
 export const nozzleGuideAnchor='./guide.html#scientific-ml-nozzle';
@@ -99,7 +100,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
   // Keep the reference chart state intact; only suppress its redundant display in comparison mode.
   document.body.dataset.aiView=enabled?mode(id):'analytical';
   const guide=document.getElementById('modelGuideLink');
-  if(enabled&&guide)guide.href=mode(id)==='analytical'?'./guide.html':id==='rayleigh'?rayleighGuideAnchor:id==='fanno'?fannoGuideAnchor:obliqueView(id)?obliqueGuideAnchor:id==='tube'?tubeGuideAnchor:id==='nozzle'?nozzleGuideAnchor:'./guide.html#scientific-ml';
+  if(enabled&&guide)guide.href=mode(id)==='analytical'?'./guide.html':id==='rayleigh'?rayleighGuideAnchor:id==='fanno'?fannoGuideAnchor:obliqueView(id)?(getRawInputs?.()?.wallShape==='Expansion corner'?expansionGuideAnchor:obliqueGuideAnchor):id==='tube'?tubeGuideAnchor:id==='nozzle'?nozzleGuideAnchor:'./guide.html#scientific-ml';
   tabs.querySelectorAll('button').forEach(b=>{
    const active=b.dataset.aiMethod===mode(id);
    b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
@@ -153,7 +154,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
     const label=r.label.replace(/^(Inlet |Outlet )/i,'').toLowerCase();
     return !/^(mach number|mach m₁|static pressure(?: p₁)?|static temperature(?: t₁)?|density|flow speed|stagnation pressure|stagnation temperature)$/.test(label);
    }
-   if(id==='wall'||id==='oblique')return !/^Downstream Mach/.test(r.label);
+   if(id==='wall'||id==='oblique')return prediction.kind==='expansion'?/^(Flow-turn|Leading ray|Trailing ray|Static-pressure ratio|Static-temperature ratio|Density ratio|Speed ratio|Total-pressure ratio)/.test(r.label):!/^Downstream Mach/.test(r.label);
    if(id==='nozzle')return !/^Exit (Mach|static pressure)/.test(r.label);
    return true;
   });
@@ -179,7 +180,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
   }else{
    scenePanel.innerHTML=title('Flow visualization · Neural / hybrid')+
     '<div id="aiFieldImage" class="scene ai-field-image"></div><section class="field-controls" aria-label="Neural contour controls"><label for="aiFieldProperty">Contour variable</label><select id="aiFieldProperty">'+Object.entries(neuralProperties).map(([key,p])=>'<option value="'+key+'" '+(property===key?'selected':'')+'>'+esc(p.label)+'</option>').join('')+'</select>'+
-    '<div id="aiFieldScale" class="field-scale ai-field-scale"></div><p id="aiFieldProbe" class="ai-field-probe" aria-live="polite"></p></section><p class="ai-note">'+esc(id==='rayleigh'?'Uniform heat transfer per unit duct length.':id==='fanno'?'Uniform friction parameter per unit duct length.':obliqueView(id)?'Uniform upstream and downstream regions of a planar wave.':id==='tube'?'Initial-wave similarity field (x/t), before any wall interaction.':id==='nozzle'?'Quasi-one-dimensional field with an internal normal shock.':prediction.note)+'</p>';
+    '<div id="aiFieldScale" class="field-scale ai-field-scale"></div><p id="aiFieldProbe" class="ai-field-probe" aria-live="polite"></p></section><p class="ai-note">'+esc(id==='rayleigh'?'Uniform heat transfer per unit duct length.':id==='fanno'?'Uniform friction parameter per unit duct length.':prediction.kind==='expansion'?'Centered expansion fan.':obliqueView(id)?'Uniform upstream and downstream regions of a planar wave.':id==='tube'?'Initial-wave similarity field (x/t), before any wall interaction.':id==='nozzle'?'Quasi-one-dimensional field with an internal normal shock.':prediction.note)+'</p>';
    const draw=key=>{
     const field=renderNeuralField(prediction,key,unitView,caseInputs),image=document.getElementById('aiFieldImage'),scale=document.getElementById('aiFieldScale'),probe=document.getElementById('aiFieldProbe');
     if(!field){image.textContent='No finite neural contour is available.';scale.replaceChildren();probe.replaceChildren();return;}
@@ -201,7 +202,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
   const rows=computedRows(id,exp);
   statePanel.innerHTML=title('Computed state · Neural / hybrid')+'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p><table class="ai-summary-table"><tbody>'+
    rows.map(r=>'<tr><th scope="row">'+esc(r.label)+(unit(r.unit)?' <small>'+esc(unit(r.unit))+'</small>':'')+'</th><td>'+esc(display(r.ai,r.unit))+'</td></tr>').join('')+'</tbody></table>'+
-   (compactNeuralView(id)?'<p class="ai-note">'+esc(id==='rayleigh'?rayleighOutputNote(exp):id==='fanno'?fannoOutputNote(exp):id==='tube'?tubeOutputNote(exp):id==='nozzle'?nozzleOutputNote(exp):obliqueOutputNote(exp))+'</p>':'');
+   (compactNeuralView(id)?'<p class="ai-note">'+esc(id==='rayleigh'?rayleighOutputNote(exp):id==='fanno'?fannoOutputNote(exp):id==='tube'?tubeOutputNote(exp):id==='nozzle'?nozzleOutputNote(exp):exp.modelKey==='Expansion inverse'?(exp.task==='Inverse'?'Only the unknown Mach is predicted by the inverse network; other properties follow from isentropic relations.':'The turn angle is inferred from the learned Mach relation; other properties follow from isentropic relations.'):obliqueOutputNote(exp))+'</p>':'');
  }
  function renderComparisonDetails(id,d,exp){
   if(!regionPanel)return;

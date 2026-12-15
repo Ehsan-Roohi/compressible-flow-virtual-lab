@@ -5,7 +5,7 @@ import {nozzleFlowRegimes} from './nozzle-back-pressure.js?v=20261206-converging
 const supported={
  rayleigh:new Set(['4-1','4-2','4-3','4-5','4-8','ai-rayleigh-heating']),
  fanno:new Set(['5-1','5-2','5-7','ai-fanno-friction']),
- wall:new Set(['6-1','6-2','6-3','ai-wall-wave','ai-wall-pressure','ai-wall-downstream']),
+ wall:new Set(['6-1','6-2','6-3','6-6','ai-wall-wave','ai-wall-pressure','ai-wall-downstream','ai-expansion-pressure','ai-expansion-downstream','ai-expansion-upstream']),
  nozzle:new Set(['ai-nozzle-internal-shock','ai-nozzle-known-shock','ai-nozzle-example-2-shock']),
  tube:new Set(['7-13','moving-normal-shock-speed']),
 };
@@ -38,6 +38,12 @@ export const aiWallExamples=[
  {value:'ai-wall-wave',label:'AI Example 1 · Specified wave angle',note:'Find the flow turn from the known 40° wave angle.',inputs:{...wallBase,compressionCornerInput:'Wave angle',compressionWaveAngle:40}},
  {value:'ai-wall-pressure',label:'AI Example 2 · Specified pressure ratio',note:'Find the flow turn from the specified static pressure ratio of 3.',inputs:{...wallBase,compressionCornerInput:'Static pressure ratio',compressionPressureRatio:3}},
  {value:'ai-wall-downstream',label:'AI Example 3 · Specified downstream Mach',note:'Infer the wave angle and turn from the specified downstream Mach of 2.',inputs:{...wallBase,compressionCornerInput:'Downstream Mach',compressionDownstreamMach:2}},
+].map(e=>({...e,numbered:false,aiBenchmark:true}));
+const expansionBase={...wallBase,wallShape:'Expansion corner',M1:2,theta:20,expansionOutletMach:3};
+export const aiExpansionExamples=[
+ {value:'ai-expansion-pressure',label:'AI Example 4 · Expansion · Specified pressure ratio',note:'Air at inlet Mach 2 expands to half its inlet static pressure. Find the Mach number and turn.',inputs:{...expansionBase,expansionCornerInput:'Static pressure ratio',expansionPressureRatio:.5}},
+ {value:'ai-expansion-downstream',label:'AI Example 5 · Expansion · Specified outlet Mach',note:'Air at inlet Mach 2 expands to Mach 3. Find the flow turn.',inputs:{...expansionBase,expansionCornerInput:'Downstream Mach'}},
+ {value:'ai-expansion-upstream',label:'AI Example 6 · Expansion · Find inlet Mach',note:'Air expands through 20 degrees to Mach 3. Find the inlet Mach.',inputs:{...expansionBase,expansionCornerInput:'Outlet Mach + turn angle'}},
 ].map(e=>({...e,numbered:false,aiBenchmark:true}));
 // Example 2 explores multiple regimes analytically. Only its internal-shock
 // subcase is in the trained domain; retain the original geometry and gas state.

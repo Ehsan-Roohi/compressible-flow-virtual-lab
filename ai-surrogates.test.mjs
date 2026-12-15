@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {calculate,defaults,inputDefinitions} from './labs.js';
 import {chapter6BookExamples} from './chapter6-book.js';
-import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiNozzleFlowRegimeExample,aiWallExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js';
+import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiNozzleFlowRegimeExample,aiWallExamples,aiExpansionExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js';
 import {fannoExamples} from './fanno-examples.js';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {nozzleExamples,nozzleModeDefaults} from './nozzle-book.js';
@@ -61,7 +61,7 @@ test('Every supported integrated lab produces independent comparison rows, closu
 });
 test('AI rejects unsupported gases, regime and geometry instead of extrapolating',()=>{
  assert.throws(()=>aiExperiment(run('rayleigh',{fluid:'Helium (He)',gamma:1.667,R:2076.9}),load('rayleigh')),/γ = 1.4/);
- assert.throws(()=>aiExperiment(run('wall',chapter6BookExamples.find(e=>e.number===6).inputs),load('wall')),/compression ramp/);
+ assert.throws(()=>aiExperiment(run('wall',chapter6BookExamples.find(e=>e.number===4).inputs),load('wall')),/compression ramp/);
  assert.throws(()=>aiExperiment(run('nozzle',{areaRatio:3,backRatio:.1}),load('nozzle')),/internal normal shock/);
  assert.throws(()=>inverseNozzle(6,.5,load('nozzle')),/1.5/);
  assert.throws(()=>inverseTube(301,1,load('tube')),/300/);
@@ -116,9 +116,10 @@ test('Curated AI examples preserve original IDs and have supported neural predic
   ['rayleigh','4–5',{rayleighInput:'Heat transfer + Inlet Mach',velocityInput:'Flow speed',inletSpeed:122.5,T1:222.2,p1:68.95,q:116.3}],
   ['rayleigh','4–8',{rayleighInput:'Outlet pressure',M1:.5,p1:100,T1:300,targetPressure:80}],
   ...fannoExamples.filter(e=>[1,2,7].includes(e.number)).map(e=>['fanno','5–'+e.number,e.inputs]),
-  ...chapter6BookExamples.slice(0,3).map(e=>[e.lab,e.value,e.inputs]),
+  ...chapter6BookExamples.filter(e=>[1,2,3,6].includes(e.number)).map(e=>[e.lab,e.value,e.inputs]),
   ...aiNozzleExamples.map(e=>['nozzle',e.value,e.inputs]),
   ...aiWallExamples.map(e=>['wall',e.value,e.inputs]),
+  ...aiExpansionExamples.map(e=>['wall',e.value,e.inputs]),
   ['tube','moving-normal-shock-speed',{unsteadyExperiment:'Shock tube',tubeInput:'Incident shock speed',tubeShockSpeed:600,p1:101.3,T1:293.15,T4:293.15,finiteEndTime:8}],
   ['tube','7–13',{unsteadyExperiment:'Shock tube',tubeInput:'Chamber pressures',tubeDomain:'Finite tube · closed ends',p4:200,p1:5,T4:293.15,T1:298.15,finiteDriverLength:4,finiteDrivenLength:6}],
  ];
@@ -130,7 +131,7 @@ test('Curated AI examples preserve original IDs and have supported neural predic
  }
  for(const e of nozzleExamples)assert.equal(aiExampleAllowed('nozzle',e.value),false);
  for(const e of fannoExamples.filter(e=>![1,2,7].includes(e.number)))assert.equal(aiExampleAllowed('fanno','5–'+e.number),false);
- for(const e of chapter6BookExamples.slice(3))assert.equal(aiExampleAllowed(e.lab,e.value),false);
+ for(const e of chapter6BookExamples.slice(3).filter(e=>e.number!==6))assert.equal(aiExampleAllowed(e.lab,e.value),false);
  for(const e of ['4–4','4–7','R2 · Specified back pressure','R3 · Heat + outlet Mach','R4 · Outlet Mach + outlet pressure'])assert.equal(aiExampleAllowed('rayleigh',e),false);
  for(const e of ['7–1','7–2','7–3','7–4','7–7','7–10','tube-helium-air'])assert.equal(aiExampleAllowed('tube',e),false);
 });
@@ -472,7 +473,7 @@ test('Oblique compact view describes actual angular predictions and links to its
  for(const term of ['θ/θ','weak and strong shock angles','1.2 ≤ M₁ ≤ 8','static pressure ratio','downstream Mach','independent blind test grid','GasDynBench','deflection closure','above the wall','without plots'])assert.ok(section.includes(term),term);
  const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
  assert.match(panel,/const compactNeuralView=id=>compactDuctView\(id\)\|\|obliqueView\(id\)/);
- assert.match(panel,/obliqueView\(id\)\?obliqueGuideAnchor/);
+ assert.match(panel,/Expansion corner'\?expansionGuideAnchor:obliqueGuideAnchor/);
  assert.match(panel,/obliqueView\(id\)\?'Uniform upstream and downstream regions of a planar wave\.'/);
 });
 
@@ -491,7 +492,7 @@ test('Wall neural geometry is fixed; all physical known-data controls and analyt
  assert.equal(restored.wallSide,'Gas below wall');assert.equal(restored.theta,16);
  assert.ok(inputDefinitions('wall',restored).some(f=>f.key==='wallSide'));
  const source=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
- assert.match(source,/if\(labs\[id\]\.chapter!==6\|\|id==='wall'&&aiView.mode\(id\)!=='analytical'\)return ''/);
+ assert.match(source,/if\(labs\[id\]\.chapter!==6\)return ''/);
  assert.match(source,/const groups=\['wall','tube'\]\.includes\(id\)&&aiView.mode\(id\)!=='analytical'\?\[\]:geometryInputKeys/);
 });
 
@@ -580,9 +581,9 @@ test('AI mode removes only unsupported categorical problem choices',async()=>{
   assert.deepEqual(choices(id,base,'ductProblem'),['Single duct']);
   assert.ok(inputDefinitions(id,base).find(f=>f.key==='ductProblem').options.length>1);
  }
- const wall=normalizeAIInputs('wall',{...defaults('wall'),wallShape:'Expansion corner'},defaults);
+ const wall=normalizeAIInputs('wall',{...defaults('wall'),wallShape:'Custom wall'},defaults);
  assert.equal(wall.wallShape,'Compression ramp');
- assert.deepEqual(aiWallGeometryOptions(chapter6WallGeometries).map(g=>g.name),['Compression ramp']);
+ assert.deepEqual(aiWallGeometryOptions(chapter6WallGeometries).map(g=>g.name),['Compression ramp','Expansion corner']);
  assert.equal(choices('wall',wall,'channelSolver'),undefined);
  assert.equal(choices('wall',wall,'wallSide'),undefined);
  assert.equal(wall.wallSide,'Gas above wall');
@@ -620,7 +621,7 @@ test('Entering an AI view safely switches incompatible saved cases without losin
  const {createAIInputPolicy,normalizeAIInputs}=await import('./ai-inputs.js');
  const cases=[
   ['rayleigh',{ductProblem:'Reservoir-fed duct'}],['fanno',{ductProblem:'Nozzle + Fanno duct'}],
-  ['wall',{wallShape:'Expansion corner'}],['nozzle',{nozzleType:'Diverging'}],['tube',{unsteadyExperiment:'Single-stage piston'}]
+  ['wall',{wallShape:'Custom wall'}],['nozzle',{nozzleType:'Diverging'}],['tube',{unsteadyExperiment:'Single-stage piston'}]
  ];
  for(const [id,preset] of cases){
   const policy=createAIInputPolicy(defaults),original={...defaults(id),...preset};
