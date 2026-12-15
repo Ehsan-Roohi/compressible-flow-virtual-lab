@@ -1,4 +1,4 @@
-import {createAIView} from './ai-panel.js?v=20261215-wave-compact';
+import {createAIView} from './ai-panel.js?v=20261215-tube-nozzle-compact';
 import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261215-wave-compact';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiRayleighBenchmark,aiFannoBenchmark} from './ai-examples.js?v=20261215-ai-example-menu';

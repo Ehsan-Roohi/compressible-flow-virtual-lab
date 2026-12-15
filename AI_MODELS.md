@@ -82,11 +82,12 @@ guaranteed.
   are omitted. Compatible examples remain in the right column in every mode.
   Neural task and model inputs appear in the left input column. Fixed one-option
   choices are displayed as plain text where useful; the fixed single-duct
-  problem selector is omitted in both AI views. Rayleigh, Fanno and the oblique-shock lab use compact
-  result views, concise output-provenance notes, and corresponding dedicated
+  problem selector is omitted in both AI views. All five AI laboratories (Rayleigh, Fanno, oblique shock, shock tube and
+  nozzle) use compact result views, concise output-provenance notes, and corresponding dedicated
   scientific-ML guide sections for their assumptions, reconstruction, and
   validation details. The AI oblique-shock geometry toolbar is omitted; the
-  compression-ramp input and branch selection remain in the main form.
+  compression-ramp input and branch selection remain in the main form. The AI
+  shock-tube experiment is shown as fixed text in the main input column.
   Model-validation metrics and closure residuals are shown only in Neural Network. The neural
   view shares the analytical diagram geometry and typography where the models
   describe the same physical domain. Analytical and Neural Network each offer

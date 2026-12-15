@@ -479,6 +479,52 @@ test('Wall neural geometry is fixed; all physical known-data controls and analyt
  assert.match(source,/const groups=\['wall','tube'\]\.includes\(id\)&&aiView.mode\(id\)!=='analytical'\?\[\]:geometryInputKeys/);
 });
 
+test('Shock-tube compact presentation retains actual prediction provenance and links to dedicated guide',async()=>{
+ const {tubeOutputNote,tubeGuideAnchor}=await import('./ai-panel.js');
+ const models=load('tube');
+ const cases=[
+  [{tubeInput:'Chamber pressures',p4:200,p1:5,T4:293.15,T1:298.15},/Only the incident shock pressure ratio is predicted/],
+  [{tubeInput:'Initial pressure ratio p₄/p₁',driverRatio:40,p1:5,T4:293.15,T1:298.15},/Only the incident shock pressure ratio is predicted/],
+  [{tubeInput:'Incident shock speed',tubeShockSpeed:600,p1:101.3,T1:293.15,T4:293.15},/Driver pressure is inferred by inverting/],
+  [{tubeInput:'Shock pressure ratio p₂/p₁',shockRatio:3,p1:100,T1:300,T4:300},/Driver pressure is inferred by inverting/],
+  [{tubeInput:'Induced gas speed',inducedSpeed:200,tubeInitialVelocity:50,p1:101,T1:300,T4:300},/Driver pressure is inferred by inverting/],
+ ];
+ for(const [preset,pattern] of cases){
+  const raw={...defaults('tube'),...preset},d=calculate('tube',raw),exp=aiExperiment(d,models,{rawInputs:raw});
+  assert.match(tubeOutputNote(exp),pattern);
+ }
+ assert.equal(tubeGuideAnchor,'./guide.html#scientific-ml-tube');
+ const guide=fs.readFileSync(new URL('./guide.html',import.meta.url),'utf8');
+ const section=guide.split('<section id="scientific-ml-tube">')[1].split('</section>')[0];
+ for(const term of ['1.5 ≤ p₄/p₁ ≤ 300','0.5 ≤ T₄/T₁ ≤ 2','Known incident shock pressure ratio','Known incident shock speed or induced gas speed','Galilean translation','contact-velocity mismatch','before any wall interaction','independent blind test grid','not the worst pointwise relative error','Bounded neural outputs do not guarantee all conservation identities','GasDynBench'])assert.ok(section.includes(term),term);
+ const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
+ assert.match(panel,/const compactNeuralView=id=>compactDuctView\(id\)\|\|obliqueView\(id\)\|\|id==='tube'/);
+ assert.match(panel,/id==='tube'\?tubeGuideAnchor/);
+ assert.match(panel,/id==='tube'\?'Initial-wave similarity field \(x\/t\), before any wall interaction\.'/);
+ assert.match(panel,/id==='tube'\?tubeOutputNote\(exp\)/);
+});
+
+test('Nozzle compact presentation retains shock-section provenance and dedicated model assumptions',async()=>{
+ const {nozzleOutputNote,nozzleGuideAnchor}=await import('./ai-panel.js');
+ const models=load('nozzle');
+ for(const [preset,pattern] of [
+  [aiNozzleExamples[0].inputs,/Only the shock section is predicted/],
+  [aiNozzleExamples[1].inputs,/Back-pressure ratio is inferred by inverting the learned shock-section relation/],
+ ]){
+  const raw={...defaults('nozzle'),...preset},d=calculate('nozzle',raw),exp=aiExperiment(d,models,{rawInputs:raw});
+  assert.match(nozzleOutputNote(exp),pattern);
+ }
+ assert.equal(nozzleGuideAnchor,'./guide.html#scientific-ml-nozzle');
+ const guide=fs.readFileSync(new URL('./guide.html',import.meta.url),'utf8');
+ const section=guide.split('<section id="scientific-ml-nozzle">')[1].split('</section>')[0];
+ for(const term of ['1.5 ≤ Aₑ/Aₜ ≤ 5','2.5%–97.5%','area, not axial position','Known back pressure','Known internal shock section','back-pressure ratio closure','specified shock-section closure','independent blind test grid','Bounded outputs do not guarantee all conservation identities','GasDynBench'])assert.ok(section.includes(term),term);
+ const panel=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
+ assert.match(panel,/const compactNeuralView=id=>compactDuctView\(id\)\|\|obliqueView\(id\)\|\|id==='tube'\|\|id==='nozzle'/);
+ assert.match(panel,/id==='nozzle'\?nozzleGuideAnchor/);
+ assert.match(panel,/id==='nozzle'\?'Quasi-one-dimensional field with an internal normal shock\.'/);
+ assert.match(panel,/id==='nozzle'\?nozzleOutputNote\(exp\)/);
+});
+
 test('Fixed AI choices become text, while genuine alternatives remain interactive',async()=>{
  const {renderFixedAIChoices}=await import('./ai-inputs.js');
  const createSelect=(id,options)=>{
