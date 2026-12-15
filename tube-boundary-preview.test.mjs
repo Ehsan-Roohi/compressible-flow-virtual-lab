@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {beforeOpenEnd,endSelection,tubeEndField,tubeEndFields} from './tube-boundary-preview.js';
+import {beforeOpenEnd,endSelection,tubeEndField,tubeEndFields,tubeEndTooltip,openEndHelp} from './tube-boundary-preview.js';
 const frame=(time,a,b)=>({time,left:0,pressure:[a,2,b],density:[1,1,1],velocity:[0,0,0]});
 const source={result:{frames:[frame(0,2,2),frame(.1,2,2),frame(.2,3,2),frame(.3,3,4)],end:.3,left:0,right:1,checks:{mass:5},chart:{title:'Old',series:[{name:'Domain',points:[[0,0],[1,300]]},{name:'Incident',points:[[0,0],[1,300]]}]}},rows:[['Launch wave',1,''],['Final pressure',50,'kPa'],['Simulated time',300,'ms']]};
 assert.equal(beforeOpenEnd(source,{}),source);
@@ -17,4 +17,7 @@ assert.throws(()=>beforeOpenEnd({...source,result:{...source.result,frames:[fram
 assert.equal(endSelection({unsteadyExperiment:'Single-stage piston',tubeLeftBoundary:'Open end'}).left,'Closed end');
 assert.equal(endSelection({unsteadyExperiment:'Sudden valve closure',tubeRightBoundary:'Open end'}).right,'Closed end');
 assert.equal(tubeEndField(tubeEndFields[0],{unsteadyExperiment:'Sinusoidal piston'}).options.length,1);
+assert.equal(tubeEndTooltip('Open end'),openEndHelp);
+assert.equal(tubeEndTooltip('Closed end'),'');
+assert.equal(tubeEndTooltip(undefined),'');
 console.log('Boundary preview: clipping, unaffected closed mode, and fixed boundaries passed.');

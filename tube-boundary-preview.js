@@ -3,6 +3,8 @@
 // post-exit continuation is implied.
 export const closedEnd = 'Closed end';
 export const openEnd = 'Open end';
+export const openEndHelp = 'Open end: show the history before the first response at that end; no return wave or post-exit solution.';
+export const tubeEndTooltip = value => value===openEnd?openEndHelp:'';
 export const tubeEndFields = [
  {key:'tubeLeftBoundary',label:'Left boundary',value:closedEnd,options:[closedEnd,openEnd]},
  {key:'tubeRightBoundary',label:'Right boundary',value:closedEnd,options:[closedEnd,openEnd]}

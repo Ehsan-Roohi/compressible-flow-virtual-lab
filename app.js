@@ -12,7 +12,7 @@ import {changeWedgeInput,wedgeKnownInputs,wedgeBaseModels} from './wedge-cone.js
 import {groupTubeResults} from './tube-result-groups.js?v=20261208-tube-mach-frames';
 import {tubeComparisonNote} from './linearized-tube.js?v=20261206-stagnation-enthalpy';
 import {finiteTubeMode,finiteTubeFrame,closedPistonMode,sinusoidalExperiment} from './finite-tube.js?v=20261212-display-precision';
-import {endSelection,hasOpenEnd,tubeEndField,tubeEndKeys} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
+import {endSelection,hasOpenEnd,tubeEndField,tubeEndKeys,tubeEndTooltip} from './tube-boundary-preview.js?v=20261215-open-end-tooltip';
 import {tubeDriverGas,tubeShockSpeedMode} from './tube-input.js?v=20261206-specified-shock-speed';
 import {valveExperiment} from './valve-closure.js';
 import {multiRampMode,multiRampProblemPreset,inletGeometryModes,useAutomaticInletGeometry,inletWallDimensions,inletDimensionsInMeters} from './multi-ramp-inlet.js?v=20261212-display-precision';
@@ -681,7 +681,7 @@ function changeAirfoilGeometry(key,value){
 }
 function arrangeGeometryInputs(fields,{editorsOpen,settingsOpen}){
  const panel=$('wallSetupPanel');
- const groups=id==='wall'&&aiView.mode(id)!=='analytical'?[]:geometryInputKeys(id,fields)
+ const groups=['wall','tube'].includes(id)&&aiView.mode(id)!=='analytical'?[]:geometryInputKeys(id,fields)
   .map(key=>$(key==='waveGeometrySelect'?key:'value-'+key)?.closest('.input-group'))
   .filter(Boolean);
  const active=groups.length>0;
@@ -950,7 +950,14 @@ function renderInputs(){
  if(nozzleViewGroup)nozzleViewControl.append(nozzleViewGroup);
  compactTypedInputs(fields);showCriticalMachDataAngles();
 if(id==='tube'){
- const rightBoundary=$('value-tubeRightBoundary');if(rightBoundary){const hint=document.createElement('p');hint.className='control-hint';hint.textContent='Open end: show the history before the first response at that end; no return wave or post-exit solution.';rightBoundary.closest('.input-group').append(hint);}
+ // An explanation is a conditional hover hint, not an extra toolbar row.
+ if(!fixedAIGasView)for(const key of tubeEndKeys){
+  const control=$('value-'+key),hint=tubeEndTooltip(control?.value);
+  if(!control||!hint)continue;
+  control.title=hint;
+  control.setAttribute('aria-description',hint);
+  control.closest('.input-group').title=hint;
+ }
  const gridField=fields.find(field=>field.key==='finiteCells');
  if(gridField){
   const control=$('value-finiteCells'),hint=document.createElement('p');

@@ -476,7 +476,7 @@ test('Wall neural geometry is fixed; all physical known-data controls and analyt
  assert.ok(inputDefinitions('wall',restored).some(f=>f.key==='wallSide'));
  const source=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
  assert.match(source,/if\(labs\[id\]\.chapter!==6\|\|id==='wall'&&aiView.mode\(id\)!=='analytical'\)return ''/);
- assert.match(source,/const groups=id==='wall'&&aiView.mode\(id\)!=='analytical'\?\[\]:geometryInputKeys/);
+ assert.match(source,/const groups=\['wall','tube'\]\.includes\(id\)&&aiView.mode\(id\)!=='analytical'\?\[\]:geometryInputKeys/);
 });
 
 test('Fixed AI choices become text, while genuine alternatives remain interactive',async()=>{
@@ -664,4 +664,18 @@ test('Neural task choices use regular weight and model-input notes are smaller',
  const css=fs.readFileSync(new URL('./ai-panel.css',import.meta.url),'utf8');
  assert.match(css,/#aiInputPanel \.ai-controls select,#aiInputPanel \.ai-controls option\{font-weight:400\}/);
  assert.match(css,/#aiInputPanel \.ai-model-input\{font-size:\.82rem;line-height:1\.45\}/);
+});
+
+
+test('Unsteady AI keeps the fixed shock-tube name in its inputs and boundary help is analytical-only',async()=>{
+ const {restrictAIInputFields,normalizeAIInputs}=await import('./ai-inputs.js');
+ const raw=normalizeAIInputs('tube',defaults('tube'),defaults);
+ const fields=restrictAIInputFields('tube',inputDefinitions('tube',raw));
+ assert.deepEqual(fields.find(f=>f.key==='unsteadyExperiment').options,['Shock tube']);
+ assert.ok(!fields.some(f=>['tubeLeftBoundary','tubeRightBoundary'].includes(f.key)));
+ const source=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
+ assert.match(source,/const groups=\['wall','tube'\]\.includes\(id\)&&aiView.mode\(id\)!=='analytical'\?\[\]:geometryInputKeys/);
+ assert.match(source,/if\(!fixedAIGasView\)for\(const key of tubeEndKeys\)/);
+ assert.match(source,/control.title=hint;\s*control.setAttribute\('aria-description',hint\);/);
+ assert.doesNotMatch(source,/hint.textContent='Open end:/);
 });
