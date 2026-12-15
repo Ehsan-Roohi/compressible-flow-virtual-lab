@@ -41,11 +41,22 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
  function clearNeuralDetails(){
   for(const el of [scenePanel,regionPanel,statePanel])if(el){el.hidden=true;el.replaceChildren();}
  }
+ function arrangeExamples(compare){
+  const example=document.getElementById('examplesPanel'),host=document.getElementById('comparisonExamplesHost'),output=document.getElementById('outputColumn');
+  if(!example||!host||!output)return;
+  if(compare){
+   if(example.parentElement!==host)host.append(example);
+  }else if(example.parentElement!==output){
+   output.insertBefore(example,statePanel);
+  }
+  host.hidden=!compare;
+ }
  function updateTabs(){
   const id=getLab(),enabled=aiLabs.includes(id);
   tabs.hidden=!enabled;
   // Keep the reference chart state intact; only suppress its redundant display in comparison mode.
   document.body.dataset.aiView=enabled?mode(id):'analytical';
+  arrangeExamples(enabled&&mode(id)==='compare');
   const guide=document.getElementById('modelGuideLink');
   if(enabled&&guide)guide.href=mode(id)==='analytical'?'./guide.html':id==='rayleigh'?rayleighGuideAnchor:'./guide.html#scientific-ml';
   tabs.querySelectorAll('button').forEach(b=>{
@@ -144,14 +155,12 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
    (id==='rayleigh'?'<p class="ai-note">'+esc(rayleighOutputNote(exp))+'</p>':'');
  }
  function renderComparisonDetails(id,d,exp){
-  if(!regionPanel||!statePanel)return;
+  if(!regionPanel)return;
   const rows=comparisonRows(d,exp);
   regionPanel.hidden=false;
   regionPanel.innerHTML=title('Comparison of computed results')+
    (rows.length?table(rows,true):'<p class="ai-note">No distinct computed quantities to compare for these prescribed conditions.</p>');
-  statePanel.hidden=false;
-  statePanel.innerHTML=title('Computed state · comparison')+'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p>'+
-   (id==='rayleigh'?'<p class="ai-note">'+esc(rayleighOutputNote(exp))+'</p>':'');
+  if(statePanel){statePanel.hidden=true;statePanel.replaceChildren();}
  }
  function renderBottomPlots(id,d,exp,models,compare){
   if(!plotPanel)return;
@@ -210,6 +219,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,unitView,onModeChan
    panel.innerHTML=title(exp.title)+controls(id)+
     (compact?'':'<p class="ai-note">Shared inputs · '+esc(exp.bounds.replace(/(?:; |, )γ = 1\.4(?=;|\.)/g,''))+'</p>')+
     '<p class="ai-note ai-model-input"><strong>Model inputs:</strong> '+exp.inputs.map(r=>esc(r.label)+' = '+esc(display(r.exact,r.unit))+(unit(r.unit)?' '+esc(unit(r.unit)):'')).join(' · ')+'</p>'+
+    (compare?'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p>':'')+
     (exp.warning?'<p class="ai-warning" role="status">'+esc(exp.warning)+'</p>':'')+
     (compact?'':'<p class="ai-note">'+esc(exp.note)+'</p>')+
     (compact?'':sourceLink()+

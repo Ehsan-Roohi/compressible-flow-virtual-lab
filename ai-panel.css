@@ -20,13 +20,14 @@
 .ai-table :is(th,td){padding-inline:5px}
 .ai-model-input{color:var(--ink)}
 
-/* Neural and comparison modes use the dedicated bottom chart with matched axes. */
+/* Comparison omits the native property charts; Neural Network retains its own. */
 body[data-ai-view="compare"] #flowChartPanel,
 body[data-ai-view="compare"] #surfacePlotToggle,
 body[data-ai-view="compare"] #pinnedChartCard{display:none!important}
 
 /* Compare Methods presents a single table of paired outputs, not another
    copy of the analytical station tables or the network validation card. */
+body[data-ai-view="compare"] #aiStatePanel,
 body[data-ai-view="compare"] #regionTablePanel,
 body[data-ai-view="compare"] .output-column>.results,
 body[data-ai-view="compare"] #calculatorTablePanel,
@@ -70,3 +71,27 @@ body[data-ai-view="compare"] #aiPlotPanel{display:none!important}
 .ai-neural-only .ai-summary-table{margin-top:8px}
 .ai-station-table{width:100%;font-variant-numeric:tabular-nums}
 .ai-station-table th,.ai-station-table td{white-space:nowrap}
+
+
+/* Fixed AI inputs remain visible as plain text, without inactive dropdowns. */
+.fixed-ai-label{font:inherit;font-weight:600;color:var(--ink)}
+.fixed-ai-value{display:block;line-height:1.45;overflow-wrap:anywhere}
+.input-group:has(.fixed-ai-value) .input-top{margin-bottom:3px}
+
+/* Examples are still accessible in Compare, above the input controls.
+   The former numerical-results column is entirely available to the field and table. */
+body[data-ai-view="compare"] .work-grid,
+body[data-ai-view="compare"] .work-grid:not(:has(>.output-column>:not([hidden]))){
+ grid-template-columns:minmax(0,1fr);
+ grid-template-areas:"visual" "controls";
+}
+body[data-ai-view="compare"] .work-grid>.output-column{display:none!important}
+@media(min-width:801px){
+ body[data-ai-view="compare"] .work-grid,
+ body[data-ai-view="compare"] .work-grid:not(:has(>.output-column>:not([hidden]))){
+  grid-template-columns:var(--input-column-width) minmax(0,1fr);
+  grid-template-areas:"controls visual";
+ }
+}
+#comparisonExamplesHost[hidden]{display:none!important}
+#comparisonExamplesHost #examplesPanel{border:0;border-radius:0;box-shadow:none;background:transparent;padding:0 var(--card-inset) 6px}

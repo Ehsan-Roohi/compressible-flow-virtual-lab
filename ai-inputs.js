@@ -31,6 +31,24 @@ export function restrictAIInputFields(id,fields){
   return options.length?[{...f,options,...(f.selection!==undefined?{selection:options.includes(f.selection)?f.selection:options[0]}:{})}]:[];
  });
 }
+// Single-option controls communicate a fixed assumption, not a choice.
+export function renderFixedAIChoices(root){
+ for(const select of root.querySelectorAll('select')){
+  if(select.options.length!==1||select.options[0].disabled)continue;
+  const value=select.ownerDocument.createElement('span');
+  value.id=select.id;
+  value.className='fixed-ai-value';
+  value.textContent=select.options[0].textContent;
+  const label=select.closest('.input-group')?.querySelector('.input-top label');
+  if(label){
+   const heading=select.ownerDocument.createElement('span');
+   heading.className='fixed-ai-label';
+   heading.textContent=label.textContent;
+   label.replaceWith(heading);
+  }
+  select.replaceWith(value);
+ }
+}
 export function aiWallGeometryOptions(geometries){return geometries.filter(g=>g.name==='Compression ramp');}
 export const initialTubeDomain='Before wall reflections';
 export function aiNozzleTrainedBand(Ae){

@@ -203,23 +203,37 @@ test('Compare Methods hides redundant reference cards without changing other vie
   dataset:{aiMethod:method},classList:{toggle(){}},setAttribute(){},addEventListener(_,callback){listeners.set(method,callback);}
  }));
  const tabs={querySelectorAll:()=>buttons},node=()=>({hidden:false,replaceChildren(){}}),panel=node(),summary=node();
- const elements={aiMethodTabs:tabs,aiPanel:panel,aiSummary:summary};
+ const state=node(),example=node(),output=node(),host=node();
+ output.insertBefore=(child,before)=>{assert.equal(before,state);child.parentElement=output;};
+ host.append=child=>{child.parentElement=host;};
+ example.parentElement=output;
+ const elements={aiMethodTabs:tabs,aiPanel:panel,aiSummary:summary,aiStatePanel:state,examplesPanel:example,comparisonExamplesHost:host,outputColumn:output};
  let lab='fanno';
  globalThis.document={body:{dataset:{}},getElementById:id=>elements[id]??null};
  try{
   const view=createAIView({getLab:()=>lab,getCurrent:()=>null,unitView:{},loadPreset(){}});
   view.updateTabs();
   assert.equal(document.body.dataset.aiView,'analytical');
+  assert.equal(example.parentElement,output);assert.equal(host.hidden,true);
   listeners.get('compare')();
   assert.equal(document.body.dataset.aiView,'compare');assert.equal(panel.hidden,false);
+  assert.equal(example.parentElement,host);assert.equal(host.hidden,false);
   listeners.get('neural')();
   assert.equal(document.body.dataset.aiView,'neural');
+  assert.equal(example.parentElement,output);assert.equal(host.hidden,true);
   listeners.get('compare')();
   lab='normal';view.updateTabs();assert.equal(document.body.dataset.aiView,'analytical');
+  assert.equal(example.parentElement,output);assert.equal(host.hidden,true);
   lab='fanno';view.updateTabs();assert.equal(document.body.dataset.aiView,'compare');
+  assert.equal(example.parentElement,host);assert.equal(host.hidden,false);
   listeners.get('analytical')();assert.equal(document.body.dataset.aiView,'analytical');
+  assert.equal(example.parentElement,output);assert.equal(host.hidden,true);
  }finally{if(oldDocument===undefined)delete globalThis.document;else globalThis.document=oldDocument;}
  const css=fs.readFileSync(new URL('./ai-panel.css',import.meta.url),'utf8');
+ assert.match(css,/body\[data-ai-view="compare"\] \.work-grid>\.output-column\{display:none!important\}/);
+ assert.match(css,/grid-template-areas:"controls visual"/);
+ const source=fs.readFileSync(new URL('./ai-panel.js',import.meta.url),'utf8');
+ assert.doesNotMatch(source,/Computed state · comparison/);
  assert.match(css,/body\[data-ai-view="compare"\] #flowChartPanel,\s*body\[data-ai-view="compare"\] #surfacePlotToggle,\s*body\[data-ai-view="compare"\] #pinnedChartCard\{display:none!important\}/);
 });
 
@@ -382,6 +396,35 @@ test('Rayleigh concise output notes identify the actual learned quantities and l
  assert.match(panel,/compact\?'':'<p class="ai-note">Shared inputs/);
  assert.match(panel,/compact\?'':'<p class="ai-note">'\+esc\(exp.note\)/);
  assert.match(panel,/id==='rayleigh'\?'Uniform heat transfer per unit duct length\.'/);
+});
+
+test('Fixed AI choices become text, while genuine alternatives remain interactive',async()=>{
+ const {renderFixedAIChoices}=await import('./ai-inputs.js');
+ const createSelect=(id,options)=>{
+  const label={textContent:'Problem',replaceWith(value){this.replacement=value;}};
+  const ownerDocument={createElement:tagName=>({tagName})};
+  return {id,options:options.map(textContent=>({textContent})),ownerDocument,label,
+   closest:()=>({querySelector:()=>label}),replaceWith(value){this.replacement=value;}};
+ };
+ const fixed=[
+  createSelect('value-ductProblem',['Single duct']),
+  createSelect('waveGeometrySelect',['Compression ramp']),
+  createSelect('value-nozzleType',['Converging–diverging']),
+  createSelect('value-unsteadyExperiment',['Shock tube']),
+ ];
+ const multi=createSelect('value-branch',['weak','strong']),empty=createSelect('value-empty',[]);
+ renderFixedAIChoices({querySelectorAll:()=>[...fixed,multi,empty]});
+ for(const select of fixed){
+  assert.equal(select.replacement.tagName,'span');
+  assert.equal(select.replacement.id,select.id);
+  assert.equal(select.replacement.className,'fixed-ai-value');
+  assert.equal(select.replacement.textContent,select.options[0].textContent);
+  assert.equal(select.label.replacement.textContent,'Problem');
+ }
+ assert.equal(multi.replacement,undefined);assert.equal(empty.replacement,undefined);
+ const app=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
+ assert.match(app,/if\(fixedAIGasView\)renderFixedAIChoices/);
+ assert.match(app,/if\(n\?\.classList.contains\('fixed-ai-value'\)\)continue/);
 });
 
 test('AI mode removes only unsupported categorical problem choices',async()=>{
