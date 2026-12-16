@@ -1,13 +1,13 @@
 import {guideHref} from './guide-routing.js?v=20261216-cone-boundary';
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {runFlowBatch,flowBatchCSV,flowBatchKind,flowBatchNotes} from './flow-benchmark.js?v=20261217-neural-independent';
-import {runDuctBatch,batchCSV} from './duct-benchmark.js?v=20261217-neural-independent';
-import {benchmarkComparison} from './ai-benchmark.js?v=20261217-neural-independent';
-import {aiLabs,loadAIModels,aiExperiment,independentExperiment} from './ai-surrogates.js?v=20261217-neural-independent';
+import {runFlowBatch,flowBatchCSV,flowBatchKind,flowBatchNotes} from './flow-benchmark.js?v=20261218-compare';
+import {runDuctBatch,batchCSV} from './duct-benchmark.js?v=20261218-compare';
+import {benchmarkComparison} from './ai-benchmark.js?v=20261218-compare';
+import {aiLabs,loadAIModels,compareExperiment,independentExperiment} from './ai-surrogates.js?v=20261218-compare';
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
 import {neuralProperties,coneNeuralProperties,renderNeuralField} from './ai-field.js?v=20261216-cone-boundary';
-import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261217-neural-independent';
+import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261218-compare';
 import {comparisonRows} from './ai-comparison.js?v=20261216-heated-ai';
 import {chartSVG} from './graphics.js?v=20261215-expansion-neural';
 const names={cone:'Conical flow','heat-friction':'Heat transfer + wall friction',rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
@@ -127,7 +127,13 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
   if(!inputPanel)return;
   const modelInputs=exp?'<p class="ai-note ai-model-input"><strong>Model inputs:</strong> '+exp.inputs.map(r=>esc(r.label)+' = '+esc(display(r.exact,r.unit))+(unit(r.unit)?' '+esc(unit(r.unit)):'')).join(' · ')+'</p>':'';
   const gas=exp&&mode(id)==='compare'?'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p>':'';
-  inputPanel.innerHTML=controls(id)+modelInputs+gas;
+  const scales=[];
+  if(exp&&id==='oblique'){
+   const raw=getRawInputs?.()??getCurrent()?.inputs??{};
+   if(raw.T1==null)scales.push('T₁ = '+display(300,'K')+' '+unit('K'));
+   if(raw.p1==null)scales.push('p₁ = '+display(101,'kPa')+' '+unit('kPa'));
+  }
+  inputPanel.innerHTML=controls(id)+modelInputs+gas+(scales.length?'<p class="ai-note">Dimensional field assumes '+esc(scales.join(' and '))+'.</p>':'');
   inputPanel.hidden=!inputPanel.innerHTML;
   renderControls(id);
  }
@@ -325,7 +331,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
   if(!d||d.id!==id)return;
   try{
    const models=await loadAIModels(id);if(token!==generation)return;
-   const exp=d.neuralOnly?independentExperiment(id,rawInputs,models,{task:tasks.get(id),charts:!['rayleigh','fanno'].includes(id)}):aiExperiment(d,models,{task:tasks.get(id),rawInputs,charts:false});
+   const exp=d.neuralOnly?independentExperiment(id,rawInputs,models,{task:tasks.get(id),charts:!['rayleigh','fanno'].includes(id)}):compareExperiment(id,rawInputs,models,d,{task:tasks.get(id)});
    if(token!==generation)return;
    const compare=selected==='compare',compactView=compactNeuralView(id),compact=compare||compactView;
    panel.innerHTML=(compact?'':'<p class="ai-note">Shared inputs · '+esc(exp.bounds.replace(/(?:; |, )γ = 1\.4(?=;|\.)/g,''))+'</p>')+

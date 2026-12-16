@@ -37,5 +37,8 @@ export function neuralTubeInputs(raw){
 export function neuralInlet(id,raw,M){
  // Normalize dimensional inlet data from the specified or *predicted* Mach.
  // A normalized fallback has static fields/flags already.
+ // The ratio-only oblique form omits dimensional inlet fields. Use the
+ // same display scales as the wall form, shared by both benchmark paths.
+ if(id==='oblique')raw={...raw,T1:raw.T1??300,p1:raw.p1??101};
  return normalizeStateInputs(id,{...raw,_stateInputsResolved:false,...(id==='cone'?{M}:{M1:M}),gamma:G,R});
 }

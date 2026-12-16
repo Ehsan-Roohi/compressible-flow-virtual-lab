@@ -1,9 +1,9 @@
 // Compute-only browser benchmark for accepted educational comparison cases.
 // Never reload weights, render a figure, or change the active inputs/results.
-import {referenceFlow,neuralFlow,flowBatchKind} from './flow-benchmark.js?v=20261217-neural-independent';
-import {forwardDuct,independentDuctExperiment} from './ai-surrogates.js?v=20261217-neural-independent';
+import {referenceFlow,neuralFlow,flowBatchKind} from './flow-benchmark.js?v=20261218-compare';
+import {forwardDuct,independentDuctExperiment} from './ai-surrogates.js?v=20261218-compare';
 import {rayleighRatios,fannoRatios} from './physics.js';
-import {referenceDuct,neuralDuct} from './duct-benchmark.js?v=20261217-neural-independent';
+import {referenceDuct,neuralDuct} from './duct-benchmark.js?v=20261218-compare';
 
 const median=a=>[...a].sort((x,y)=>x-y)[Math.floor(a.length/2)];
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0));

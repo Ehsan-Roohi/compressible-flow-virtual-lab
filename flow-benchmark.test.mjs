@@ -55,3 +55,27 @@ test('Unknown expansion inlet uses each method’s solved Mach to convert prescr
   assert.ok(Math.abs(s.p0-500000)<1e-6);assert.ok(Math.abs(s.T0-400)<1e-8);
  }
 });
+
+test('Comparison finishes inference before reading the reference and preserves standalone results',()=>{
+ for(const [id,preset] of [...cases,['oblique',{M1:3,theta:20}],['rayleigh',{M1:3,q:300}],['fanno',{M1:2,lambda:.15}]]){
+  const raw={...defaults(id),...preset},models=load(id),ref=calculate(id,raw);
+  const standalone=independentExperiment(id,raw,models,{charts:false});
+  let accessed=false,started=false;
+  const guardedModels=new Proxy(models,{get(target,key){
+   assert.equal(accessed,false,id+' evaluated a model after reading the reference');
+   started=true;
+   return target[key];
+  }});
+  const guardedRef={...ref,get result(){
+   assert.ok(started,id+' read a reference before inference');
+   accessed=true;
+   return ref.result;
+  }};
+  const compared=aiExperiment(guardedRef,guardedModels,{rawInputs:raw,charts:false});
+  assert.ok(accessed);
+  assert.deepEqual(compared.rows.map(r=>r.ai),standalone.rows.map(r=>r.ai));
+  assert.deepEqual(compared.residuals,standalone.residuals);
+  assert.deepEqual(compared.prediction.stations,standalone.prediction.stations);
+  assert.deepEqual(compared.rows,aiExperiment(ref,models,{rawInputs:raw}).rows);
+ }
+});

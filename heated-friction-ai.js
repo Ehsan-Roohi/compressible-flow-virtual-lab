@@ -58,21 +58,23 @@ export function heatedNeuralProfile(x,models,mlp){
 }
 export function heatedNeuralExperiment(d,models,mlp){
  const n=heatedNeuralProfile(d.inputs,models,mlp);
- const {a,b,samples,stations,key,lambda,heatAdded,note}=n,r=d.result;
- if(r&&(!r.s2||r.status!=='ok'))fail('The reference does not reach the outlet on a continuous branch. Use Analytical to inspect the physical limit.');
+ const {a,b,samples,stations,key,lambda,heatAdded,note}=n;
  const val=(label,exact,ai,unit='')=>({label,exact,ai,unit});
- const rows=[...[
-  ['Mach number','M','',1],['Static pressure','p','kPa',1000],['Static temperature','T','K',1],
-  ['Density','rho','kg/m³',1],['Flow speed','u','m/s',1],['Stagnation pressure','p0','kPa',1000],['Stagnation temperature','T0','K',1]
- ].map(([label,k,u,s])=>val('Outlet '+label,r?r.s2[k]/s:null,b[k]/s,u)),
- ...[['Static-pressure ratio p₂/p₁','p'],['Static-temperature ratio T₂/T₁','T'],['Density ratio ρ₂/ρ₁','rho'],
-     ['Stagnation-pressure ratio p₀₂/p₀₁','p0'],['Stagnation-temperature ratio T₀₂/T₀₁','T0']].map(([l,k])=>val(l,r?r.s2[k]/r.s1[k]:null,b[k]/a[k])),
- val('Net heat transfer',r?.heatAdded??null,heatAdded,'kJ/kg')];
+ function formatRows({result:r}){
+  if(r&&(!r.s2||r.status!=='ok'))fail('The reference does not reach the outlet on a continuous branch. Use Analytical to inspect the physical limit.');
+  return [...[
+   ['Mach number','M','',1],['Static pressure','p','kPa',1000],['Static temperature','T','K',1],
+   ['Density','rho','kg/m³',1],['Flow speed','u','m/s',1],['Stagnation pressure','p0','kPa',1000],['Stagnation temperature','T0','K',1]
+  ].map(([label,k,u,s])=>val('Outlet '+label,r?r.s2[k]/s:null,b[k]/s,u)),
+  ...[['Static-pressure ratio p₂/p₁','p'],['Static-temperature ratio T₂/T₁','T'],['Density ratio ρ₂/ρ₁','rho'],
+      ['Stagnation-pressure ratio p₀₂/p₀₁','p0'],['Stagnation-temperature ratio T₀₂/T₀₁','T0']].map(([l,k])=>val(l,r?r.s2[k]/r.s1[k]:null,b[k]/a[k])),
+  val('Net heat transfer',r?.heatAdded??null,heatAdded,'kJ/kg')];
+ }
  const [M,budget,share]=n.features(1);
  const inputs=[val('Inlet Mach M₁',M,M),val('Cumulative normalized budget',budget,budget),val('Friction share',share,share)];
  const residuals=[{label:'Maximum relative momentum residual',value:n.momentumResidual,unit:''},
   {label:'Maximum relative mass residual',value:n.massResidual,unit:''},{label:'Maximum relative energy residual',value:n.energyResidual,unit:''}];
- return {title:'Simultaneous heat and friction · neural axial solution',task:'Forward',modelKey:'Heat + friction',metrics:models[key].metrics,inputs,rows,residuals,
+ return {title:'Simultaneous heat and friction · neural axial solution',task:'Forward',modelKey:'Heat + friction',metrics:models[key].metrics,inputs,rows:formatRows(d),formatRows,residuals,
   bounds:'Air; 0.3–0.8 or 1.3–4 inlet Mach; moderate heating; normalized budget ≤ 0.55.',note,
   prediction:{kind:'duct',process:'heat-friction',samples,stations,note,heatAdded,frictionLength:lambda},
  };
