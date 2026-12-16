@@ -1,7 +1,7 @@
 // Browser inference for the GasDynamicsSciML canonical, calorically-perfect-gas benchmarks.
 // Learned quantities are kept distinct from the analytical reference and reconstructed states.
 import * as p from './physics.js';
-import {coneModelNames,coneNeuralExperiment} from './cone-ai.js?v=20261216-cone-ai';
+import {coneModelNames,coneNeuralExperiment} from './cone-ai.js?v=20261216-cone-boundary';
 import {heatedModelNames,heatedNeuralExperiment} from './heated-friction-ai.js?v=20261216-heated-ai';
 import {ductPrediction,cornerPrediction,nozzlePrediction,tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
 import {compressionModes} from './compression-input.js';
@@ -24,7 +24,7 @@ export const modelVersion='20261214-sciml-v1';
 const loaded=new Map();
 export function loadAIModel(name){
  if(!loaded.has(name)){
-  const promise=fetch(new URL('./ai-models/'+name+'.json?v='+modelVersion,import.meta.url))
+  const promise=fetch(new URL('./ai-models/'+name+'.json?v='+(name.startsWith('cone-')?'20261216-cone-boundary':modelVersion),import.meta.url))
    .then(r=>{if(!r.ok)throw Error('Model file unavailable: '+name);return r.json();})
    .catch(e=>{loaded.delete(name);throw e;});
   loaded.set(name,promise);

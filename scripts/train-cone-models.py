@@ -115,7 +115,7 @@ if __name__=='__main__':
         ba=math.asin(1/M)+math.exp(bp(np.array([[M,math.log(t)]]))[0,0])
         v,w=shock(M,ba)
         ans=fp(np.c_[np.full(len(z),M),np.full(len(z),math.log(t)),z])
-        vv=v+z*ans[:,0];ww=w*(1-z)*np.exp(ans[:,1])
+        vv=v+z*ans[:,0];ww=w*(1-z)*np.exp(ans[:,1]-ans[0,1]*(1-z)**8)
         mr=np.sqrt(5*np.sum(y*y,axis=0)/(1-np.sum(y*y,axis=0)))
         y2=vv*vv+ww*ww;ma=np.sqrt(5*y2/(1-y2))
         refm.extend(mr);predm.extend(ma);refb.append(br);predb.append(ba)
@@ -126,6 +126,6 @@ if __name__=='__main__':
               'branch':'weak attached','seed':725,'reference':'vectorized RK4; independent DOP853 shooting blind test','blindCases':len(test)}
     bobj.update(training={**training,'samples':len(X),'features':'M, log cone half-angle','target':'log(beta - Mach angle)'},metrics=bm)
     fobj.update(training={**training,'samples':len(xf),'features':'M, log cone half-angle, normalized angular position',
-                          'target':'factored radial increment and log tangential factor; exact shock and wall tangency bounds'},metrics=fm)
+                          'target':'factored radial increment and log tangential factor; inference subtracts boundary error times (1-z)^8 to enforce shock and wall tangency'},metrics=fm)
     for name,obj in [('cone-shock',bobj),('cone-field',fobj)]:
         (ROOT/(name+'.json')).write_text(json.dumps(obj,separators=(',',':'))+'\n')

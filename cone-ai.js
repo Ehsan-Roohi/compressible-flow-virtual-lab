@@ -15,9 +15,10 @@ export function coneNeuralProfile(x,models,mlp){
  assert(beta>Math.max(mu,c)&&beta<Math.PI/2,'Predicted wave angle is outside the attached cone domain.');
  const shock=p.normalShock(M*Math.sin(beta),G),V=M/Math.sqrt(M*M+5);
  const v0=V*Math.cos(beta),w0=-V*Math.sin(beta)/shock.rho;
+ const logFactorAtShock=mlp(models['cone-field'],[M,Math.log(angle),0])[1];
  const velocity=z=>{
   const [a,b]=mlp(models['cone-field'],[M,Math.log(angle),z]);
-  return [v0+z*a,z===1?0:w0*(1-z)*Math.exp(b)];
+  return [v0+z*a,z===1?0:w0*(1-z)*Math.exp(b-logFactorAtShock*(1-z)**8)];
  };
  const iso=p.isentropic(M,G),T0=x.T1*iso.T0T;
  assert(Number.isFinite(x.p1)&&x.p1>0&&Number.isFinite(x.T1)&&x.T1>0,'Freestream pressure and temperature must be positive.');

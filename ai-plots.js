@@ -2,9 +2,9 @@
 // neural series is built from learned values or their physical reconstruction.
 import * as p from './physics.js';
 import {colors} from './graphics.js?v=20261215-expansion-neural';
-import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261216-cone-ai';
+import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261216-cone-boundary';
 import {tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
-import {neuralProperties} from './ai-field.js?v=20261216-cone-ai';
+import {neuralProperties} from './ai-field.js?v=20261216-cone-boundary';
 const dimAxes=Object.fromEntries(Object.entries(neuralProperties).map(([k,v])=>[k,{label:v.label,axis:v.symbol+(v.unit?' ('+v.unit+')':'')}]));
 const axis=(label,axis=label)=>({label,axis});
 const position=axis('Relative position x/L','Relative position x/L');

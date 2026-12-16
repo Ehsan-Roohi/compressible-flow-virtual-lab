@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {calculate,defaults,inputDefinitions} from './labs.js';
 import {cone} from './cone.js';
+import {normalShock} from './physics.js';
 import {aiExperiment,aiLabs,modelNames,mlp} from './ai-surrogates.js';
 import {coneNeuralProfile,coneTrainingBounds,benchmarkCone} from './cone-ai.js';
 import {renderNeuralField} from './ai-field.js';
@@ -30,7 +31,8 @@ test('Neural polar velocity and shock angle agree with adaptive Taylor–Maccoll
    const [l,r]=ref.history.slice(j,j+2),t=(l.theta-a)/(l.theta-r.theta),m=l.M+t*(r.M-l.M);
    assert.ok(Math.abs(p.M/m-1)<.0015,`M=${M} theta=${thetaCone} position=${f} discrepancy=${p.M/m-1}`);
   }
-  assert.equal(s.surface.vt,0);assert.ok(n.radialResidual<.02&&n.angularResidual<.02);
+  assert.equal(s.surface.vt,0);
+  const jump=normalShock(M*Math.sin(s.beta),1.4);assert.ok(Math.abs(s.history[0].p/jump.p-1)<1e-12);assert.ok(Math.abs(s.history[0].T/jump.T-1)<1e-12);assert.ok(n.radialResidual<.02&&n.angularResidual<.02);
  }
 });
 test('Neural contour, probe, plots and comparison contain predicted states',()=>{

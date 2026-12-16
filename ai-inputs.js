@@ -1,7 +1,7 @@
 // Restrict the user-facing problem types to the trained canonical domains.
 // Numerical bounds and physical admissibility are still checked by inference.
 import * as p from './physics.js';
-import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261216-cone-ai';
+import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261216-cone-boundary';
 import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleBackPressureBranches,absoluteNozzleBackPressure} from './nozzle-back-pressure.js';
 import {fannoInletMachModes} from './duct-input.js';
 import {tubeModes,resolveTubeInputs} from './tube-input.js';

@@ -1,11 +1,11 @@
-import {guideHref} from './guide-routing.js?v=20261216-cone-ai';
+import {guideHref} from './guide-routing.js?v=20261216-cone-boundary';
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {benchmarkCone} from './cone-ai.js?v=20261216-cone-ai';
-import {aiLabs,loadAIModels,aiExperiment,mlp} from './ai-surrogates.js?v=20261216-cone-ai';
+import {benchmarkCone} from './cone-ai.js?v=20261216-cone-boundary';
+import {aiLabs,loadAIModels,aiExperiment,mlp} from './ai-surrogates.js?v=20261216-cone-boundary';
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
-import {neuralProperties,coneNeuralProperties,renderNeuralField} from './ai-field.js?v=20261216-cone-ai';
-import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261216-cone-ai';
+import {neuralProperties,coneNeuralProperties,renderNeuralField} from './ai-field.js?v=20261216-cone-boundary';
+import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261216-cone-boundary';
 import {comparisonRows} from './ai-comparison.js?v=20261216-heated-ai';
 import {chartSVG} from './graphics.js?v=20261215-expansion-neural';
 const names={cone:'Conical flow','heat-friction':'Heat transfer + wall friction',rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
