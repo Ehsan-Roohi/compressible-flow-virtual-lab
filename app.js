@@ -1,5 +1,5 @@
 import {guideHref} from './guide-routing.js?v=20261216-cone-boundary';
-import {createAIView} from './ai-panel.js?v=20261216-benchmark-all';
+import {createAIView} from './ai-panel.js?v=20261216-independent-duct';
 import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261216-cone-boundary';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiExpansionExamples,aiRayleighBenchmark,aiFannoBenchmark,heatedAIExamples,coneAIExample} from './ai-examples.js?v=20261216-cone-boundary';
@@ -353,11 +353,11 @@ const coneSweeps=new Map();
 const calculatorMode=d=>d?.inputs.calculatorMode??calculatorModes.isentropic;
 let openedSharedCase=false,copyCaseTimer;
 let incompleteDecimalControl=null,deferredDraftSolve=false;
-let acceptedAIInputs=null;
+let acceptedAIInputs=null, independentAICase=null;
 const aiGasPolicy=createAIGasPolicy();
 const aiInputPolicy=createAIInputPolicy(experimentDefaults);
 const worker=new Worker(new URL('./worker.js?v=20261215-expansion-neural',import.meta.url),{type:'module'});
-const aiView=createAIView({getLab:()=>id,getCurrent:()=>current,getRawInputs:()=>acceptedAIInputs??inputs,getGuideInputs:()=>inputs,unitView,bindChartProbe:(axis,root,data,box)=>bindProbe(axis,root,data,'ai-plot-',box),onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();}});
+const aiView=createAIView({getLab:()=>id,getCurrent:()=>current??independentAICase,getRawInputs:()=>acceptedAIInputs??inputs,getGuideInputs:()=>inputs,unitView,bindChartProbe:(axis,root,data,box)=>bindProbe(axis,root,data,'ai-plot-',box),onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();}});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -452,7 +452,7 @@ function openLab(){
  if(next==='balances'){location.hash='foundations';return;}
  if(next==='linear'){location.hash='airfoil';return;}
  if(!Object.hasOwn(labs,next)){location.hash='rayleigh';return;}
- id=next;document.body.dataset.lab=id;setChapterLayout(id);current=null;aiView.render();stopAnimation();inputs=defaults(id);
+ id=next;document.body.dataset.lab=id;setChapterLayout(id);independentAICase=null;current=null;aiView.render();stopAnimation();inputs=defaults(id);
  $('scene').closest('.scene-card').hidden=['critical-mach','foundations'].includes(id);
  try{
   const stored=savedLabInputs(id,localStorage);
@@ -1268,7 +1268,7 @@ function syncCalculatorMachBranch(){
 }
 function clearCurrentResult(){
  clearTouchProbe();
- current=null;aiView.render();
+ independentAICase=null;current=null;aiView.render();
  displayedChart=null;
  for(const key of ['fieldProbe','chartProbe','chartActions','surfacePlotToggle','tubePlotResults',
   'ductImageNote','waveKey','flowRelationsPanel','regionTablePanel','trackingEventPanel','calculatorTablePanel',
@@ -1355,7 +1355,17 @@ function solve({stream=false}={}){
   $('results').innerHTML='<div class="result-row"><span class="result-label">Computing a new state…</span></div>';
   $('notice').hidden=true;$('scene').innerHTML=pendingAirfoilScene();
  }
- stopAnimation();worker.postMessage({request,id,inputs});
+ stopAnimation();
+ // Standalone neural ducts never submit an analytical worker request.
+ if(aiView.mode(id)==='neural'&&['rayleigh','fanno'].includes(id)){
+  solvePending=false;
+  acceptedAIInputs={...inputs};
+  independentAICase={id,inputs:acceptedAIInputs,gas:{gamma:1.4,R:287,cp:1004.5},result:{},neuralOnly:true};
+  aiView.render();
+  return;
+ }
+ independentAICase=null;
+ worker.postMessage({request,id,inputs});
 }
 
 worker.onmessage=({data})=>{

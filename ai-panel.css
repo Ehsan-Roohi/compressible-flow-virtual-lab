@@ -86,3 +86,10 @@ body[data-ai-view="compare"] #aiPlotPanel{display:none!important}
 #aiInputPanel .ai-controls select,#aiInputPanel .ai-controls option{font-weight:400}
 #aiInputPanel .ai-note{margin:7px 0 3px;overflow-wrap:anywhere}
 #aiInputPanel .ai-model-input{font-size:.82rem;line-height:1.45}
+
+.ai-batch{border-top:1px solid var(--line);padding-top:10px}
+.ai-batch summary{cursor:pointer;color:var(--ink);font-weight:600}
+.ai-batch .ai-controls{padding:8px 0}
+.ai-batch-buttons{display:flex;flex-wrap:wrap;gap:12px}
+.ai-batch-buttons [hidden]{display:none!important}
+.ai-batch .region-table-scroll{margin:8px 0}

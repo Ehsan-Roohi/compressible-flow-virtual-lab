@@ -97,13 +97,54 @@ const val=(label,exact,ai,unit='')=>({label,exact,ai,unit});
 const series=(name,points,color,dash)=>({name,points,color,...(dash?{dash}:{}),width:2});
 const curve=(title,xlabel,ylabel,exact,ai)=>({title,xlabel,ylabel,zeroBaseline:false,series:[series('Analytical reference',exact,'#516879'),series('Neural surrogate',ai,'#168677','6 4')]});
 const properties=[['Mach number','M','',1],['Static pressure','p','kPa',1000],['Static temperature','T','K',1],['Density','rho','kg/m³',1],['Flow speed','u','m/s',1],['Stagnation pressure','p0','kPa',1000],['Stagnation temperature','T0','K',1]];
-function pairStates(a,b){return properties.map(([label,k,unit,s])=>val(label,a[k]/s,b[k]/s,unit));}
+function pairStates(a,b){return properties.map(([label,k,unit,s])=>val(label,a?a[k]/s:null,b[k]/s,unit));}
 const fmtBranch=branch=>branch==='subsonic'?'Subsonic':'Supersonic';
 
 // Rayleigh uses the same trained forward and branch-inverse models for all
 // single-duct data formulations. The raw UI mode matters: the analytical
 // solver normalizes a known-outlet inverse case to "Outlet Mach".
 const rayleighInletUnknown=raw=>['Heat transfer + Outlet Mach','Outlet Mach + stagnation temperatures'].includes(raw.rayleighInput);
+// Build a duct case directly from raw user inputs, without a reference solve.
+export const independentDuctLabs=['rayleigh','fanno'];
+export function ductNeuralContext(id,raw,{reference,profile=true,charts=true}={}){
+ assert(independentDuctLabs.includes(id),'Choose a supported constant-area duct.');
+ assert((raw.ductProblem??'Single duct')==='Single duct','This benchmark covers a single constant-area duct.');
+ assert((raw.gamma??G)===G&&(raw.R??287)===287,'The neural models use air: γ = 1.4 and R = 287.');
+ const R=287,cp=G*R/(G-1),x={...raw},gas={gamma:G,R,cp};
+ const unknown=id==='rayleigh'?rayleighInletUnknown(raw):fannoInletUnknown(raw);
+ let inlet;
+ if(!unknown){
+  let M=raw.M1,T=raw.T1;
+  if(raw.velocityInput==='Flow speed'){
+   const u=raw.inletSpeed;
+   assert(Number.isFinite(u)&&u>0,'Inlet speed must be positive.');
+   if(raw.temperatureInput==='Stagnation temperature')T=raw.inletT0-u*u/(2*cp);
+   assert(Number.isFinite(T)&&T>0,'Inlet static temperature must be positive.');
+   M=u/Math.sqrt(G*R*T);
+  }else if(raw.temperatureInput==='Stagnation temperature')T=raw.inletT0/p.isentropic(M,G).T0T;
+  assert(between(M,.2,5),'The prescribed Mach number is outside the model range 0.2–5.');
+  const P=raw.p1*1000/(raw.inletPressureType==='Stagnation pressure'?p.isentropic(M,G).p0p:1);
+  inlet=p.state(M,T,P,G,R);
+  x.M1=M;x.T1=T;x.p1=P/1000;
+ }
+ if(id==='rayleigh'){
+  if(x.rayleighInput==='Heat transfer + Inlet Mach'||!x.rayleighInput)x.rayleighInput='Heat transfer';
+  if(!unknown&&x.rayleighInput==='Inlet Mach + outlet stagnation temperature'){
+   assert(Number.isFinite(x.outletT0)&&x.outletT0>0,'Outlet stagnation temperature must be positive.');
+   x.q=cp*(x.outletT0-inlet.T0)/1000;
+  }
+ }else if(['Friction length',fannoInletMachModes.friction,undefined].includes(x.fannoInput)){
+  if(x.frictionInput==='Length and friction factor'){
+   const D=x.ductSection==='Rectangular'?2*x.ductWidth*x.ductHeight/(x.ductWidth+x.ductHeight):x.hydraulicDiameter;
+   assert(D>0&&x.ductLength>=0&&x.frictionFactor>=0,'Require positive hydraulic diameter, nonnegative length and friction factor.');
+   x.lambda=x.frictionFactor*(x.frictionConvention==='Fanning'?4:1)*x.ductLength/D;
+  }
+  assert(Number.isFinite(x.lambda)&&x.lambda>=0,'Require a nonnegative friction parameter.');
+ }
+ return {id,inputs:x,gas,inlet,result:reference?.result??{},refInputs:reference?.inputs??{},profile,charts,hasReference:!!reference};
+}
+const ductCurve=(d,title,xlabel,ylabel,ref,ai)=>d.charts?{title,xlabel,ylabel,zeroBaseline:false,series:[...(d.hasReference?[series('Analytical reference',ref(),'#516879')]:[]),series('Neural surrogate',ai(),'#168677','6 4')]}:null;
+const ductField=(d,kind,a,b,at,ratio,R,note)=>d.profile?ductPrediction(kind,a,b,at,ratio,R,note):{kind:'duct-endpoints',process:kind,stations:[{name:'Inlet',state:a},{name:'Outlet',state:b}]};
 const rayleighForwardMode=mode=>['Outlet Mach','Outlet pressure','Sonic outlet'].includes(mode);
 const rayForward=(M,models)=>M===1?ratios('rayleigh',1):forwardDuct('rayleigh',M,models);
 const branchOf=M=>M<1?'subsonic':M>1?'supersonic':null;
@@ -119,6 +160,8 @@ function pressureMachFromSurrogate(s1,p2,models){
  const critical=s1.p/ratios('rayleigh',s1.M).p;
  if(Math.abs(p2-critical)<=1e-10*Math.max(1,critical))return 1;
  const branch=branchOf(s1.M);assert(branch,'A sonic inlet requires an explicitly valid branch.');
+ const physicalEdge=s1.p*ratios('rayleigh',branch==='subsonic'?.2:5).p/ratios('rayleigh',s1.M).p;
+ assert(between(p2,Math.min(critical,physicalEdge)-1e-8,Math.max(critical,physicalEdge)+1e-8),'Specified outlet pressure lies outside the trained physical Mach branch.');
  const [lo0,hi0]=branch==='subsonic'?[.2,1]:[1,5];
  const target=p2/s1.p*rayForward(s1.M,models).p;
  // Solve the *learned forward pressure ratio*, not the exact Rayleigh inverse.
@@ -152,16 +195,16 @@ function rayleighInletExperiment(d,models,raw){
  const p1=raw.p1*1000/(raw.inletPressureType==='Stagnation pressure'?p.isentropic(M1,G).p0p:1);
  const a=p.state(M1,T1,p1,G,R),f1=ratios('rayleigh',M1),f2=ratios('rayleigh',M2);
  const b=p.state(M2,T1*f2.T/f1.T,p1*f2.p/f1.p,G,R);
- const q=(T02-T01)*cp/1000,points=r.longitudinal??[{x:0,state:r.s1},{x:1,state:r.s2}];
+ const q=(T02-T01)*cp/1000,points=r.longitudinal??p.linspace(0,1,121).map(x=>({x}));
  const predictAt=x=>x===0?M1:x===1?M2:q===0?M2:inverseDuct('rayleigh',(T01+x*(T02-T01))/Tstar,branch,models);
  const correct=q>=0?Math.abs(M1-1)+EPS>=Math.abs(M2-1):Math.abs(M1-1)<=Math.abs(M2-1)+EPS;
  return {title:'Inverse prediction · unknown inlet Mach',task:'Inverse',modelKey:'Rayleigh inverse',
-  prediction:correct?ductPrediction('rayleigh',a,b,predictAt,m=>ratios('rayleigh',m),R):{kind:'unavailable',stations:[{name:'Inlet',state:a},{name:'Outlet',state:b}],note:'The predicted flow moves in the wrong direction for the specified heat transfer. No field is reported.'},
+  prediction:correct?ductField(d,'rayleigh',a,b,predictAt,m=>ratios('rayleigh',m),R):{kind:'unavailable',stations:[{name:'Inlet',state:a},{name:'Outlet',state:b}],note:'The predicted flow moves in the wrong direction for the specified heat transfer. No field is reported.'},
   inputs:[val('Known outlet Mach M₂',M2,M2),val('Target T₀₁/T₀*',theta,theta)],
-  rows:[val('Inlet Mach M₁',r.s1.M,a.M),val('Inlet static temperature T₁',r.s1.T,a.T,'K'),val('Inlet static pressure p₁',r.s1.p/1000,a.p/1000,'kPa'),
+  rows:[val('Inlet Mach M₁',r.s1?.M,a.M),val('Inlet static temperature T₁',r.s1?.T,a.T,'K'),val('Inlet static pressure p₁',r.s1?r.s1.p/1000:null,a.p/1000,'kPa'),
    ...pairStates(r.s2,b).map(row=>({...row,label:'Outlet '+row.label.toLowerCase()})),val('Heat transfer',q,(b.T0-a.T0)*cp/1000,'kJ/kg')],
   residuals:[{label:'Inlet stagnation-temperature ratio closure',value:Math.abs(ratios('rayleigh',M1).T0-theta)},{label:'Heat transfer closure',value:Math.abs((b.T0-a.T0)*cp/1000-q),unit:'kJ/kg'}],
-  chart:curve('Axial Mach distribution','Position x/L','Mach number M',points.map(z=>[z.x,z.state.M]),points.map(z=>[z.x,predictAt(z.x)])),
+  chart:ductCurve(d,'Axial Mach distribution','Position x/L','Mach number M',()=>points.map(z=>[z.x,z.state.M]),()=>points.map(z=>[z.x,predictAt(z.x)])),
   warning:!correct?'Predicted inlet and outlet do not follow the physical heating/cooling direction. Prefer the analytical reference.':(Math.abs(M1-1)<.02&&M1!==1?'Near-sonic inversion is sensitive.':''),
   note:'The known outlet Mach and stagnation temperatures determine T₀*. The branch-specific neural inverse predicts the unknown inlet Mach independently of the analytical inlet. Outlet properties are reconstructed with the classical ratios; the heat-transfer closure exposes the finite model error.',
   bounds:'0.2 ≤ M ≤ 5; branch: '+fmtBranch(branch)+'; γ = 1.4.'};
@@ -172,10 +215,10 @@ function machAlongEndpoints(kind,M1,M2,models,x){
  return inverseDuct(kind,f1+x*(f2-f1),branchOf(M1)??branchOf(M2),models);
 }
 function rayleighKnownOutletExperiment(d,models,mode){
- const x=d.inputs,r=d.result,s1=r.s1,R=d.gas.R,cp=d.gas.cp;
+ const x=d.inputs,r=d.result,s1=d.inlet,R=d.gas.R,cp=d.gas.cp;
  const pressureMode=mode==='Outlet pressure',M2=pressureMode?pressureMachFromSurrogate(s1,x.targetPressure*1000,models):mode==='Sonic outlet'?1:x.targetMach;
  assert(between(M2,.2,5),'The outlet Mach number is outside the model range 0.2–5.');
- assert((s1.M-1)*(M2-1)>=-EPS,'Shock-free Rayleigh flow cannot cross the sonic state.');
+ assert((s1.M-1)*(M2-1)>=-EPS&&!(s1.M===1&&M2!==1),'Shock-free Rayleigh flow requires a defined single Mach branch.');
  const b=rayleighPredictedOutlet(s1,M2,models,R),q=cp*(b.T0-s1.T0)/1000;
  const fn=m=>ratios('rayleigh',m),f1=fn(s1.M),exact=m=>cp*(s1.T*fn(m).T/f1.T*p.isentropic(m,G).T0T-s1.T0)/1000;
  const learned=m=>cp*(rayleighPredictedOutlet(s1,m,models,R).T0-s1.T0)/1000;
@@ -183,11 +226,11 @@ function rayleighKnownOutletExperiment(d,models,mode){
  const residuals=[{label:'Mass-flux relative residual',value:checks.mass},{label:'Momentum-flux relative residual',value:checks.momentum}];
  if(pressureMode)residuals.unshift({label:'Specified outlet pressure closure',value:Math.abs(b.p/1000-x.targetPressure),unit:'kPa'});
  return {title:pressureMode?'Learned pressure inversion · single duct':'Forward prediction · specified outlet Mach',task:pressureMode?'Numerical inversion of forward network':'Forward',modelKey:'Rayleigh forward',
-  prediction:ductPrediction('rayleigh',s1,b,x=>machAlongEndpoints('rayleigh',s1.M,M2,models,x),m=>rayForward(m,models),R,'Hybrid axial reconstruction between the prescribed/predicted endpoints using branch-inverse Mach and learned property ratios. Uniform heat transfer is assumed; endpoint closure is approximate.'),
+  prediction:ductField(d,'rayleigh',s1,b,x=>machAlongEndpoints('rayleigh',s1.M,M2,models,x),m=>rayForward(m,models),R,'Hybrid axial reconstruction between the prescribed/predicted endpoints using branch-inverse Mach and learned property ratios. Uniform heat transfer is assumed; endpoint closure is approximate.'),
   inputs:[val('Inlet Mach M₁',s1.M,s1.M),pressureMode?val('Specified outlet pressure p₂',x.targetPressure,x.targetPressure,'kPa'):val('Specified outlet Mach M₂',M2,M2)],
   rows:[...(pressureMode?pairStates(r.s2,b):[val('Heat transfer',r.heatAdded,q,'kJ/kg'),...pairStates(r.s2,b)]),...(pressureMode?[val('Heat transfer',r.heatAdded,q,'kJ/kg')]:[])],
   residuals,
-  chart:curve('Heat transfer versus outlet Mach','Outlet Mach number M₂','Heat transfer q (kJ/kg)',ms.map(m=>[m,exact(m)]),ms.map(m=>[m,learned(m)])),
+  chart:ductCurve(d,'Heat transfer versus outlet Mach','Outlet Mach number M₂','Heat transfer q (kJ/kg)',()=>ms.map(m=>[m,exact(m)]),()=>ms.map(m=>[m,learned(m)])),
   note:(pressureMode?'The unknown outlet Mach is found by bracketed numerical inversion of the trained forward pressure-ratio model. ':M2===1?'The prescribed sonic endpoint M₂ = 1 is imposed exactly. ':'Both Mach numbers are prescribed, so no Mach inversion is needed. ')+
    'The direct network supplies pressure and static-temperature ratios; other properties are reconstructed from these and the Mach number. The heat transfer is calculated from the reconstructed stagnation temperatures. The direct model is approximate; mass and momentum residuals are reported.',
   bounds:'0.2 ≤ M ≤ 5; γ = 1.4; one shock-free Mach branch.'};
@@ -218,10 +261,10 @@ const fannoInletUnknown=raw=>Object.values(fannoInletMachModes).includes(raw.fan
 function fannoLengthRows(d,lambda,limit){
  const x=d.inputs,D=x.ductSection==='Rectangular'?2*x.ductWidth*x.ductHeight/(x.ductWidth+x.ductHeight):x.hydraulicDiameter;
  const fd=x.frictionFactor*(x.frictionConvention==='Fanning'?4:1);
- return D>0&&fd>0?[val('Required duct length',x.lambda*D/fd,lambda*D/fd,'m'),val('Maximum duct length',d.result.limit*D/fd,limit*D/fd,'m')]:[];
+ return D>0&&fd>0?[val('Required duct length',d.hasReference?d.refInputs.lambda*D/fd:null,lambda*D/fd,'m'),val('Maximum duct length',d.hasReference?d.result.limit*D/fd:null,limit*D/fd,'m')]:[];
 }
 function fannoKnownOutletExperiment(d,models,raw){
- const r=d.result,R=d.gas.R,s1=r.s1,M1=s1.M,M2=raw.targetMach;
+ const r=d.result,R=d.gas.R,s1=d.inlet,M1=s1.M,M2=raw.targetMach;
  assert(between(M2,.2,5)&&(M1-1)*(M2-1)>=0&&Math.abs(M2-1)<=Math.abs(M1-1)+EPS,'Fanno flow must stay on one learned Mach branch and move toward Mach 1.');
  const fn=m=>ratios('fanno',m),f1=fannoForward(M1,models),f2=fannoForward(M2,models);
  const lambda=f1.F-f2.F;
@@ -229,11 +272,11 @@ function fannoKnownOutletExperiment(d,models,raw){
  const b=p.state(M2,s1.T*f2.T/f1.T,s1.p*f2.p/f1.p,G,R),checks=p.conservation(s1,b,G,R);
  const ms=p.linspace(M1,1,180);
  return {title:'Forward prediction · required friction and duct length',task:'Forward',modelKey:'Fanno forward',
-  prediction:ductPrediction('fanno',s1,b,x=>machAlongEndpoints('fanno',M1,M2,models,x),m=>fannoForward(m,models),R,'Hybrid axial reconstruction from the specified endpoints, branch-inverse Mach and learned Fanno property ratios; uniform friction is assumed.'),
+  prediction:ductField(d,'fanno',s1,b,x=>machAlongEndpoints('fanno',M1,M2,models,x),m=>fannoForward(m,models),R,'Hybrid axial reconstruction from the specified endpoints, branch-inverse Mach and learned Fanno property ratios; uniform friction is assumed.'),
   inputs:[val('Inlet Mach M₁',M1,M1),val('Specified outlet Mach M₂',M2,M2)],
-  rows:[val('Required friction parameter fᴅL/D',d.inputs.lambda,Math.max(0,lambda)),val('Maximum friction parameter fᴅL*/D',r.limit,f1.F),...fannoLengthRows(d,Math.max(0,lambda),f1.F),...pairStates(r.s2,b)],
+  rows:[val('Required friction parameter fᴅL/D',d.refInputs.lambda??null,Math.max(0,lambda)),val('Maximum friction parameter fᴅL*/D',r.limit,f1.F),...fannoLengthRows(d,Math.max(0,lambda),f1.F),...pairStates(r.s2,b)],
   residuals:[{label:'Mass-flux relative residual',value:checks.mass},{label:'Stagnation-temperature relative residual',value:checks.energy}],
-  chart:curve('Required friction versus outlet Mach','Outlet Mach number M₂','Friction parameter fᴅL/D',ms.map(m=>[m,fn(M1).F-fn(m).F]),ms.map(m=>[m,f1.F-fannoForward(m,models).F])),
+  chart:ductCurve(d,'Required friction versus outlet Mach','Outlet Mach number M₂','Friction parameter fᴅL/D',()=>ms.map(m=>[m,fn(M1).F-fn(m).F]),()=>ms.map(m=>[m,f1.F-fannoForward(m,models).F])),
   note:'Both Mach numbers are prescribed. The learned forward Fanno ratios give the required and maximum friction parameters; dimensional lengths use the prescribed hydraulic diameter and Darcy-equivalent friction factor. Other properties use the learned ratios. Exact sonic endpoint imposed.',
   bounds:'0.2 ≤ M ≤ 5; γ = 1.4; one shock-free Mach branch.'};
 }
@@ -258,23 +301,23 @@ function fannoUnknownInletExperiment(d,models,raw){
  const a=p.state(M1,T1,p1,G,R),b=p.state(M2,T1*out.T/f1.T,p1*out.p/f1.p,G,R);
  const lambda=f1.F-out.F,checks=p.conservation(a,b,G,R);
  assert(lambda>=-EPS,'The learned friction curve gives negative friction. Use the analytical reference.');
- const rows=[val('Inlet Mach M₁',r.s1.M,M1),val('Inlet static temperature T₁',r.s1.T,a.T,'K'),
-  val('Inlet static pressure p₁',r.s1.p/1000,a.p/1000,'kPa'),val('Static-pressure ratio p₂/p₁',r.s2.p/r.s1.p,b.p/a.p),
-  val('Static-temperature ratio T₂/T₁',r.s2.T/r.s1.T,b.T/a.T),val('Required friction parameter fᴅL/D',d.inputs.lambda,Math.max(0,lambda)),
+ const rows=[val('Inlet Mach M₁',r.s1?.M,M1),val('Inlet static temperature T₁',r.s1?.T,a.T,'K'),
+  val('Inlet static pressure p₁',r.s1?r.s1.p/1000:null,a.p/1000,'kPa'),val('Static-pressure ratio p₂/p₁',r.s2?r.s2.p/r.s1.p:null,b.p/a.p),
+  val('Static-temperature ratio T₂/T₁',r.s2?r.s2.T/r.s1.T:null,b.T/a.T),val('Required friction parameter fᴅL/D',d.refInputs.lambda??null,Math.max(0,lambda)),
   ...pairStates(r.s2,b).map(row=>({...row,label:'Outlet '+row.label.toLowerCase()}))];
- const points=r.longitudinal??[{x:0,state:r.s1},{x:1,state:r.s2}];
+ const points=r.longitudinal??p.linspace(0,1,121).map(x=>({x}));
  // A profile is a separate inverse evaluation based on the predicted inlet;
  // force the prescribed endpoint and report the input closure separately.
  const at=x=>x===0?M1:x===1?M2:identity?M2:inverseDuct('fanno',fn(M1).F-x*(fn(M1).F-f2.F),branch,models);
  return {title:'Inverse prediction · unknown Fanno inlet Mach',task:byFriction?'Inverse':'Numerical inversion of forward network',
-  prediction:ductPrediction('fanno',a,b,at,m=>byFriction?fn(m):fannoForward(m,models),R),
+  prediction:ductField(d,'fanno',a,b,at,m=>byFriction?fn(m):fannoForward(m,models),R),
   modelKey:byFriction?'Fanno inverse':'Fanno forward',
   inputs:[val('Known outlet Mach M₂',M2,M2),byFriction?val('Target inlet F(M₁)',target,target):
    val(key==='T'?'Specified T₂/T₁':'Specified p₂/p₁',ratio,ratio)],
   rows,residuals:[{label:byFriction?'Friction parameter closure':'Specified static '+(key==='T'?'temperature':'pressure')+' ratio closure',
    value:byFriction?Math.abs(lambda-d.inputs.lambda):Math.abs((key==='T'?b.T/a.T:b.p/a.p)-ratio)},
    {label:'Mass-flux relative residual',value:checks.mass},{label:'Stagnation-temperature relative residual',value:checks.energy}],
-  chart:curve('Axial Mach distribution','Position x/L','Mach number M',points.map(z=>[z.x,z.state.M]),points.map(z=>[z.x,at(z.x)])),
+  chart:ductCurve(d,'Axial Mach distribution','Position x/L','Mach number M',()=>points.map(z=>[z.x,z.state.M]),()=>points.map(z=>[z.x,at(z.x)])),
   note:(byFriction?'The branch-specific inverse network predicts the inlet Mach from the known outlet Mach and specified friction parameter. Classical ratios reconstruct the remaining state. ':
    'The unknown inlet Mach is obtained by bounded inversion of the learned static '+(key==='T'?'temperature':'pressure')+' ratio on the upstream branch. Learned ratios reconstruct the states and friction. ')+
    'The axial chart uses the predicted inlet and prescribed outlet Mach; the closure residuals expose finite model error.',
@@ -283,24 +326,24 @@ function fannoUnknownInletExperiment(d,models,raw){
 
 function ductExperiment(d,models,task,property,raw=d.inputs){
  const kind=d.id,x=d.inputs,r=d.result,fn=m=>ratios(kind,m),gamma=d.gas.gamma;
- assert(!r.ductSystem&&!r.inletAdjustment&&(x.ductProblem??'Single duct')==='Single duct'&&r.s1,
+ assert(!r.ductSystem&&!r.inletAdjustment&&(x.ductProblem??'Single duct')==='Single duct' ,
   'This benchmark covers a single constant-area duct; coupled or adjusted-inlet cases remain analytical.');
- const s1=r.s1,branch=s1.M<1?'subsonic':s1.M>1?'supersonic':null;
+ const s1=d.inlet,branch=s1?branchOf(s1.M):null;
  const inletUnknown=kind==='rayleigh'?rayleighInletUnknown(raw):fannoInletUnknown(raw);
  const knownMach=inletUnknown?raw.targetMach:s1.M;
  assert(between(knownMach,.2,5),'The prescribed Mach number is outside the model range 0.2–5.');
  const fwdKeys=kind==='rayleigh'?rayKeys:fannoKeys;
  if(task==='forward'){
-  const exact=fn(knownMach),pred=forwardDuct(kind,knownMach,models);
+  const exact=d.hasReference?fn(knownMach):{},pred=forwardDuct(kind,knownMach,models);
   const key=fwdKeys.includes(property)?property:'p',ms=p.linspace(.2,5,180);
   return {title:'Forward prediction · sonic property ratios',task:'Forward',modelKey:kind==='rayleigh'?'Rayleigh forward':'Fanno forward',
    prediction:{kind:'unavailable',note:'This task predicts sonic-reference ratios at one known Mach only. It does not determine a complete duct solution or a spatial field. Select Duct solution · known data to reconstruct the flow.'},
    inputs:[val(inletUnknown?'Known outlet Mach M₂':'Inlet Mach M₁',knownMach,knownMach)],rows:fwdKeys.map(k=>val(ratioLabels[k],exact[k],pred[k])),
-   choices:fwdKeys.map(k=>[k,ratioLabels[k]]),chart:curve('Property ratio versus Mach','Mach number M',ratioLabels[key],ms.map(m=>[m,fn(m)[key]]),ms.map(m=>[m,forwardDuct(kind,m,models)[key]])),
+   choices:fwdKeys.map(k=>[k,ratioLabels[k]]),chart:ductCurve(d,'Property ratio versus Mach','Mach number M',ratioLabels[key],()=>ms.map(m=>[m,fn(m)[key]]),()=>ms.map(m=>[m,forwardDuct(kind,m,models)[key]])),
    note:'Direct network outputs are approximations, not an independently conservative thermodynamic solution. For physically linked outlet properties, select the duct solution.',
    bounds:'0.2 ≤ M ≤ 5; γ = 1.4.'};
  }
- assert(r.s2,'No accepted steady duct outlet for these inputs.');
+ if(d.hasReference)assert(r.s2,'No accepted steady duct outlet for these inputs.');
  if(kind==='rayleigh'){
   if(inletUnknown)return rayleighInletExperiment(d,models,raw);
   if(rayleighForwardMode(x.rayleighInput))return rayleighKnownOutletExperiment(d,models,x.rayleighInput);
@@ -310,7 +353,7 @@ function ductExperiment(d,models,task,property,raw=d.inputs){
   if(raw.fannoInput==='Outlet Mach')return fannoKnownOutletExperiment(d,models,raw);
   assert((x.fannoInput??'Friction length')==='Friction length','Select a supported Fanno single-duct input formulation.');
  }
- const input=kind==='rayleigh'?r.heatAdded*1000:x.lambda;
+ const input=kind==='rayleigh'?x.q*1000:x.lambda;
  assert(Number.isFinite(input),'Heat transfer or friction length is not available.');
  assert(branch||Math.abs(input)<EPS,'A sonic inlet requires a defined branch.');
  const f1=fn(s1.M),cp=d.gas.cp;
@@ -322,13 +365,13 @@ function ductExperiment(d,models,task,property,raw=d.inputs){
  const M=at(1),f2=fn(M),s2=p.state(M,s1.T*f2.T/f1.T,s1.p*f2.p/f1.p,gamma,d.gas.R);
  const key=kind==='rayleigh'?'T0':'F',residual=Math.abs(f2[key]-target(1));
  const correct=kind==='fanno'||input>=0?Math.abs(M-1)<=Math.abs(s1.M-1)+EPS:Math.abs(M-1)>=Math.abs(s1.M-1)-EPS;
- const points=r.longitudinal??[{x:0,state:s1},{x:1,state:r.s2}];
+ const points=r.longitudinal??p.linspace(0,1,121).map(x=>({x}));
  const sonic=M===1,identity=input===0;
  return {title:'Inverse prediction · single duct',task:'Inverse',modelKey:kind==='rayleigh'?'Rayleigh inverse':'Fanno inverse',
-  prediction:correct?{...ductPrediction(kind,s1,s2,at,fn,d.gas.R),extraRows:kind==='fanno'?[{label:'Reconstructed friction parameter fᴅL/D',ai:f1.F-f2.F,unit:''}]:[]}: {kind:'unavailable',stations:[{name:'Inlet',state:s1},{name:'Outlet',state:s2}],note:'The predicted outlet moves in the wrong physical direction. No field is reported.'},
+  prediction:correct?{...ductField(d,kind,s1,s2,at,fn,d.gas.R),extraRows:kind==='fanno'?[{label:'Reconstructed friction parameter fᴅL/D',ai:f1.F-f2.F,unit:''}]:[]}: {kind:'unavailable',stations:[{name:'Inlet',state:s1},{name:'Outlet',state:s2}],note:'The predicted outlet moves in the wrong physical direction. No field is reported.'},
   inputs:[val('Inlet Mach M₁',s1.M,s1.M),val(kind==='rayleigh'?'Target T₀₂/T₀*':'Remaining fᴅL*/D',target(1),target(1))],
   rows:pairStates(r.s2,s2),residuals:[{label:kind==='rayleigh'?'Stagnation-temperature ratio closure':'Friction parameter closure',value:residual}],
-  chart:curve('Axial Mach distribution','Position x/L','Mach number M',points.map(z=>[z.x,z.state.M]),points.map(z=>[z.x,at(z.x)])),
+  chart:ductCurve(d,'Axial Mach distribution','Position x/L','Mach number M',()=>points.map(z=>[z.x,z.state.M]),()=>points.map(z=>[z.x,at(z.x)])),
   warning:!correct?'The predicted outlet moves in the wrong physical direction. Prefer the analytical result.':(!sonic&&Math.abs(M-1)<.02?'Near sonic limit: inverse predictions are sensitive and training samples exclude the immediate sonic neighborhood.':''),
   note:(sonic?'The exact sonic endpoint M = 1 is imposed. ':identity?'The zero-change boundary is exact. ':'The branch-specific network predicts Mach. ')+
    'Other outlet properties are reconstructed from the classical ratios; the displayed closure residual measures the remaining input mismatch.',
@@ -507,13 +550,22 @@ function tubeExperiment(d,models,raw=d.inputs){
    'Initial wave states and trajectories are reconstructed analytically. A common initial velocity is a Galilean translation of the stationary-gas prediction. Contact compatibility is reported; no reflected or piston waves are predicted by AI.',
   bounds:'1.5 ≤ p₄/p₁ ≤ 300; 0.5 ≤ T₄/T₁ ≤ 2; equal gas properties, γ = 1.4; common initial velocity.'};
 }
-export function aiExperiment(d,models,{task='inverse',property='p',rawInputs=d?.inputs}={}){
+export function independentDuctExperiment(id,raw,models,{task='inverse',property='p',reference,profile=true,charts=false}={}){
+ const d=ductNeuralContext(id,raw,{reference,profile,charts});
+ const exp=ductExperiment(d,models,task,property,raw);
+ assert(exp.rows.every(row=>Number.isFinite(row.ai)),'Nonfinite surrogate output; use the reference solver.');
+ return {...exp,metrics:models.manifest?.metrics?.[exp.modelKey]};
+}
+export function aiExperiment(d,models,{task='inverse',property='p',rawInputs,charts=true}={}){
+ const raw=rawInputs??d?.inputs;
+ const normalizedFallback=rawInputs??{...raw,velocityInput:'Mach number',temperatureInput:'Static temperature',inletPressureType:'Static pressure',frictionInput:'Dimensionless'};
+ rawInputs=raw;
  assert(d&&aiLabs.includes(d.id),'Choose a supported analytical experiment.');
  assert(Math.abs(d.gas.gamma-G)<EPS,'The published benchmark uses constant γ = 1.4. Other gases remain available via the analytical solver.');
  let exp;
  if(d.id==='cone')exp=coneNeuralExperiment(d,models,mlp);
  else if(d.id==='heat-friction')exp=heatedNeuralExperiment(d,models,mlp);
- else if(['rayleigh','fanno'].includes(d.id))exp=ductExperiment(d,models,task,property,rawInputs);
+ else if(independentDuctLabs.includes(d.id))exp=independentDuctExperiment(d.id,normalizedFallback,models,{task,property,reference:d,charts});
  else if(d.id==='wall'&&d.result.cornerKind==='expansion')exp=expansionExperiment(d,models,rawInputs);
  else if(['wall','oblique'].includes(d.id))exp=obliqueExperiment(d,models,rawInputs);
  else if(d.id==='nozzle')exp=nozzleExperiment(d,models,rawInputs);

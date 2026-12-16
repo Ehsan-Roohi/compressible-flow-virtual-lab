@@ -1,8 +1,9 @@
 // Compute-only browser benchmark for accepted educational comparison cases.
 // Never reload weights, render a figure, or change the active inputs/results.
 import {calculate} from './labs.js?v=20261215-expansion-neural';
-import {aiExperiment,forwardDuct,mlp} from './ai-surrogates.js?v=20261216-cone-boundary';
+import {aiExperiment,forwardDuct,independentDuctExperiment,mlp} from './ai-surrogates.js?v=20261216-independent-duct';
 import {rayleighRatios,fannoRatios} from './physics.js';
+import {referenceDuct,neuralDuct} from './duct-benchmark.js?v=20261216-independent-duct';
 import {benchmarkCone} from './cone-ai.js?v=20261216-cone-boundary';
 
 const median=a=>[...a].sort((x,y)=>x-y)[Math.floor(a.length/2)];
@@ -43,10 +44,16 @@ export async function benchmarkComparison(d,models,{task='inverse',property='p',
  if(['rayleigh','fanno'].includes(id)&&task==='forward'){
   // The sonic-ratio task predicts ratios at a single prescribed Mach,
   // not a complete duct. Measure the same task in both methods.
-  const exp=aiExperiment(d,models,{task,property,rawInputs}),M=exp.inputs[0].exact;
+  const M=independentDuctExperiment(id,rawInputs,models,{task,property,profile:false}).inputs[0].exact;
   const exact=id==='rayleigh'?rayleighRatios:fannoRatios;
   return {...await measureComparison(()=>exact(M,d.gas.gamma),()=>forwardDuct(id,M,models),{cancelled}),
    referenceLabel:'Analytical',scope:'Single known-Mach sonic-ratio evaluation; no duct solve, chart sampling, loading or rendering.'};
+ }
+ // Duct comparison runs both endpoint/121-section paths from the raw inputs.
+ if(['rayleigh','fanno'].includes(id)){
+  const raw=structuredClone(rawInputs);
+  return {...await measureComparison(()=>referenceDuct(id,raw,{profile:true}),()=>neuralDuct(id,raw,models,{profile:true}),{cancelled}),
+   referenceLabel:'Analytical',scope:'Independent raw-input solves with inlet/outlet states and 121 axial points in both methods. Loading, chart preparation and rendering excluded.'};
  }
  // Match the actual accepted reference and neural/hybrid evaluation paths.
  // The neural experiment is supplied the existing reference case, exactly as

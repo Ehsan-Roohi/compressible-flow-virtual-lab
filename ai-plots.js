@@ -2,7 +2,7 @@
 // neural series is built from learned values or their physical reconstruction.
 import * as p from './physics.js';
 import {colors} from './graphics.js?v=20261215-expansion-neural';
-import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261216-cone-boundary';
+import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261216-independent-duct';
 import {tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
 import {neuralProperties} from './ai-field.js?v=20261216-cone-boundary';
 const dimAxes=Object.fromEntries(Object.entries(neuralProperties).map(([k,v])=>[k,{label:v.label,axis:v.symbol+(v.unit?' ('+v.unit+')':'')}]));
@@ -37,7 +37,7 @@ const shockState=(M,T,P,beta,theta)=>{
 export function aiPlotFamilies(d,exp,models){
  const {id,result:r,inputs:x}=d,pr=exp.prediction,output=[];
  const add=(key,label,axes,reference,neural,defaultX,defaultY,note='',markStations=false)=>{
-  if(neural?.length>1&&reference?.length>1)output.push({key,label,axes,reference,neural,defaultX,defaultY,note,markStations});
+  if(neural?.length>1&&(d.neuralOnly||reference?.length>1))output.push({key,label,axes,reference,neural,defaultX,defaultY,note,markStations});
  };
  if(['rayleigh','fanno'].includes(id)){
   if(pr.kind==='duct'){
@@ -46,7 +46,7 @@ export function aiPlotFamilies(d,exp,models){
    add('entropy','Temperature–entropy diagram',{entropy,temperature:dimAxes.temperature},axial(r.longitudinal),axial(pr.samples),'entropy','temperature','Entropy change is relative to each method’s inlet state.',true);
   }
   const ms=p.linspace(.2,5,181),axes={M:axis('Mach number','Mach number M'),p:axis('Static pressure ratio','p/p*'),T:axis('Static temperature ratio','T/T*'),rho:axis('Density ratio','ρ/ρ*'),u:axis('Speed ratio','u/u*'),T0:axis('Stagnation-temperature ratio','T₀/T₀*'),p0:axis('Stagnation-pressure ratio','p₀/p₀*'),entropy:axis('Entropy deficit to sonic state','(s* − s)/R')};
-  const reference=ms.map(M=>ratios(id,M,models,false)),neural=ms.map(M=>ratios(id,M,models,true));
+  const reference=d.neuralOnly?[]:ms.map(M=>ratios(id,M,models,false)),neural=ms.map(M=>ratios(id,M,models,true));
   if(id==='fanno')axes.F=axis('Available friction parameter','fᴅL*/D');
   add('relations','Sonic-reference relations',axes,reference,neural,'M','p','Forward-network predictions on the trained Mach interval.'+(id==='fanno'?' Speed and stagnation-temperature ratios are reconstructed.':''));
  }else if(id==='heat-friction'&&pr.kind==='duct'){
