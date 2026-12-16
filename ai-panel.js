@@ -1,7 +1,7 @@
 import {guideHref} from './guide-routing.js?v=20261216-cone-boundary';
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {benchmarkCone} from './cone-ai.js?v=20261216-cone-boundary';
-import {aiLabs,loadAIModels,aiExperiment,mlp} from './ai-surrogates.js?v=20261216-cone-boundary';
+import {benchmarkComparison} from './ai-benchmark.js?v=20261216-benchmark-all';
+import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261216-cone-boundary';
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
 import {neuralProperties,coneNeuralProperties,renderNeuralField} from './ai-field.js?v=20261216-cone-boundary';
@@ -209,27 +209,28 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
    rows.map(r=>'<tr><th scope="row">'+esc(r.label)+(unit(r.unit)?' <small>'+esc(unit(r.unit))+'</small>':'')+'</th><td>'+esc(display(r.ai,r.unit))+'</td></tr>').join('')+'</tbody></table>'+
    (compactNeuralView(id)?'<p class="ai-note">'+esc(id==='cone'?'Two networks predict the shock angle and angular velocity field. Other properties follow from physical relations.':id==='heat-friction'?'The network predicts local Mach. Other properties are reconstructed from mass conservation, energy and perfect-gas relations.':id==='rayleigh'?rayleighOutputNote(exp):id==='fanno'?fannoOutputNote(exp):id==='tube'?tubeOutputNote(exp):id==='nozzle'?nozzleOutputNote(exp):exp.modelKey==='Expansion inverse'?(exp.task==='Inverse'?'Only the unknown Mach is predicted by the inverse network; other properties follow from isentropic relations.':'The turn angle is inferred from the learned Mach relation; other properties follow from isentropic relations.'):obliqueOutputNote(exp))+'</p>':'');
  }
- function renderComparisonDetails(id,d,exp,models){
+ function renderComparisonDetails(id,d,exp,models,rawInputs,task){
   if(!regionPanel)return;
   const rows=comparisonRows(d,exp);
   regionPanel.hidden=false;
   regionPanel.innerHTML=title('Comparison of computed results')+
    (rows.length?table(rows,true):'<p class="ai-note">No distinct computed quantities to compare for these prescribed conditions.</p>');
   if(statePanel){statePanel.hidden=true;statePanel.replaceChildren();}
-  if(id==='cone'){
-   const controls=document.createElement('div');controls.className='ai-note';
-   controls.innerHTML='<button type="button" class="text-btn" id="coneBenchmark">Benchmark computation time</button><p role="status" id="coneBenchmarkResult"></p>';
-   regionPanel.append(controls);
-   const btn=controls.querySelector('button'),output=controls.querySelector('p');
-   btn.addEventListener('click',()=>{
-    btn.disabled=true;
-    try{
-     const t=benchmarkCone(d.inputs,models,mlp);
-     output.textContent='Numerical: '+fmt(t.numericalMs)+' ms · Neural: '+fmt(t.neuralMs)+' ms · Numerical / neural: '+(t.speedup===null?'—':fmt(t.speedup)+'×')+'. Median of '+t.repeats+' warm runs; local kernels only.';
-    }catch(e){output.textContent='Benchmark unavailable: '+e.message;}
-    finally{btn.disabled=false;}
-   });
-  }
+  const controls=document.createElement('div');controls.className='ai-note';
+  controls.innerHTML='<button type="button" class="text-btn" id="computationBenchmark">Benchmark computation time</button><p role="status" id="computationBenchmarkResult"></p>';
+  regionPanel.append(controls);
+  const btn=controls.querySelector('button'),output=controls.querySelector('p');
+  btn.addEventListener('click',async()=>{
+   btn.disabled=true;output.textContent='Measuring local computation time…';
+   const generationAtStart=generation;
+   try{
+    const t=await benchmarkComparison(d,models,{task,rawInputs,cancelled:()=>generation!==generationAtStart||!btn.isConnected});
+    if(!btn.isConnected||generation!==generationAtStart)return;
+    const time=v=>v>0?fmt(v)+' ms':'below timer resolution';
+    output.textContent=t.referenceLabel+': '+time(t.numericalMs)+' · Neural / hybrid: '+time(t.neuralMs)+' · '+t.referenceLabel+' / neural: '+(t.speedup===null?'—':fmt(t.speedup)+'×')+'. Median of '+t.repeats+' warm runs. '+t.scope;
+   }catch(e){if(btn.isConnected)output.textContent='Benchmark unavailable: '+e.message;}
+   finally{if(btn.isConnected)btn.disabled=false;}
+  });
  }
  function renderBottomPlots(id,d,exp,models,compare){
   if(!plotPanel)return;
@@ -291,7 +292,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
     '<p class="ai-note">The neural-only field and computed-state tables below use the learned/reconstructed solution. Unsupported fields are not substituted with analytical results.</p>');
    panel.hidden=!panel.innerHTML;
    renderInputDetails(id,exp);
-   if(compare)renderComparisonDetails(id,d,exp,models);
+   if(compare)renderComparisonDetails(id,d,exp,models,rawInputs,tasks.get(id));
    else renderNeuralDetails(id,exp,d.inputs);
    if(showAIPlot(id,selected))renderBottomPlots(id,d,exp,models,false);
    // The model-validation and blind-grid metrics belong in Neural Network only.

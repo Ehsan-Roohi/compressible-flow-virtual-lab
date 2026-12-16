@@ -1,5 +1,5 @@
 import {guideHref} from './guide-routing.js?v=20261216-cone-boundary';
-import {createAIView} from './ai-panel.js?v=20261216-cone-boundary';
+import {createAIView} from './ai-panel.js?v=20261216-benchmark-all';
 import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261216-cone-boundary';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiExpansionExamples,aiRayleighBenchmark,aiFannoBenchmark,heatedAIExamples,coneAIExample} from './ai-examples.js?v=20261216-cone-boundary';
