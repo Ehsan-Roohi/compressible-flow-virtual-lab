@@ -1,6 +1,7 @@
 // Browser inference for the GasDynamicsSciML canonical, calorically-perfect-gas benchmarks.
 // Learned quantities are kept distinct from the analytical reference and reconstructed states.
 import * as p from './physics.js';
+import {coneModelNames,coneNeuralExperiment} from './cone-ai.js?v=20261216-cone-ai';
 import {heatedModelNames,heatedNeuralExperiment} from './heated-friction-ai.js?v=20261216-heated-ai';
 import {ductPrediction,cornerPrediction,nozzlePrediction,tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
 import {compressionModes} from './compression-input.js';
@@ -8,9 +9,10 @@ import {fannoInletMachModes} from './duct-input.js';
 import {tubeSimilarityProfile} from './tube-input.js';
 import {expansionModes} from './expansion-input.js';
 
-export const aiLabs=['rayleigh','fanno','wall','oblique','nozzle','tube','heat-friction'];
+export const aiLabs=['rayleigh','fanno','wall','oblique','nozzle','tube','heat-friction','cone'];
 export const aiLabKind=id=>id==='wall'?'oblique':id;
 const modelFiles={
+ cone:coneModelNames,
  'heat-friction':heatedModelNames,
  rayleigh:['rayleigh-sub','rayleigh-sup','rayleigh-forward'],
  fanno:['fanno-sub','fanno-sup','fanno-forward'],
@@ -509,7 +511,8 @@ export function aiExperiment(d,models,{task='inverse',property='p',rawInputs=d?.
  assert(d&&aiLabs.includes(d.id),'Choose a supported analytical experiment.');
  assert(Math.abs(d.gas.gamma-G)<EPS,'The published benchmark uses constant γ = 1.4. Other gases remain available via the analytical solver.');
  let exp;
- if(d.id==='heat-friction')exp=heatedNeuralExperiment(d,models,mlp);
+ if(d.id==='cone')exp=coneNeuralExperiment(d,models,mlp);
+ else if(d.id==='heat-friction')exp=heatedNeuralExperiment(d,models,mlp);
  else if(['rayleigh','fanno'].includes(d.id))exp=ductExperiment(d,models,task,property,rawInputs);
  else if(d.id==='wall'&&d.result.cornerKind==='expansion')exp=expansionExperiment(d,models,rawInputs);
  else if(['wall','oblique'].includes(d.id))exp=obliqueExperiment(d,models,rawInputs);

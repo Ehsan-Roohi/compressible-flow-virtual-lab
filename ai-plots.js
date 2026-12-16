@@ -2,9 +2,9 @@
 // neural series is built from learned values or their physical reconstruction.
 import * as p from './physics.js';
 import {colors} from './graphics.js?v=20261215-expansion-neural';
-import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261216-heated-ai';
+import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261216-cone-ai';
 import {tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
-import {neuralProperties} from './ai-field.js?v=20261216-heated-ai';
+import {neuralProperties} from './ai-field.js?v=20261216-cone-ai';
 const dimAxes=Object.fromEntries(Object.entries(neuralProperties).map(([k,v])=>[k,{label:v.label,axis:v.symbol+(v.unit?' ('+v.unit+')':'')}]));
 const axis=(label,axis=label)=>({label,axis});
 const position=axis('Relative position x/L','Relative position x/L');
@@ -52,6 +52,9 @@ export function aiPlotFamilies(d,exp,models){
  }else if(id==='heat-friction'&&pr.kind==='duct'){
   add('profile','Axial flow profiles',{x:position,...dimAxes,entropy},axial(r.longitudinal),axial(pr.samples),'x','pressure',pr.note,true);
   add('entropy','Temperature–entropy diagram',{entropy,temperature:dimAxes.temperature},axial(r.longitudinal),axial(pr.samples),'entropy','temperature','Entropy change is relative to the inlet state.',true);
+ }else if(id==='cone'&&pr.kind==='cone'){
+  const rows=h=>h.map(z=>({theta:p.deg(z.theta),M:z.M,p:z.p,T:z.T,rho:z.rho})).reverse();
+  add('cone','Angular similarity profiles',{theta:axis('Polar angle','Polar angle θ (°)'),M:axis('Mach number','M'),p:axis('Static pressure ratio','p/p∞'),T:axis('Static temperature ratio','T/T∞'),rho:axis('Density ratio','ρ/ρ∞')},rows(r.history),rows(pr.scene.history),'theta','M','Conical similarity field between cone surface and attached shock.');
  }else if(pr.kind==='expansion'){
   const rows=samples=>{const a=samples[0].state;return samples.map(z=>({theta:-p.deg(z.omega),...srow(z.state),
    pressureRatio:z.state.p/a.p,temperatureRatio:z.state.T/a.T,densityRatio:z.state.rho/a.rho,speedRatio:z.state.u/a.u,

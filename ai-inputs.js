@@ -1,7 +1,7 @@
 // Restrict the user-facing problem types to the trained canonical domains.
 // Numerical bounds and physical admissibility are still checked by inference.
 import * as p from './physics.js';
-import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261216-heated-ai';
+import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261216-cone-ai';
 import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleBackPressureBranches,absoluteNozzleBackPressure} from './nozzle-back-pressure.js';
 import {fannoInletMachModes} from './duct-input.js';
 import {tubeModes,resolveTubeInputs} from './tube-input.js';
@@ -9,6 +9,7 @@ import {tubeModes,resolveTubeInputs} from './tube-input.js';
 const regimes=[nozzleFlowRegimes.internalShock,nozzleFlowRegimes.knownShock];
 const pressureInputs=[nozzleBackPressureInputs.ratio,nozzleBackPressureInputs.absolute,nozzleBackPressureInputs.regime];
 const supported={
+ cone:{bodyGeometry:['Cone']},
  'heat-friction':{},
  rayleigh:{ductProblem:['Single duct']},
  fanno:{ductProblem:['Single duct']},
@@ -69,6 +70,7 @@ export function aiNozzleSweepPlan(x){
  }catch(e){return {enabled:false,min:.001,max:1,milestones:[],message:e.message};}
 }
 function unsupportedType(id,x){
+ if(id==='cone')return x.bodyGeometry!=='Cone'||Math.abs(x.alpha??0)>1e-12;
  if(id==='rayleigh')return (x.ductProblem??'Single duct')!=='Single duct'||!rayleighModes.includes(x.rayleighInput??'Heat transfer + Inlet Mach');
  if(id==='fanno')return (x.ductProblem??'Single duct')!=='Single duct'||!fannoModes.includes(x.fannoInput??'Friction length');
  if(id==='wall')return !['Compression ramp','Expansion corner'].includes(x.wallShape)||!!x.customInteraction;
@@ -102,6 +104,7 @@ const needsNewAIProblem=(id,x,entering)=>unsupportedType(id,x)||(entering&&(id==
 // Fixed but irrelevant choices should not switch the physical inputs of an
 // otherwise compatible case. Restore them if the user returns to Analytical.
 function fixedOptions(id){
+ if(id==='cone')return {bodyGeometry:'Cone'};
  if(id==='wall')return {customInteraction:'',boundaryMode:'Single wall',channelSolver:'Shock–Expansion',wallSide:'Gas above wall'};
  if(id==='nozzle')return {nozzleType:'Converging–diverging',nozzleSolve:'Specified back pressure',nozzleView:'Internal flow',nozzleBackPressureBranch:nozzleBackPressureBranches.choked};
  if(id==='tube')return {unsteadyExperiment:'Shock tube',tubeSolutionMethod:'Nonlinear',tubeDomain:initialTubeDomain,tubeLeftBoundary:'Closed end',tubeRightBoundary:'Closed end'};
@@ -112,6 +115,7 @@ export function normalizeAIInputs(id,x,makeDefaults,{entering=false}={}){
  if(!supported[id])return x;
  const replace=needsNewAIProblem(id,x,entering);
  let output=replace?makeDefaults(id):x;
+ if(replace&&id==='cone')output={...output,bodyGeometry:'Cone',M:2,thetaCone:9,p1:7,T1:217,inletPressureType:'Static pressure',temperatureInput:'Static temperature',bookExample:'10-1'};
  if(replace&&id==='wall')output={...output,wallShape:'Compression ramp'};
  if(replace&&id==='nozzle')output={...output,...aiNozzleExample.inputs,bookExample:aiNozzleExample.value};
  if(replace&&id==='tube')output={...output,fluid:'Air',gamma:1.4,R:287,driverGas:'Same as driven gas',driverGamma:1.4,driverR:287,tubeInput:'Chamber pressures',tubeInitialVelocity:0,p1:5,p4:200,T1:298.15,T4:293.15,bookExample:'7–13'};

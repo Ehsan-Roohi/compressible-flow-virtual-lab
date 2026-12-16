@@ -1,5 +1,6 @@
 // Reuse the analytical diagram renderer and typography with neural states only.
 // No reference solution state enters these reconstructed contours.
+import {probeCone} from './cone-probe.js';
 import {sceneSVG} from './graphics.js?v=20261215-expansion-neural';
 import {ductPalette} from './duct-contours.js?v=20261215-ai-shared-graphics';
 import {contourRamp,contourColor} from './contour-raster.js';
@@ -13,6 +14,12 @@ export const neuralProperties={
  stagnationPressure:{label:'Stagnation pressure',symbol:'p₀',unit:'kPa',value:s=>s.p0/1000},
  stagnationTemperature:{label:'Stagnation temperature',symbol:'T₀',unit:'K',value:s=>s.T0},
 };
+export const coneNeuralProperties={
+ pressure:{label:'Static pressure ratio',symbol:'p/p∞',unit:'p/p∞',value:s=>s.p},
+ mach:{label:'Mach number',symbol:'M',unit:'',value:s=>s.M},
+ temperature:{label:'Static temperature ratio',symbol:'T/T∞',unit:'T/T∞',value:s=>s.T},
+ density:{label:'Density ratio',symbol:'ρ/ρ∞',unit:'ρ/ρ∞',value:s=>s.rho},
+};
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const sampleAt=(samples,x)=>{
  let i=samples.findIndex(z=>z.x>x);if(i===0)return samples[0];if(i<0)return samples.at(-1);
@@ -21,6 +28,14 @@ const sampleAt=(samples,x)=>{
 const namespace=svg=>svg.replace(/id="([^"]+)"/g,(_,n)=>'id="ai-field-'+n+'"').replace(/url\(#([^)]*)\)/g,(_,n)=>'url(#ai-field-'+n+')');
 export function renderNeuralField(prediction,key='pressure',unitView,caseInputs={}){
  if(!prediction||prediction.kind==='unavailable')return null;
+ if(prediction.kind==='cone'){
+  const s=prediction.scene,a=prediction.stations[0].state,inputs={M:a.M,p1:a.p/1000,T1:a.T,gamma:1.4,R:287};
+  const k=key in coneNeuralProperties?key:'pressure',p=coneNeuralProperties[k];
+  const view=sceneSVG(s,inputs,.001,k),values=s.history.map(p.value);
+  return {svg:namespace(view.svg).replace('<svg ','<svg data-neural-contour="cone" ').replace(/Taylor–Maccoll analytical field/g,'Neural conical field'),min:Math.min(...values),
+   max:Math.max(...values),unit:p.unit,label:p.label,palette:view.field?.palette??contourRamp,
+   probe:(x,y)=>{const z=probeCone(s,inputs,x,y);return z?p.value(z):null;}};
+ }
  const prop=neuralProperties[key]??neuralProperties.pressure;
  const convert=v=>unitView.value(v,prop.unit),unit=unitView.label(prop.unit)??'';
  const states=prediction.kind==='corner'?prediction.stations.map(z=>z.state):prediction.samples.map(z=>z.state);

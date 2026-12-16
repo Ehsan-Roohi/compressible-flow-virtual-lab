@@ -1,13 +1,14 @@
-import {guideHref} from './guide-routing.js?v=20261216-heated-ai';
+import {guideHref} from './guide-routing.js?v=20261216-cone-ai';
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {aiLabs,loadAIModels,aiExperiment} from './ai-surrogates.js?v=20261216-heated-ai';
+import {benchmarkCone} from './cone-ai.js?v=20261216-cone-ai';
+import {aiLabs,loadAIModels,aiExperiment,mlp} from './ai-surrogates.js?v=20261216-cone-ai';
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
-import {neuralProperties,renderNeuralField} from './ai-field.js?v=20261216-heated-ai';
-import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261216-heated-ai';
+import {neuralProperties,coneNeuralProperties,renderNeuralField} from './ai-field.js?v=20261216-cone-ai';
+import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261216-cone-ai';
 import {comparisonRows} from './ai-comparison.js?v=20261216-heated-ai';
 import {chartSVG} from './graphics.js?v=20261215-expansion-neural';
-const names={'heat-friction':'Heat transfer + wall friction',rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
+const names={cone:'Conical flow','heat-friction':'Heat transfer + wall friction',rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const fmt=n=>Number.isFinite(n)?formatResult(n):'—';
 const error=(a,b)=>Math.abs(a-b);
@@ -38,7 +39,7 @@ export const nozzleGuideAnchor='./guide.html#scientific-ml-nozzle';
 
 const compactDuctView=id=>['rayleigh','fanno'].includes(id);
 const obliqueView=id=>['wall','oblique'].includes(id);
-const compactNeuralView=id=>compactDuctView(id)||obliqueView(id)||id==='tube'||id==='nozzle'||id==='heat-friction';
+const compactNeuralView=id=>compactDuctView(id)||obliqueView(id)||id==='tube'||id==='nozzle'||id==='heat-friction'||id==='cone';
 
 // State what is actually learned for each Fanno data formulation, rather
 // than attributing reconstructed properties or an imposed endpoint to the MLP.
@@ -103,7 +104,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
   const guide=document.getElementById('modelGuideLink');
   if(guide)guide.href=guideHref(id,getGuideInputs?.()??getRawInputs?.()??{},mode(id));
   tabs.querySelectorAll('button').forEach(b=>{
-   if(b.dataset.aiMethod==='analytical')b.textContent=id==='heat-friction'?'Numerical':'Analytical';
+   if(b.dataset.aiMethod==='analytical')b.textContent=['heat-friction','cone'].includes(id)?'Numerical':'Analytical';
    const active=b.dataset.aiMethod===mode(id);
    b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));
   });
@@ -132,7 +133,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
  function unit(unit){return unitView.label(unit??'')??'';}
  const title=(text)=>'<div class="card-head"><h2>'+esc(text)+'</h2></div>';
  function table(rows,compare){
-  const headings=['Property',...(compare?[getLab()==='heat-friction'?'Numerical reference':'Analytical']:[]),'AI prediction',...(compare?['Abs. difference','Rel. difference']:[])];
+  const headings=['Property',...(compare?[['heat-friction','cone'].includes(getLab())?'Numerical reference':'Analytical']:[]),'AI prediction',...(compare?['Abs. difference','Rel. difference']:[])];
   return '<div class="region-table-scroll" tabindex="0" role="region" aria-label="Neural surrogate results"><table class="region-table ai-table"><thead><tr>'+headings.map(t=>'<th scope="col">'+esc(t)+'</th>').join('')+'</tr></thead><tbody>'+
    rows.map(r=>{
     const u=unit(r.unit),e=unitView.value(r.exact,r.unit),a=unitView.value(r.ai,r.unit);
@@ -157,6 +158,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
     return !/^(mach number|mach m₁|static pressure(?: p₁)?|static temperature(?: t₁)?|density|flow speed|stagnation pressure|stagnation temperature)$/.test(label);
    }
    if(id==='wall'||id==='oblique')return prediction.kind==='expansion'?/^(Flow-turn|Leading ray|Trailing ray|Static-pressure ratio|Static-temperature ratio|Density ratio|Speed ratio|Total-pressure ratio)/.test(r.label):!/^Downstream Mach/.test(r.label);
+   if(id==='cone')return !/^(Behind shock|Cone surface) ·/.test(r.label);
    if(id==='nozzle')return !/^Exit (Mach|static pressure)/.test(r.label);
    return true;
   });
@@ -176,12 +178,13 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
   if(!scenePanel||!regionPanel||!statePanel)return;
   const prediction=exp.prediction,stations=prediction?.stations;
   scenePanel.hidden=false;
-  const property=fieldProperties.get(id)??'pressure';
+  const props=id==='cone'?coneNeuralProperties:neuralProperties;
+  const property=fieldProperties.get(id) in props?fieldProperties.get(id):'pressure';
   if(!prediction||prediction.kind==='unavailable'){
    scenePanel.innerHTML=title('Flow visualization · Neural / hybrid')+'<p class="ai-note">'+esc(prediction?.note??'No spatial field is supported by this neural task.')+'</p>';
   }else{
    scenePanel.innerHTML=title('Flow visualization · Neural / hybrid')+
-    '<div id="aiFieldImage" class="scene ai-field-image"></div><section class="field-controls" aria-label="Neural contour controls"><label for="aiFieldProperty">Contour variable</label><select id="aiFieldProperty">'+Object.entries(neuralProperties).map(([key,p])=>'<option value="'+key+'" '+(property===key?'selected':'')+'>'+esc(p.label)+'</option>').join('')+'</select>'+
+    '<div id="aiFieldImage" class="scene ai-field-image"></div><section class="field-controls" aria-label="Neural contour controls"><label for="aiFieldProperty">Contour variable</label><select id="aiFieldProperty">'+Object.entries(props).map(([key,p])=>'<option value="'+key+'" '+(property===key?'selected':'')+'>'+esc(p.label)+'</option>').join('')+'</select>'+
     '<div id="aiFieldScale" class="field-scale ai-field-scale"></div><p id="aiFieldProbe" class="ai-field-probe" aria-live="polite"></p></section><p class="ai-note">'+esc(id==='rayleigh'?'Uniform heat transfer per unit duct length.':id==='fanno'?'Uniform friction parameter per unit duct length.':prediction.kind==='expansion'?'Centered expansion fan.':obliqueView(id)?'Uniform upstream and downstream regions of a planar wave.':id==='tube'?'Initial-wave similarity field (x/t), before any wall interaction.':id==='nozzle'?'Quasi-one-dimensional field with an internal normal shock.':prediction.note)+'</p>';
    const draw=key=>{
     const field=renderNeuralField(prediction,key,unitView,caseInputs),image=document.getElementById('aiFieldImage'),scale=document.getElementById('aiFieldScale'),probe=document.getElementById('aiFieldProbe');
@@ -204,15 +207,29 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
   const rows=computedRows(id,exp);
   statePanel.innerHTML=title('Computed state · Neural / hybrid')+'<p class="ai-note">'+esc(aiGasSummary(unitView))+'</p><table class="ai-summary-table"><tbody>'+
    rows.map(r=>'<tr><th scope="row">'+esc(r.label)+(unit(r.unit)?' <small>'+esc(unit(r.unit))+'</small>':'')+'</th><td>'+esc(display(r.ai,r.unit))+'</td></tr>').join('')+'</tbody></table>'+
-   (compactNeuralView(id)?'<p class="ai-note">'+esc(id==='heat-friction'?'The network predicts local Mach. Other properties are reconstructed from mass conservation, energy and perfect-gas relations.':id==='rayleigh'?rayleighOutputNote(exp):id==='fanno'?fannoOutputNote(exp):id==='tube'?tubeOutputNote(exp):id==='nozzle'?nozzleOutputNote(exp):exp.modelKey==='Expansion inverse'?(exp.task==='Inverse'?'Only the unknown Mach is predicted by the inverse network; other properties follow from isentropic relations.':'The turn angle is inferred from the learned Mach relation; other properties follow from isentropic relations.'):obliqueOutputNote(exp))+'</p>':'');
+   (compactNeuralView(id)?'<p class="ai-note">'+esc(id==='cone'?'Two networks predict the shock angle and angular velocity field. Other properties follow from physical relations.':id==='heat-friction'?'The network predicts local Mach. Other properties are reconstructed from mass conservation, energy and perfect-gas relations.':id==='rayleigh'?rayleighOutputNote(exp):id==='fanno'?fannoOutputNote(exp):id==='tube'?tubeOutputNote(exp):id==='nozzle'?nozzleOutputNote(exp):exp.modelKey==='Expansion inverse'?(exp.task==='Inverse'?'Only the unknown Mach is predicted by the inverse network; other properties follow from isentropic relations.':'The turn angle is inferred from the learned Mach relation; other properties follow from isentropic relations.'):obliqueOutputNote(exp))+'</p>':'');
  }
- function renderComparisonDetails(id,d,exp){
+ function renderComparisonDetails(id,d,exp,models){
   if(!regionPanel)return;
   const rows=comparisonRows(d,exp);
   regionPanel.hidden=false;
   regionPanel.innerHTML=title('Comparison of computed results')+
    (rows.length?table(rows,true):'<p class="ai-note">No distinct computed quantities to compare for these prescribed conditions.</p>');
   if(statePanel){statePanel.hidden=true;statePanel.replaceChildren();}
+  if(id==='cone'){
+   const controls=document.createElement('div');controls.className='ai-note';
+   controls.innerHTML='<button type="button" class="text-btn" id="coneBenchmark">Benchmark computation time</button><p role="status" id="coneBenchmarkResult"></p>';
+   regionPanel.append(controls);
+   const btn=controls.querySelector('button'),output=controls.querySelector('p');
+   btn.addEventListener('click',()=>{
+    btn.disabled=true;
+    try{
+     const t=benchmarkCone(d.inputs,models,mlp);
+     output.textContent='Numerical: '+fmt(t.numericalMs)+' ms · Neural: '+fmt(t.neuralMs)+' ms · Numerical / neural: '+(t.speedup===null?'—':fmt(t.speedup)+'×')+'. Median of '+t.repeats+' warm runs; local kernels only.';
+    }catch(e){output.textContent='Benchmark unavailable: '+e.message;}
+    finally{btn.disabled=false;}
+   });
+  }
  }
  function renderBottomPlots(id,d,exp,models,compare){
   if(!plotPanel)return;
@@ -274,7 +291,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
     '<p class="ai-note">The neural-only field and computed-state tables below use the learned/reconstructed solution. Unsupported fields are not substituted with analytical results.</p>');
    panel.hidden=!panel.innerHTML;
    renderInputDetails(id,exp);
-   if(compare)renderComparisonDetails(id,d,exp);
+   if(compare)renderComparisonDetails(id,d,exp,models);
    else renderNeuralDetails(id,exp,d.inputs);
    if(showAIPlot(id,selected))renderBottomPlots(id,d,exp,models,false);
    // The model-validation and blind-grid metrics belong in Neural Network only.
@@ -287,10 +304,11 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
      diag('Neural / hybrid',display(primary.ai,primary.unit),unit(primary.unit))+
      (exp.residuals??[]).map(r=>diag(r.label,display(r.value,r.unit),unit(r.unit))).join('')+
      '</tbody></table>'+
-     (metric?'<p class="ai-note">Underlying network · independent blind-grid evaluation</p><table class="ai-summary-table"><tbody>'+
+     (metric?'<p class="ai-note">Underlying network · independent blind-grid evaluation'+(id==='cone'?' (local Mach)':'')+'</p><table class="ai-summary-table"><tbody>'+
        diag('Relative L₂ error',fmt(metric.rel_l2*100)+'%')+diag('Relative L∞ norm',fmt(metric.rel_linf*100)+'%')+
        diag('Mean absolute error',fmt(metric.mae))+diag('Maximum absolute error',fmt(metric.max_abs))+
        '</tbody></table>'+(compactView?'':'<p class="ai-note">Norms are over the blind test grid, not worst pointwise relative error. Angular benchmark errors are in radians.</p>'):'')+
+      (exp.shockMetrics?'<p class="ai-note">Shock-angle network · independent blind test</p><table class="ai-summary-table"><tbody>'+diag('Relative L₂ error',fmt(exp.shockMetrics.rel_l2*100)+'%')+diag('Maximum absolute angular error',fmt(exp.shockMetrics.max_abs*180/Math.PI),'°')+'</tbody></table>':'')+
       (compactView&&!exp.warning?'':'<p class="ai-note">'+esc(exp.warning?'Review physical validity before using the prediction.':'Bounded outputs do not guarantee every conservation identity.')+'</p>');
   }catch(e){
    if(token!==generation)return;

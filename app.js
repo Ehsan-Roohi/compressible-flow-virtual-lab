@@ -1,8 +1,8 @@
-import {guideHref} from './guide-routing.js?v=20261216-heated-ai';
-import {createAIView} from './ai-panel.js?v=20261216-heated-ai';
-import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261216-heated-ai';
+import {guideHref} from './guide-routing.js?v=20261216-cone-ai';
+import {createAIView} from './ai-panel.js?v=20261216-cone-ai';
+import {createAIInputPolicy,normalizeAIInputs,restrictAIInputFields,renderFixedAIChoices,aiWallGeometryOptions,initialTubeDomain,aiNozzleSweepPlan} from './ai-inputs.js?v=20261216-cone-ai';
 import {aiGasKeys,createAIGasPolicy,aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
-import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiExpansionExamples,aiRayleighBenchmark,aiFannoBenchmark,heatedAIExamples} from './ai-examples.js?v=20261216-heated-ai';
+import {aiExampleAllowed,aiNozzleExample,aiNozzleExamples,aiWallExamples,aiExpansionExamples,aiRayleighBenchmark,aiFannoBenchmark,heatedAIExamples,coneAIExample} from './ai-examples.js?v=20261216-cone-ai';
 import {formatResult,formatFigure,formatInput,exactNumber,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {makeCaseLink,readCaseLink,restoreCaseInputs} from './case-link.js?v=20261128-calculator-axes';
 import {calculatorMachRange,calculatorModes,conicalInputs,shockCalculatorLabs,calculatorHasMachChoice,changeCalculatorKnownInput,changeCalculatorObliqueGiven,restoreCalculatorPitotInputs} from './appendix-calculator.js?v=20261206-oblique-downstream-mach';
@@ -2736,7 +2736,7 @@ function renderExamples(){
   value:wedgeBasePreset.bookExample,label:'Wedge with base-corner expansions',
   note:'A symmetric 15° half-angle wedge at Mach 3 has separated streamlines angled 15° toward the centerline. Use the mean of freestream pressure and pressure after expansion for the base.',
   inputs:wedgeBasePreset,
- },regularObliqueReflectionExamples.cone];
+ },regularObliqueReflectionExamples.cone,...(aiOnly?[coneAIExample]:[])];
  if(id==='balances')entries=[['nozzle','Balanced nozzle'],['shock','Normal shock']].map(([value,label])=>({value,label,inputs:{...controlVolumePreset(value,{gamma:inputs.gamma,R:inputs.R}),fluid:inputs.fluid,gamma:inputs.gamma,R:inputs.R}}));
  if(id==='balances')entries.push({value:'perturb',label:'Increase outlet pressure 10%',apply:()=>{inputs={...inputs,p2:inputs.p2*1.1,bookExample:'perturb'};}});
  box.hidden=!entries.length;box.onclick=null;

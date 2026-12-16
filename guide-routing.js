@@ -12,6 +12,7 @@ import {shockFanMode} from './shock-fan-example.js';
 import {wallCornerReflectionMode} from './wall-corner-reflection.js';
 
 export const neuralGuideAnchors={
+ cone:'scientific-ml-cone',
  'heat-friction':'scientific-ml-heat-friction',
  rayleigh:'scientific-ml-rayleigh',fanno:'scientific-ml-fanno',wall:'scientific-ml-oblique',
  oblique:'scientific-ml-oblique',tube:'scientific-ml-tube',nozzle:'scientific-ml-nozzle',

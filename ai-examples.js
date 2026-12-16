@@ -3,6 +3,7 @@ import {nozzleExamples} from './nozzle-book.js?v=20261206-converging-outlet';
 import {nozzleFlowRegimes} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 // Filtering after numbering preserves existing analytical example references.
 const supported={
+ cone:new Set(['10-1','cone-ai-example']),
  'heat-friction':new Set(['shapiro-8-9','heated-ai-sub-flux','heated-ai-sup-flux','heated-ai-sup-wall']),
  rayleigh:new Set(['4-1','4-2','4-3','4-5','4-8','ai-rayleigh-heating']),
  fanno:new Set(['5-1','5-2','5-7','ai-fanno-friction']),
@@ -62,3 +63,5 @@ export const heatedAIExamples=[
  {value:'heated-ai-sup-flux',label:'Supersonic · Uniform heat flux',note:'Air enters at M₁ = 2, p₁ = 100 kPa and T₁ = 300 K. The duct friction parameter is 0.05 and heat addition is 20 kJ/kg.',inputs:{...ductBase,heatedDuctModel:'Uniform heat flux',heatedFluxInput:'Total heat per unit mass',heatedTotalHeat:20,heatedFrictionInput:'Friction parameter',heatedFrictionParameter:.05,M1:2}},
  {value:'heated-ai-sup-wall',label:'Supersonic · Constant wall temperature',note:'Air enters at M₁ = 2, p₁ = 100 kPa and T₁ = 300 K. The wall-to-inlet stagnation temperature ratio is 2 and the friction parameter is 0.05.',inputs:{...ductBase,heatedDuctModel:'Constant wall temperature',heatedWallInput:'Wall temperature ratio',heatedWallRatio:2,heatedFrictionInput:'Friction parameter',heatedFrictionParameter:.05,M1:2}},
 ];
+
+export const coneAIExample={value:'cone-ai-example',label:'AI Example · Axisymmetric similarity',numbered:false,aiBenchmark:true,note:'Air at Mach 3 and a 15° cone half-angle. Compare the angular Mach and pressure field with the numerical Taylor–Maccoll reference.',inputs:{bodyGeometry:'Cone',fluid:'Air',gamma:1.4,R:287,M:3,thetaCone:15,p1:100,T1:300,inletPressureType:'Static pressure',temperatureInput:'Static temperature'}};
