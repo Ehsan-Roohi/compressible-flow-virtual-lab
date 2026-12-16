@@ -4,7 +4,7 @@ import * as p from './physics.js';
 import {ductInputs,fannoInletMachModes} from './duct-input.js';
 import {rayleighHeatFromInput} from './rayleigh-input.js';
 import {ductProfile} from './duct-contours.js';
-import {ductNeuralContext,independentDuctExperiment,forwardDuct} from './ai-surrogates.js?v=20261216-independent-duct';
+import {ductNeuralContext,independentDuctExperiment,forwardDuct} from './ai-surrogates.js?v=20261217-neural-independent';
 const G=1.4,R=287,CP=G*R/(G-1);
 const assert=(ok,msg)=>{if(!ok)throw Error(msg);};
 const wait=()=>new Promise(resolve=>setTimeout(resolve,0));

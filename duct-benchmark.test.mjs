@@ -54,5 +54,5 @@ test('Deterministic batch generation, matching resolutions, accepted count, fini
 });
 test('Neural-only duct view bypasses the classical calculation worker',()=>{
  const app=fs.readFileSync(new URL('./app.js',import.meta.url),'utf8');
- assert.match(app,/if\(aiView\.mode\(id\)==='neural'&&\['rayleigh','fanno'\]\.includes\(id\)\)\{[\s\S]*?aiView\.render\(\);\s*return;\s*\}[\s\S]*?worker\.postMessage/);
+ assert.match(app,/if\(aiView\.mode\(id\)==='neural'&&aiLabs\.includes\(id\)\)\{[\s\S]*?aiView\.render\(\);[\s\S]*?return;\s*\}[\s\S]*?worker\.postMessage/);
 });

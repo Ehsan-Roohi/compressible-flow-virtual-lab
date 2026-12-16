@@ -2,7 +2,7 @@
 // neural series is built from learned values or their physical reconstruction.
 import * as p from './physics.js';
 import {colors} from './graphics.js?v=20261215-expansion-neural';
-import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261216-independent-duct';
+import {forwardDuct,inverseOblique} from './ai-surrogates.js?v=20261217-neural-independent';
 import {tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
 import {neuralProperties} from './ai-field.js?v=20261216-cone-boundary';
 const dimAxes=Object.fromEntries(Object.entries(neuralProperties).map(([k,v])=>[k,{label:v.label,axis:v.symbol+(v.unit?' ('+v.unit+')':'')}]));
@@ -53,10 +53,10 @@ export function aiPlotFamilies(d,exp,models){
   add('profile','Axial flow profiles',{x:position,...dimAxes,entropy},axial(r.longitudinal),axial(pr.samples),'x','pressure',pr.note,true);
   add('entropy','Temperature–entropy diagram',{entropy,temperature:dimAxes.temperature},axial(r.longitudinal),axial(pr.samples),'entropy','temperature','Entropy change is relative to the inlet state.',true);
  }else if(id==='cone'&&pr.kind==='cone'){
-  const rows=h=>h.map(z=>({theta:p.deg(z.theta),M:z.M,p:z.p,T:z.T,rho:z.rho})).reverse();
+  const rows=h=>(h??[]).map(z=>({theta:p.deg(z.theta),M:z.M,p:z.p,T:z.T,rho:z.rho})).reverse();
   add('cone','Angular similarity profiles',{theta:axis('Polar angle','Polar angle θ (°)'),M:axis('Mach number','M'),p:axis('Static pressure ratio','p/p∞'),T:axis('Static temperature ratio','T/T∞'),rho:axis('Density ratio','ρ/ρ∞')},rows(r.history),rows(pr.scene.history),'theta','M','Conical similarity field between cone surface and attached shock.');
  }else if(pr.kind==='expansion'){
-  const rows=samples=>{const a=samples[0].state;return samples.map(z=>({theta:-p.deg(z.omega),...srow(z.state),
+  const rows=samples=>{if(!samples?.length)return [];const a=samples[0].state;return samples.map(z=>({theta:-p.deg(z.omega),...srow(z.state),
    pressureRatio:z.state.p/a.p,temperatureRatio:z.state.T/a.T,densityRatio:z.state.rho/a.rho,speedRatio:z.state.u/a.u,
    pressureRecovery:z.state.p0/a.p0,nu:p.deg(p.prandtlMeyer(z.state.M,g)),mu:p.deg(Math.asin(1/z.state.M))}));};
   const axes={theta:axis('Flow direction','Flow direction θ (°)'),pressureRatio:axis('Static-pressure ratio','p/p₁'),
@@ -65,30 +65,30 @@ export function aiPlotFamilies(d,exp,models){
    nu:axis('Prandtl–Meyer angle','ν (°)'),mu:axis('Mach angle','μ (°)')};
   add('expansion','Centered expansion',axes,rows(exp.refSamples),rows(pr.samples),'pressureRatio','theta','State along the reconstructed expansion fan.');
  }else if(id==='wall'||id==='oblique'){
-  const M=x.M1,T=x.T1,P=x.p1*1000,lim=p.shockLimit(M,g),branch=x.branch==='strong'?'strong':'weak';
+  const inlet=pr.stations?.[0]?.state,M=inlet?.M??x.M1,T=inlet?.T??x.T1,P=inlet?.p??x.p1*1000,lim=p.shockLimit(M,g),branch=x.branch==='strong'?'strong':'weak';
   const axes={theta:axis('Flow turn','Flow turn θ (°)'),beta:axis('Wave angle','β (°)'),...dimAxes,
    pressureRatio:axis('Static-pressure ratio','p₂/p₁'),temperatureRatio:axis('Static-temperature ratio','T₂/T₁'),densityRatio:axis('Density ratio','ρ₂/ρ₁'),pressureRecovery:axis('Stagnation-pressure recovery','p₀₂/p₀₁'),speedRatio:axis('Speed ratio','u₂/u₁')};
   if(exp.modelKey==='Oblique inverse'){
    const ts=p.linspace(.02,.96,151);
    const neural=ts.map(t=>shockState(M,T,P,inverseOblique(M,t,models)[branch==='strong'?1:0],lim.theta*t));
-   const reference=ts.map(t=>shockState(M,T,P,p.obliqueShock(M,lim.theta*t,g,branch).beta,lim.theta*t));
+   const reference=d.neuralOnly?[]:ts.map(t=>shockState(M,T,P,p.obliqueShock(M,lim.theta*t,g,branch).beta,lim.theta*t));
    add('branch','Selected shock branch',axes,reference,neural,'theta','beta','Both curves use the selected shock branch within the inverse network’s trained turn range.');
   }
-  const [ref,ai]=exp.chart.series;
-  const rows=s=>s.points.map(([beta,theta])=>shockState(M,T,P,p.rad(beta),p.rad(theta))).filter(z=>Object.values(z).every(Number.isFinite));
+  const ref=exp.chart?.series.find(s=>s.name==='Analytical reference'),ai=exp.chart?.series.find(s=>s.name==='Neural surrogate');
+  const rows=s=>(s?.points??[]).map(([beta,theta])=>shockState(M,T,P,p.rad(beta),p.rad(theta))).filter(z=>Object.values(z).every(Number.isFinite));
   add('manifold','Shock-angle / deflection relations',axes,rows(ref),rows(ai),'beta','theta','Direct learned manifold at fixed inlet Mach, including both attached-shock branches.');
  }else if(id==='nozzle'&&pr.kind==='nozzle'){
-  const rows=a=>axial(a.points.map(z=>({x:z.x,area:z.area,massFlow:z.massFlow,state:p.state(z.M,z.T,z.P,g,R)})));
+  const rows=a=>axial((a?.points??[]).map(z=>({x:z.x,area:z.area,massFlow:z.massFlow,state:p.state(z.M,z.T,z.P,g,R)})));
   const axes={x:position,...dimAxes,entropy,area:axis('Cross-sectional area','A (cm²)'),mass:axis('Mass flow rate','ṁ (kg/s)')};
   add('profile','Axial flow profiles',axes,rows(r),rows(pr.nozzle),'x','pressure','Profiles reconstructed at each method’s shock section. The normal-shock jump is retained.');
-  if(exp.chart.xlabel.includes('Shock section')){
+  if(exp.chart?.xlabel.includes('Shock section')){
    add('shock','Internal-shock pressure manifold',{section:axis('Shock section','Aₛ/Aₜ'),back:axis('Back-pressure ratio','pᵦ/p₀')},
-    ...exp.chart.series.map(s=>s.points.map(([section,back])=>({section,back}))),'section','back','Learned inverse pressure relation.');
+    ...['Analytical reference','Neural surrogate'].map(name=>(exp.chart.series.find(s=>s.name===name)?.points??[]).map(([section,back])=>({section,back}))),'section','back','Learned inverse pressure relation.');
   }
  }else if(id==='tube'&&pr.kind==='tube'){
-  const ref=r.incident??r,reference=tubePrediction(ref,x,ref.u,R);
-  if(reference.kind==='tube'){
-   const left=Math.min(reference.left,pr.left),right=Math.max(reference.right,pr.right);
+  const ref=r.incident??r,reference=d.neuralOnly?null:tubePrediction(ref,x,ref.u,R);
+  if(d.neuralOnly||reference.kind==='tube'){
+   const left=Math.min(reference?.left??pr.left,pr.left),right=Math.max(reference?.right??pr.right,pr.right);
    add('initial','Initial-wave similarity profiles',{x:axis('Similarity coordinate x/t','x/t (m/s)'),...dimAxes},
     tubeRows(reference,left,right),tubeRows(pr,left,right),'x','pressure','Initial waves only, before wall interaction. Finite-tube reflections are not predicted by the network.');
   }

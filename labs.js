@@ -648,6 +648,13 @@ export function calculate(id,x,publishedPressure){
    wedgeShock.M=Math.max(min,Math.min(max,wedgeShock.M));
   x={...x,M:wedgeShock.M};
  }
+ // The inlet Mach is unknown in this expansion inverse. Convert prescribed
+ // stagnation quantities at the *solved* inlet Mach, not a stale UI value.
+ if(!x._stateInputsResolved&&(id==='expansion'||id==='wall'&&x.wallShape==='Expansion corner')&&
+    x.expansionCornerInput===expansionCornerInputs.upstream&&
+    (x.inletPressureType==='Stagnation pressure'||x.temperatureInput==='Stagnation temperature')){
+  x={...x,M1:expansionFromInputs(x,x.gamma??1.4).M1};
+ }
  x=normalizeStateInputs(id,id==='nozzle'?resolveNozzleCase(x):x);
  if(id==='foundations'&&x.calculatorMode&&x.calculatorMode!==calculatorModes.isentropic)
   return calculateAppendix(x,gasInfo(x));

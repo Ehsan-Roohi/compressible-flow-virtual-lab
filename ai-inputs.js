@@ -2,9 +2,10 @@
 // Numerical bounds and physical admissibility are still checked by inference.
 import * as p from './physics.js';
 import {aiExampleAllowed,aiNozzleExample} from './ai-examples.js?v=20261216-cone-boundary';
-import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleBackPressureBranches,absoluteNozzleBackPressure} from './nozzle-back-pressure.js';
+import {nozzleBackPressureInputs,nozzleFlowRegimes,nozzleBackPressureBranches} from './nozzle-back-pressure.js';
 import {fannoInletMachModes} from './duct-input.js';
-import {tubeModes,resolveTubeInputs} from './tube-input.js';
+import {tubeModes} from './tube-input.js';
+import {neuralNozzleInputs,neuralTubeInputs} from './neural-inputs.js?v=20261217-neural-independent';
 
 const regimes=[nozzleFlowRegimes.internalShock,nozzleFlowRegimes.knownShock];
 const pressureInputs=[nozzleBackPressureInputs.ratio,nozzleBackPressureInputs.absolute,nozzleBackPressureInputs.regime];
@@ -88,16 +89,38 @@ function nozzleOutsideBand(x){
    }
    return false;
   }
-  const ratio=x.nozzleBackPressureInput===nozzleBackPressureInputs.absolute?
-   absoluteNozzleBackPressure({...x,gamma:1.4,R:287,nozzleBackPressureBranch:nozzleBackPressureBranches.choked}).backRatio:x.backRatio;
+  const ratio=neuralNozzleInputs(x).pb;
   return !(ratio>=min&&ratio<=max);
  }catch{return true;}
 }
 function tubeOutsideBand(x){
  try{
-  const resolved=resolveTubeInputs({...x,gamma:1.4,R:287,fluid:'Air',driverGas:'Same as driven gas',driverGamma:1.4,driverR:287});
-  const ratio=resolved.p4/resolved.p1,tr=resolved.T4/resolved.T1;
-  return !(ratio>=1.5&&ratio<=300&&tr>=.5&&tr<=2);
+  const resolved=neuralTubeInputs({...x,gamma:1.4,R:287,fluid:'Air',driverGas:'Same as driven gas',driverGamma:1.4,driverR:287,tubeSolutionMethod:'Nonlinear'});
+  const tr=resolved.T4/resolved.T1;
+  if(!(tr>=.5&&tr<=2))return true;
+  // Unknown chamber ratio is checked by the learned inversion, not by solving
+  // the exact inverse before presenting the neural view.
+  const mode=x.tubeInput??'Chamber pressures';
+  if(!['Chamber pressures','Initial pressure ratio p₄/p₁'].includes(mode)){
+   // Evaluate physical compatibility only at the two training-domain
+   // endpoints, without solving for the unknown initial pressure ratio.
+   const G=1.4,a1=Math.sqrt(G*287*resolved.T1),a4=Math.sqrt(G*287*resolved.T4),V=x.tubeInitialVelocity??0;
+   let target=x.shockRatio;
+   if(mode==='Incident shock speed'){
+    const M=(x.tubeShockSpeed-V)/a1;if(!(M>1))return true;
+    target=1+2*G/(G+1)*(M*M-1);
+   }else if(mode==='Induced gas speed'){
+    if(!(x.inducedSpeed>V))return true;
+    const z=(G+1)*(x.inducedSpeed-V)/(4*a1),M=z+Math.hypot(1,z);
+    target=1+2*G/(G+1)*(M*M-1);
+   }
+   if(!(target>1&&target<300))return true;
+   const M=Math.sqrt(1+(G+1)/(2*G)*(target-1)),u=M*a1*(1-1/p.normalShock(M,G).rho);
+   const at=q=>2*a4/(G-1)*(1-(target/q)**((G-1)/(2*G)));
+   return u<at(1.5)-1e-8||u>at(300)+1e-8;
+  }
+  const ratio=mode==='Chamber pressures'?resolved.p4/resolved.p1:x.driverRatio;
+  return !(ratio>=1.5&&ratio<=300);
  }catch{return true;}
 }
 const needsNewAIProblem=(id,x,entering)=>unsupportedType(id,x)||(entering&&(id==='nozzle'&&nozzleOutsideBand(x)||id==='tube'&&tubeOutsideBand(x)));

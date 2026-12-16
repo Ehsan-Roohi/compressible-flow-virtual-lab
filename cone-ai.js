@@ -46,19 +46,19 @@ export function coneNeuralProfile(x,models,mlp){
 }
 export function coneNeuralExperiment(d,models,mlp){
  const x=d.inputs,pr=coneNeuralProfile(x,models,mlp),r=d.result;
- assert(r.status==='ok'&&r.history?.length,'The numerical reference has no attached cone solution; use Analytical to inspect the physical limit.');
- const ai=pr.scene,refShock=p.normalShock(x.M*Math.sin(r.beta),G),aiShock=p.normalShock(x.M*Math.sin(ai.beta),G);
+ assert(!r||r.status==='ok'&&r.history?.length,'The numerical reference has no attached cone solution; use Analytical to inspect the physical limit.');
+ const ai=pr.scene,refShock=r?p.normalShock(x.M*Math.sin(r.beta),G):null,aiShock=p.normalShock(x.M*Math.sin(ai.beta),G);
  const val=(label,exact,ai,unit='')=>({label,exact,ai,unit});
- const rows=[val('Conical shock angle β',p.deg(r.beta),p.deg(ai.beta),'°'),val('Flow deflection across shock δ',p.deg(p.turnAngle(x.M,r.beta,G)),p.deg(p.turnAngle(x.M,ai.beta,G)),'°')];
- for(const [name,ref,z] of [['Behind shock',r.history[0],ai.history[0]],['Cone surface',r.surface,ai.surface]]){
-  const a=p.state(ref.M,ref.T*x.T1,ref.p*x.p1*1000,G,R),b=p.state(z.M,z.T*x.T1,z.p*x.p1*1000,G,R);
+ const rows=[val('Conical shock angle β',r?p.deg(r.beta):null,p.deg(ai.beta),'°'),val('Flow deflection across shock δ',r?p.deg(p.turnAngle(x.M,r.beta,G)):null,p.deg(p.turnAngle(x.M,ai.beta,G)),'°')];
+ for(const [name,ref,z] of [['Behind shock',r?.history?.[0],ai.history[0]],['Cone surface',r?.surface,ai.surface]]){
+  const a=ref?p.state(ref.M,ref.T*x.T1,ref.p*x.p1*1000,G,R):null,b=p.state(z.M,z.T*x.T1,z.p*x.p1*1000,G,R);
   for(const [label,k,u,s] of [['Mach number','M','',1],['Static pressure','p','kPa',1000],['Static temperature','T','K',1],['Density','rho','kg/m³',1],['Flow speed','u','m/s',1],['Stagnation pressure','p0','kPa',1000]])
-   rows.push(val(name+' · '+label,a[k]/s,b[k]/s,u));
+   rows.push(val(name+' · '+label,a?a[k]/s:null,b[k]/s,u));
  }
  for(const [label,k] of [['Pressure ratio','p'],['Temperature ratio','T'],['Density ratio','rho']]){
-  rows.push(val(label+' · shock',refShock[k],aiShock[k]),val(label+' · cone surface',r.surface[k],ai.surface[k]));
+  rows.push(val(label+' · shock',refShock?.[k]??null,aiShock[k]),val(label+' · cone surface',r?.surface?.[k]??null,ai.surface[k]));
  }
- rows.push(val('Stagnation-pressure ratio',refShock.p0,aiShock.p0));
+ rows.push(val('Stagnation-pressure ratio',refShock?.p0??null,aiShock.p0));
  const residuals=[{label:'Radial ODE residual (max)',value:pr.radialResidual},{label:'Polar ODE residual (max)',value:pr.angularResidual},{label:'Surface tangency residual (imposed)',value:Math.abs(ai.surface.vt)}];
  return {title:'Axisymmetric cone · neural angular field',task:'Forward',modelKey:'Cone field',metrics:models['cone-field'].metrics,shockMetrics:models['cone-shock'].metrics,
   rows,inputs:[val('Freestream Mach M∞',x.M,x.M),val('Cone half-angle θc',x.thetaCone,x.thetaCone,'°')],prediction:pr,residuals,

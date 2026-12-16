@@ -1,12 +1,13 @@
 import {guideHref} from './guide-routing.js?v=20261216-cone-boundary';
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {runDuctBatch,batchCSV} from './duct-benchmark.js?v=20261216-independent-duct';
-import {benchmarkComparison} from './ai-benchmark.js?v=20261216-independent-duct';
-import {aiLabs,loadAIModels,aiExperiment,independentDuctExperiment} from './ai-surrogates.js?v=20261216-independent-duct';
+import {runFlowBatch,flowBatchCSV,flowBatchKind,flowBatchNotes} from './flow-benchmark.js?v=20261217-neural-independent';
+import {runDuctBatch,batchCSV} from './duct-benchmark.js?v=20261217-neural-independent';
+import {benchmarkComparison} from './ai-benchmark.js?v=20261217-neural-independent';
+import {aiLabs,loadAIModels,aiExperiment,independentExperiment} from './ai-surrogates.js?v=20261217-neural-independent';
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
 import {neuralProperties,coneNeuralProperties,renderNeuralField} from './ai-field.js?v=20261216-cone-boundary';
-import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261216-independent-duct';
+import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261217-neural-independent';
 import {comparisonRows} from './ai-comparison.js?v=20261216-heated-ai';
 import {chartSVG} from './graphics.js?v=20261215-expansion-neural';
 const names={cone:'Conical flow','heat-friction':'Heat transfer + wall friction',rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
@@ -210,39 +211,43 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
    rows.map(r=>'<tr><th scope="row">'+esc(r.label)+(unit(r.unit)?' <small>'+esc(unit(r.unit))+'</small>':'')+'</th><td>'+esc(display(r.ai,r.unit))+'</td></tr>').join('')+'</tbody></table>'+
    (compactNeuralView(id)?'<p class="ai-note">'+esc(id==='cone'?'Two networks predict the shock angle and angular velocity field. Other properties follow from physical relations.':id==='heat-friction'?'The network predicts local Mach. Other properties are reconstructed from mass conservation, energy and perfect-gas relations.':id==='rayleigh'?rayleighOutputNote(exp):id==='fanno'?fannoOutputNote(exp):id==='tube'?tubeOutputNote(exp):id==='nozzle'?nozzleOutputNote(exp):exp.modelKey==='Expansion inverse'?(exp.task==='Inverse'?'Only the unknown Mach is predicted by the inverse network; other properties follow from isentropic relations.':'The turn angle is inferred from the learned Mach relation; other properties follow from isentropic relations.'):obliqueOutputNote(exp))+'</p>':'');
  }
- function renderBatchControls(id,models){
+ function renderBatchControls(id,models,rawInputs){
+  const duct=['rayleigh','fanno'].includes(id),kind=flowBatchKind(id,rawInputs),numerical=['heat-friction','cone'].includes(id)?'Numerical':'Analytical';
   const section=document.createElement('details');section.className='ai-batch ai-note';
-  section.innerHTML='<summary>Batch Benchmark</summary><div class="ai-controls"><label>Number of cases<select id="aiBatchCount"><option>100</option><option selected>1000</option><option>10000</option></select></label><label>Benchmark scope<select id="aiBatchScope"><option value="core">Solver only · endpoints</option><option value="full">Full solution · 121 axial points</option></select></label></div><p>Fixed reproducible dataset · both Mach branches · independent solutions from identical inputs.</p><div class="ai-batch-buttons"><button type="button" class="text-btn" id="aiBatchRun">Run batch</button><button type="button" class="text-btn" id="aiBatchCancel" hidden>Cancel</button><button type="button" class="text-btn" id="aiBatchCSV" hidden>Export CSV ↓</button></div><p id="aiBatchStatus" role="status" aria-live="polite"></p><div id="aiBatchResult"></div>';
+  section.innerHTML='<summary>Batch Benchmark</summary><div class="ai-controls"><label>Number of cases<select id="aiBatchCount"><option'+(kind==='cone'?' selected':'')+'>100</option><option'+(kind==='cone'?'':' selected')+'>1000</option>'+(kind==='cone'?'':'<option>10000</option>')+'</select></label><label>Benchmark scope'+(duct?'<select id="aiBatchScope"><option value="core">Solver only · endpoints</option><option value="full">Full solution · 121 axial points</option></select>':'<span>Full model solution</span>')+'</label></div><p>Fixed reproducible dataset · '+esc(duct?'both Mach branches · independent solutions from identical inputs.':flowBatchNotes[kind])+'</p><div class="ai-batch-buttons"><button type="button" class="text-btn" id="aiBatchRun">Run batch</button><button type="button" class="text-btn" id="aiBatchCancel" hidden>Cancel</button><button type="button" class="text-btn" id="aiBatchCSV" hidden>Export CSV ↓</button></div><p id="aiBatchStatus" role="status" aria-live="polite"></p><div id="aiBatchResult"></div>';
   regionPanel.append(section);
   const q=key=>section.querySelector('#aiBatch'+key),run=q('Run'),cancel=q('Cancel'),csv=q('CSV'),out=q('Result'),status=q('Status');
   let stopped=false,report=null;
   cancel.onclick=()=>{stopped=true;status.textContent='Cancelling…';};
   csv.onclick=()=>{
    if(!report)return;
-   const url=URL.createObjectURL(new Blob([batchCSV(report)],{type:'text/csv;charset=utf-8'}));
-   const a=document.createElement('a');a.href=url;a.download=id+'-batch-'+report.count+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+   const url=URL.createObjectURL(new Blob([duct?batchCSV(report):flowBatchCSV(report)],{type:'text/csv;charset=utf-8'}));
+   const a=document.createElement('a');a.href=url;a.download=kind+'-batch-'+report.count+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   run.onclick=async()=>{
    stopped=false;report=null;run.disabled=true;cancel.hidden=false;csv.hidden=true;out.replaceChildren();
-   const token=generation,count=Number(q('Count').value),profile=q('Scope').value==='full';
-   q('Count').disabled=q('Scope').disabled=true;
+   const single=regionPanel.querySelector('#computationBenchmark');if(single)single.disabled=true;
+   const token=generation,count=Number(q('Count').value),profile=q('Scope')?.value==='full';
+   q('Count').disabled=true;if(q('Scope'))q('Scope').disabled=true;
    const cancelled=()=>stopped||token!==generation||!section.isConnected;
    try{
-    report=await runDuctBatch(id,models,{count,profile,cancelled,onProgress:(n,total)=>{if(!cancelled())status.textContent='Solved '+n+' / '+total+' cases';}});
+    const options={count,profile,cancelled,onProgress:(n,total)=>{if(!cancelled())status.textContent='Solved '+n+' / '+total+' cases';}};
+    report=duct?await runDuctBatch(id,models,options):await runFlowBatch(id,rawInputs,models,options);
     if(cancelled())return;
     status.textContent='Completed · '+report.comparable+' / '+report.count+' paired results · seed '+report.seed;
     const time=x=>x>0?fmt(x)+' ms':'below timer resolution',speed=report.speedup===null?'—':fmt(report.speedup)+'×';
     const accepted=report.classicalAccepted===report.count&&report.neuralAccepted===report.count;
-    const metrics=[['Accepted cases',report.classicalAccepted,report.neuralAccepted],['Total computation time',time(report.classicalMs),time(report.neuralMs)],['Mean time / attempted case',time(report.classicalMs/report.count),time(report.neuralMs/report.count)],['Accepted cases / second',report.classicalMs>0?fmt(1000*report.classicalAccepted/report.classicalMs):'—',report.neuralMs>0?fmt(1000*report.neuralAccepted/report.neuralMs):'—'],['Maximum relative conservation residual',fmt(report.maxClassicalClosure),fmt(report.maxNeuralClosure)]];
+    const metrics=[['Accepted cases',report.classicalAccepted,report.neuralAccepted],['Total computation time',time(report.classicalMs),time(report.neuralMs)],['Mean time / attempted case',time(report.classicalMs/report.count),time(report.neuralMs/report.count)],['Accepted cases / second',report.classicalMs>0?fmt(1000*report.classicalAccepted/report.classicalMs):'—',report.neuralMs>0?fmt(1000*report.neuralAccepted/report.neuralMs):'—'],[report.closureLabel??'Maximum relative conservation residual',fmt(report.maxClassicalClosure),fmt(report.maxNeuralClosure)]];
     const pct=v=>v===null?'—':fmt(v*100)+'%';
-    const labels={M:'Mach number',p:'Static pressure',T:'Static temperature',rho:'Density',u:'Flow speed',p0:'Stagnation pressure',T0:'Stagnation temperature'};
+    const labels=report.labels??{M:'Mach number',p:'Static pressure',T:'Static temperature',rho:'Density',u:'Flow speed',p0:'Stagnation pressure',T0:'Stagnation temperature'};
     const table=(heading,rows)=>'<div class="region-table-scroll"><table class="region-table ai-table"><thead><tr>'+heading.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((v,i)=>i?'<td>'+esc(v)+'</td>':'<th scope="row">'+esc(v)+'</th>').join('')+'</tr>').join('')+'</tbody></table></div>';
-    out.innerHTML=table(['Metric','Analytical','Neural / hybrid'],metrics)+'<p>Analytical / neural: '+esc(accepted?speed:'— (different accepted counts)')+'</p>'+table(['Outlet property','Mean relative error','Maximum relative error'],Object.entries(report.error).map(([k,e])=>[labels[k],pct(e.mean),pct(e.max)]))+
+    out.innerHTML=table(['Metric',numerical,'Neural / hybrid'],metrics)+'<p>'+numerical+' / neural: '+esc(accepted?speed:'— (different accepted counts)')+'</p>'+table([duct?'Outlet property':kind==='cone'?'Cone surface / shock property':kind==='tube'?'Region 2 / wave property':'Computed property','Mean relative error','Maximum relative error'],Object.entries(report.error).map(([k,e])=>[labels[k],pct(e.mean),pct(e.max)]))+
      (profile?'<p>Maximum relative Mach error over 121 points: '+esc(pct(report.fieldMachMax))+'</p>':'')+
+     (Number.isFinite(report.odeResidual)?'<p>Maximum neural Taylor–Maccoll ODE residual: '+esc(fmt(report.odeResidual))+'</p>':'')+
      '<p>Times exclude model loading, dataset generation, drawing, CSV and error aggregation. Both methods run independently. Failed cases are counted; error metrics use paired accepted cases only.</p>';
     csv.hidden=false;
    }catch(e){if(section.isConnected)status.textContent=e.message;}
-   finally{if(section.isConnected){run.disabled=false;cancel.hidden=true;q('Count').disabled=q('Scope').disabled=false;}}
+   finally{if(section.isConnected){run.disabled=false;cancel.hidden=true;q('Count').disabled=false;if(q('Scope'))q('Scope').disabled=false;if(single?.isConnected)single.disabled=false;}}
   };
  }
  function renderComparisonDetails(id,d,exp,models,rawInputs,task){
@@ -258,6 +263,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
   const btn=controls.querySelector('button'),output=controls.querySelector('p');
   btn.addEventListener('click',async()=>{
    btn.disabled=true;output.textContent='Measuring local computation time…';
+   const batch=regionPanel.querySelector('#aiBatchRun');if(batch)batch.disabled=true;
    const generationAtStart=generation;
    try{
     const t=await benchmarkComparison(d,models,{task,rawInputs,cancelled:()=>generation!==generationAtStart||!btn.isConnected});
@@ -265,9 +271,9 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
     const time=v=>v>0?fmt(v)+' ms':'below timer resolution';
     output.textContent=t.referenceLabel+': '+time(t.numericalMs)+' · Neural / hybrid: '+time(t.neuralMs)+' · '+t.referenceLabel+' / neural: '+(t.speedup===null?'—':fmt(t.speedup)+'×')+'. Median of '+t.repeats+' warm runs. '+t.scope;
    }catch(e){if(btn.isConnected)output.textContent='Benchmark unavailable: '+e.message;}
-   finally{if(btn.isConnected)btn.disabled=false;}
+   finally{if(btn.isConnected){btn.disabled=false;if(batch?.isConnected)batch.disabled=false;}}
   });
-  if(['rayleigh','fanno'].includes(id)&&(!task||task==='inverse'))renderBatchControls(id,models);
+  if(!['rayleigh','fanno'].includes(id)||!task||task==='inverse')renderBatchControls(id,models,rawInputs);
  }
  function renderBottomPlots(id,d,exp,models,compare){
   if(!plotPanel)return;
@@ -319,7 +325,7 @@ export function createAIView({getLab,getCurrent,getRawInputs,getGuideInputs,unit
   if(!d||d.id!==id)return;
   try{
    const models=await loadAIModels(id);if(token!==generation)return;
-   const exp=d.neuralOnly?independentDuctExperiment(id,rawInputs,models,{task:tasks.get(id),charts:false}):aiExperiment(d,models,{task:tasks.get(id),rawInputs,charts:!["rayleigh","fanno"].includes(id)});
+   const exp=d.neuralOnly?independentExperiment(id,rawInputs,models,{task:tasks.get(id),charts:!['rayleigh','fanno'].includes(id)}):aiExperiment(d,models,{task:tasks.get(id),rawInputs,charts:false});
    if(token!==generation)return;
    const compare=selected==='compare',compactView=compactNeuralView(id),compact=compare||compactView;
    panel.innerHTML=(compact?'':'<p class="ai-note">Shared inputs · '+esc(exp.bounds.replace(/(?:; |, )γ = 1\.4(?=;|\.)/g,''))+'</p>')+

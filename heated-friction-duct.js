@@ -161,7 +161,7 @@ const tableProperties = [
  ['Stagnation temperature','K',s=>s.T0],
 ];
 
-export function solveHeatedFrictionDuct(id, x) {
+export function solveHeatedFrictionDuct(id, x, {computeOnly=false}={}) {
  const gas = gasInfo(x), {gamma, R, cp} = gas;
  positive(x.M1, 'Inlet Mach');
  const iso = isentropic(x.M1,gamma);
@@ -197,6 +197,7 @@ export function solveHeatedFrictionDuct(id, x) {
   referenceTable:{title:'Duct station properties',columns:stations.map(s=>s.name),
    rows:tableProperties.map(([label,unit,get])=>({label:unit?`${label} (${unit})`:label,values:stations.map(s=>get(s.state))}))},
  };
+ if(computeOnly)return {id,inputs:x,gas,result};
  const plots = ductLongitudinalPlots('heated-friction',result);
  result.plots = plots;
  const rows = [
