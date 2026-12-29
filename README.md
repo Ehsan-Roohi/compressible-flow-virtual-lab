@@ -89,3 +89,12 @@ The Fanno menu contains Single duct and Nozzle + Fanno duct. The latter combines
 
 
 Fanno pressure playback is bounded to the resolved internal-shock interval (duct-exit/friction-choked limit to sonic throat). Long ducts without this shock branch use only their resolved subsonic interval. Degenerate intervals disable playback; numeric pressure entry is clamped before sending a frame to the worker. Fixed no-shock presets remain separate. All duct and corner contours and their legends now share a saturated blue-to-red rainbow palette.
+
+
+## Interactive cone view
+
+The Cone geometry in the Wedge & Cone Lab now includes a separate **3D cone & shock** panel. Drag or use arrow controls to rotate, adjust zoom, show/hide the shock and streamlines, choose an axial cutaway or side view, and move the angular probe from the cone surface to the shock. The panel updates with the existing analytical inputs and hides when the result is pending, invalid, detached, or belongs to another geometry. Existing 2D figures, plots and their exports remain available.
+
+The SVG renderer revolves the accepted zero-incidence Taylor–Maccoll solution. Streamlines integrate the meridional velocity field with RK4 after the shock and are straight in the upstream flow. Geometry is normalized to an arbitrary axial display length; finite-base and wake effects are excluded. This is a desktop/touch 3D view, without a headset or multiplayer mode. The local probe reports interpolated dimensionless M, p/p∞ and T/T∞. No runtime library or CDN was added.
+
+Validation: `npm test` passed 692 tests, including streamline direction, refinement, physical bounds and invalid-state tests. DOM event checks covered rotation/reset, display toggles, cutaway, surface probe, updated inputs and cleanup. An SVG render was inspected. Full browser layout and physical touch-device checks remain pending because the available browser could not access the local HTTP preview.
