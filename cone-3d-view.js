@@ -2,10 +2,10 @@ import {validCone3D,cone3DGeometry,coneSample,projectConePoint,revolvePoint} fro
 const degrees=x=>x*180/Math.PI;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 export function createCone3DView(anchor){
- const panel=document.createElement('section');
+ const panel=document.createElement('details');
  panel.id='cone3DPanel';panel.className='card cone-3d';panel.hidden=true;
  panel.setAttribute('aria-labelledby','cone3DTitle');
- panel.innerHTML=`<div class="card-head"><h2 id="cone3DTitle">3D cone &amp; shock</h2><button type="button" data-action="reset">Reset view</button></div>
+ panel.innerHTML=`<summary id="cone3DTitle">3D cone &amp; shock <span>Optional geometry view</span></summary><div class="cone-3d-content"><div class="card-head"><h2>3D cone &amp; shock</h2><button type="button" data-action="reset">Reset view</button></div>
  <p class="cone-3d-caption"></p>
  <div class="cone-3d-controls">
   <label><input type="checkbox" data-option="shock" checked>Shock surface</label>
@@ -23,13 +23,13 @@ export function createCone3DView(anchor){
  <p class="cone-3d-readout" aria-live="polite"></p>
  <div class="cone-3d-legend"><span style="--key:#718a88">Cone</span><span style="--key:#152a2c">Shock</span><span style="--key:#087c87">Flow direction</span><span style="--key:#b35f00">Probe angle</span></div>
  <p id="cone3DHelp" class="cone-3d-note">Drag horizontally to rotate. Use the arrow buttons or focus the view and press arrow keys; + / − zoom, Home resets. Change Mach number or cone half-angle in Inputs to update this view and the property plots.</p>
- <p class="cone-3d-note">Axisymmetric Taylor–Maccoll solution at zero incidence. Streamlines follow the computed velocity field. The model ends at an arbitrary display plane; base flow and wake are not calculated.</p>`;
+ <p class="cone-3d-note">Axisymmetric Taylor–Maccoll solution at zero incidence. Streamlines follow the computed velocity field. The model ends at an arbitrary display plane; base flow and wake are not calculated.</p></div>`;
  anchor.insertAdjacentElement('afterend',panel);
  const viewport=panel.querySelector('.cone-3d-viewport'),caption=panel.querySelector('.cone-3d-caption'),readout=panel.querySelector('.cone-3d-readout');
  let solution=null,settings={shock:true,streamlines:true,section:false},camera={yaw:-.45,pitch:.3,zoom:1},geometry=[],frame=0,probe=.5,drag=null;
  const coord=p=>p.slice(0,2).map(v=>v.toFixed(2)).join(',');
  function draw(){
-  frame=0;if(!solution||panel.hidden)return;
+  frame=0;if(!solution||panel.hidden||!panel.open)return;
   const extent=Math.max(.65,Math.tan(solution.beta)),project=p=>projectConePoint(p,camera,extent);
   const theta=solution.thetaCone+probe*(solution.beta-solution.thetaCone),sample=coneSample(solution,theta);
   const ray={kind:'probe',points:[[0,0,0],revolvePoint([1,Math.tan(theta)],0)]};
@@ -55,7 +55,8 @@ export function createCone3DView(anchor){
   readout.textContent=`θ = ${degrees(theta).toFixed(2)}° · M = ${sample.M.toFixed(4)} · p/p∞ = ${sample.p.toFixed(4)} · T/T∞ = ${sample.T.toFixed(4)}`;
  }
  function redraw(){if(!frame)frame=requestAnimationFrame(draw);}
- function rebuild(){geometry=cone3DGeometry(solution,settings);redraw();}
+ function rebuild(){geometry=panel.open?cone3DGeometry(solution,settings):[];redraw();}
+ panel.addEventListener('toggle',()=>{if(panel.open&&solution)rebuild();});
  function action(name){
   if(name==='reset'){camera={yaw:-.45,pitch:.3,zoom:1};panel.querySelector('[data-option="zoom"]').value=1;}
   if(name==='side'){camera.yaw=0;camera.pitch=0;}

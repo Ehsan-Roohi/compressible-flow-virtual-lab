@@ -1,4 +1,4 @@
-import {createCone3DView} from './cone-3d-view.js?v=20261229';
+import {createCone3DView} from './cone-3d-view.js?v=20261229-clear-flow';
 import {guideHref} from './guide-routing.js?v=20261216-cone-boundary';
 import {aiLabs} from './ai-surrogates.js?v=20261218-compare';
 import {createAIView} from './ai-panel.js?v=20261218-compare';
@@ -69,7 +69,7 @@ import {controlVolumePreset} from './control-volume.js?v=20261109-wedge-cone';
 import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,nozzleUsesAbsoluteBackPressure,nozzleUsesFlowRegime,nozzleUsesInletMach} from './nozzle-back-pressure.js?v=20261206-converging-inlet-mach';
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261218-compare';
-import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261215-expansion-neural';
+import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261229-clear-flow';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};

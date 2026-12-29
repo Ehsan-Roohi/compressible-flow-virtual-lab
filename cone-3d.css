@@ -15,3 +15,8 @@
 .cone-3d-legend{display:flex;flex-wrap:wrap;gap:16px;margin:12px 16px;font-size:.95rem}
 .cone-3d-legend span:before{content:'';display:inline-block;width:18px;height:4px;vertical-align:middle;margin-right:6px;background:var(--key)}
 @media(max-width:600px){.cone-3d .cone-3d-controls{gap:8px}.cone-3d-viewport{min-height:220px}.cone-3d-controls button{min-height:44px}}
+
+.cone-3d>summary{cursor:pointer;padding:14px 16px;font-weight:600;color:#173f3b}
+.cone-3d>summary span{font-size:.85em;font-weight:400;margin-left:10px;color:#4b6360}
+.cone-3d>summary:focus-visible{outline:2px solid #087c87;outline-offset:-3px}
+.cone-3d:not([open])>.cone-3d-content{display:none}

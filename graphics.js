@@ -1,3 +1,4 @@
+import {coneStreamlinesSVG} from './cone-streamlines.js?v=20261229-clear-flow';
 import {formatFigure as fmt,formatSvgLabels,formatNumericText} from './display-precision.js?v=20261212-display-precision';
 import {schlierenOutline} from './schlieren.js?v=20261118-schlieren-outline';
 import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261212-display-precision';
@@ -309,7 +310,7 @@ if(s.comparison){
   meta='Angles to scale · local construction · reflections and mixing absent';
  }
  else if(s.kind==='coneDetached'){inner+=txt(320,135,'Detached shock · no attached solution','#17212b',18,'middle')+txt(320,175,`θc,max = ${fmt(s.limits.thetaMaxDeg,6)}°`,'#17212b',16,'middle');label='Attached-shock limit exceeded';meta='Detached flow field is not computed';}
- else if(s.kind==='cone'){let {x,y,length:L}=coneGeometry(s),b=s.beta,c=s.thetaCone;let h=s.history,vals=fieldValues(s,'cone',quantity),lo=inputs.bodyRange?.min??Math.min(...vals),hi=inputs.bodyRange?.max??Math.max(...vals),norm=v=>hi-lo<1e-14?.5:(v-lo)/(hi-lo);field={quantity,label:quantityLabel(quantity,'cone'),min:lo,max:hi,units:quantity==='mach'?'M':quantity==='pressure'?'p/p∞':quantity==='temperature'?'T/T∞':'ρ/ρ∞'};for(let i=0;i<h.length-1;i++){let a=h[i],d=h[i+1],v=vals[i];for(let sign of [-1,1])inner+=poly([[x,y],[x+L,y+sign*L*Math.tan(a.theta)],[x+L,y+sign*L*Math.tan(d.theta)]],(inputs.bodyRange?cornerContourColor:contourColor)(norm(v)));}inner+=poly([[x,y],[x+L,y-L*Math.tan(c)],[x+L,y+L*Math.tan(c)]],'#d7d9d5','#56636b',1.5);for(let sign of [-1,1])inner+=line(x,y,x+L,y+sign*L*Math.tan(b),'#000000',2);inner+=directedArrow(24,145,70,0)+directedArrow(24,184,70,0)+coneAnnotations(s,inputs,{txt,line,fmt});label=`Taylor–Maccoll analytical field · ${field.label}`;meta='Conical similarity · meridional plane · no CFD';}
+ else if(s.kind==='cone'){let {x,y,length:L}=coneGeometry(s),b=s.beta,c=s.thetaCone;let h=s.history,vals=fieldValues(s,'cone',quantity),lo=inputs.bodyRange?.min??Math.min(...vals),hi=inputs.bodyRange?.max??Math.max(...vals),norm=v=>hi-lo<1e-14?.5:(v-lo)/(hi-lo);field={quantity,label:quantityLabel(quantity,'cone'),min:lo,max:hi,units:quantity==='mach'?'M':quantity==='pressure'?'p/p∞':quantity==='temperature'?'T/T∞':'ρ/ρ∞'};for(let i=0;i<h.length-1;i++){let a=h[i],d=h[i+1],v=vals[i];for(let sign of [-1,1])inner+=poly([[x,y],[x+L,y+sign*L*Math.tan(a.theta)],[x+L,y+sign*L*Math.tan(d.theta)]],(inputs.bodyRange?cornerContourColor:contourColor)(norm(v)));}inner+=poly([[x,y],[x+L,y-L*Math.tan(c)],[x+L,y+L*Math.tan(c)]],'#d7d9d5','#56636b',1.5);for(let sign of [-1,1])inner+=line(x,y,x+L,y+sign*L*Math.tan(b),'#000000',2);inner+=coneAnnotations(s,inputs,{txt,line,fmt});label=`Taylor–Maccoll analytical field · ${field.label}`;meta='Conical similarity · meridional plane · no CFD';}
  else if(s.kind==='linearizedTube'){
   const left=-(inputs.finiteDriverLength??4),right=inputs.finiteDrivenLength??6,time=s.end/2;
   const X=x=>35+(x-left)/(right-left)*570;
@@ -491,6 +492,7 @@ export function sceneSVG(scene,inputs,time=.001,quantity='pressure',rasterScale)
   view.field={...view.field,options:[...new Set([...view.field.options,'schlieren'])]};
   if(schlieren)view=schlierenOutline(view)??view;
  }
+ if(scene.kind==='cone')view.svg=view.svg.replace('</svg>',coneStreamlinesSVG(scene)+'</svg>');
  return {...view,svg:uniformDiagramText(formatSvgLabels(view.svg))};
 }
 export function chartSVG(...args){const view=renderChartSVG(...args);return {...view,svg:uniformDiagramText(formatSvgLabels(view.svg)),legend:view.legend?.replace(/>([^<>]+)</g,(_,label)=>'>'+formatNumericText(label,fmt)+'<')??view.legend};}
@@ -499,5 +501,6 @@ export function chartSVG(...args){const view=renderChartSVG(...args);return {...
 export function finiteTubeFlowView(result,_inputs,time){
  const view=finiteTubeDrawing(result,time);return {...view,svg:uniformDiagramText(formatSvgLabels(view.svg))};
 }
+
 
 

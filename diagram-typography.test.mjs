@@ -34,10 +34,10 @@ test('Coefficient subscripts display in HTML and SVG without rewriting nozzle ab
  assert.match(svg,/>Pressure coefficient C<tspan baseline-shift="sub" font-size="75%">p<\/tspan>/);
  assert.equal(uniformDiagramText(svg),svg);
 });
-test('Cone flow arrows are confined to the freestream and MOC shows axial flow',()=>{
+test('Cone shows computed streamline arrows and MOC shows axial flow',()=>{
  const cone=calculate('cone',defaults('cone')),moc=calculate('nozzle-design',defaults('nozzle-design'));
  const angles=(d)=>[...sceneSVG(d.scene,d.inputs).svg.matchAll(/data-flow-angle="([^"]+)"/g)].map(m=>Number(m[1]));
- assert.deepEqual(angles(cone),[0,0]);
+ assert.equal((sceneSVG(cone.scene,cone.inputs).svg.match(/data-cone-flow-arrow="true"/g)||[]).length,8);
  assert.deepEqual(angles(moc),[0,0,0]);
 });
 
@@ -49,3 +49,4 @@ test('Darcy and Fanning factors use true subscripts in HTML and SVG, including l
  assert.match(svg,/f<tspan baseline-shift="sub" font-size="75%">F<\/tspan>L\*\/D/);
  assert.equal(uniformDiagramText(svg),svg);
 });
+
