@@ -1,3 +1,4 @@
+import {createCone3DView} from './cone-3d-view.js?v=20261229';
 import {guideHref} from './guide-routing.js?v=20261216-cone-boundary';
 import {aiLabs} from './ai-surrogates.js?v=20261218-compare';
 import {createAIView} from './ai-panel.js?v=20261218-compare';
@@ -215,6 +216,7 @@ const tubeInputOrder=[
  'finiteDriverLength','finiteDrivenLength','finiteCells','finiteEndTime'
 ];
 const $=id=>document.getElementById(id);
+const cone3DView=createCone3DView($('scene').closest('.scene-card'));
 const unitView=createUnitView();
 try{unitView.setSystem(localStorage.getItem('gdvl-units'));}catch{}
 let preferredUnits=unitView.system;
@@ -1268,6 +1270,7 @@ function syncCalculatorMachBranch(){
  if(branch)branch.closest('.input-group').hidden=!calculatorHasMachChoice(inputs);
 }
 function clearCurrentResult(){
+ cone3DView.update(null);
  clearTouchProbe();
  independentAICase=null;current=null;aiView.render();
  displayedChart=null;
@@ -1805,6 +1808,7 @@ function renderWaveKey(result){
 }
 
 function renderScene(){if(!current?.scene)return;
+ cone3DView.update(current.scene.kind==='cone'?current.scene:null,current.inputs??inputs);
  const nozzleDesign=current.id==='nozzle-design';
  $('nozzleMocCharacteristicsLabel').hidden=!nozzleDesign;
  if(!nozzleDesign&&(/-ratio$/.test(fieldQuantity)||fieldQuantity==='flow-angle'))fieldQuantity='pressure';
@@ -2861,5 +2865,6 @@ function updateDuctImageNote(){
   :r.fullSystem?'The nozzle length sets the drawing scale. Nozzle flow is isentropic except at shocks. Duct friction and hydraulic diameter are constant.'
   :current.id==='rayleigh'?rayleighDistributionNote:fannoDistributionNote;
 }
+
 
 
