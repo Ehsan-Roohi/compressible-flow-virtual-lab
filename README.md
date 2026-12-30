@@ -18,6 +18,7 @@ This publication flattens the original source folders so GitHub Pages can serve 
 - `gas-properties.js`: selectable gas constants at 300 K and custom fixed properties.
 - `labs.js`, `worker.js`: experiments and asynchronous calculation.
 - `graphics.js`, `app.js`, `style.css`, `index.html`: interface, charts and labeled fields.
+- `workbench.css`: the look of the page (title bar, list of labs, panels, tables, buttons). It is linked after all other style sheets and leaves the drawings, charts and exported files alone.
 - `guide.html`: scientific scope, assumptions and reference status.
 - `*.test.mjs`, `reference.json`, `independent_reference.py`: automated checks and independent references.
 - Audit, validation and roadmap documents are included as Markdown files.
