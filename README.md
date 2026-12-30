@@ -19,6 +19,7 @@ This publication flattens the original source folders so GitHub Pages can serve 
 - `labs.js`, `worker.js`: experiments and asynchronous calculation.
 - `graphics.js`, `app.js`, `style.css`, `index.html`: interface, charts and labeled fields.
 - `workbench.css`: the look of the page (title bar, list of labs, panels, tables, buttons). It is linked after all other style sheets and leaves the drawings, charts and exported files alone.
+- `scene-3d.js`, `solid-view.js`, `solid-scene.js`: the solid pictures of ducts, nozzles, tubes and cones. They read colors, sizes and labels from the finished 2D section and draw them on a device that is cut open, so nothing is calculated again. `solid-view.js` draws the shapes, `scene-3d.js` builds the devices, and `solid-scene.js` holds the **3D model / 2D section** switch and turning with the mouse, a finger or the arrow keys. `scene-3d.test.mjs` checks that every label and every pointer reading agrees with the section.
 - `guide.html`: scientific scope, assumptions and reference status.
 - `*.test.mjs`, `reference.json`, `independent_reference.py`: automated checks and independent references.
 - Audit, validation and roadmap documents are included as Markdown files.

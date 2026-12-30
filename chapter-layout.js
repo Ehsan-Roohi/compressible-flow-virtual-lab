@@ -102,7 +102,8 @@ function updateLayout() {
   }
 
   if (mobile && lab === 'nozzle') {
-    if (scene.nextElementSibling !== sweep) scene.after(sweep);
+    const figure = byId('solidHint') ?? scene; // the line under the figure stays with it
+    if (figure.nextElementSibling !== sweep) figure.after(sweep);
   } else if (sweep.nextElementSibling !== shortcuts) {
     shortcuts.before(sweep);
   }

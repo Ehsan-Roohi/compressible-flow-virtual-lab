@@ -98,30 +98,27 @@ input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(
 .unit { color: #55636f; font-size: 12.5px; }
 .control-hint, .input-help, .plot-note, .ai-note, .sweep-note { color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
 
-/* inputs: one property row per value */
-.controls { padding-bottom: 0; container-type: inline-size; }
+/* inputs: one property per block, all in one column: the name in a grey strip and the value under it */
+.controls { padding-bottom: 0; }
 .controls > .card-head > #reset { min-height: 24px; padding: 2px 4px; font-size: 13px; font-weight: 500; }
 .controls form { padding-inline: 0; }
 .controls form .input-section { margin: 0; padding: 6px var(--card-inset); border-bottom: 1px solid var(--line); background: var(--wb-strip); color: var(--ink); font: 650 13.5px/1.35 var(--wb-font); letter-spacing: 0; }
 .controls form .input-group, .controls form > .input-group { padding: 8px var(--card-inset); border-bottom: 1px solid #d5dce3; }
 .controls .input-group > .control-hint { margin: 0; }
-@container (width >= 232px) {
-  .controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) { display: grid; grid-template-columns: minmax(0, 41%) minmax(0, 1fr); align-items: stretch; padding: 0; }
-  .controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > .input-top { display: contents; }
-  .controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > .input-top > :not(.unit) { grid-area: 1 / 1; max-width: none; color: #35434f; font-size: 13.5px; font-weight: 500; padding: 7px 8px 7px var(--card-inset); border-right: 1px solid #d5dce3; background: var(--wb-tray); line-height: 1.3; }
-  .controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > .input-top .unit { grid-area: 1 / 2; z-index: 1; align-self: center; justify-self: end; margin: 0; padding-right: 10px; pointer-events: none; }
-  .controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > :not(.input-top) { grid-column: 2; margin: 0; }
-  .controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > :is(select, .number-wrap, .fixed-ai-value) { grid-row: 1; }
-  .controls form .input-group.typed-input-group > .input-top > :not(.unit) { grid-row: 1 / 3; }
-  .controls form .input-group.typed-input-group > .typed-value { grid-row: 2; border-top: 1px solid #d5dce3; }
-  .controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > :is(p, .control-hint, .decimal-draft-hint, .input-help, .fixed-ai-note) { grid-column: 1 / -1; padding: 6px var(--card-inset); border-top: 1px solid #d5dce3; background: #ffffff; }
-  .controls form .input-group :is(select, .number-wrap input:is([type="number"], [type="text"])) { width: 100%; height: 100%; min-height: 31px; border-color: transparent; border-radius: 0; background-color: #ffffff; }
-  .controls form .input-group select { padding-right: 2px; font-size: 13.5px; }
-  .controls form .input-group :is(select, .number-wrap input):hover { border-color: #8fa1b2; }
-  .controls form .input-group:has(> .input-top .unit:not(:empty)) > .number-wrap input { padding-right: 56px; }
-  .controls form .input-group .fixed-ai-value { align-self: center; padding: 6px 11px; font-size: 13.5px; }
-  .controls form .input-group .number-wrap { gap: 0; }
-}
+.controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; padding: 0; }
+.controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > .input-top { display: contents; }
+.controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > .input-top > :not(.unit) { grid-area: 1 / 1 / 2 / -1; max-width: none; padding: 4px var(--card-inset); border-bottom: 1px solid #dde3e9; background: #eceff3; color: #35434f; font-size: 13.5px; font-weight: 500; line-height: 1.35; }
+.controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > .input-top .unit { grid-area: 2 / 2; z-index: 1; align-self: center; justify-self: end; margin: 0; padding-right: 10px; pointer-events: none; }
+.controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > :not(.input-top) { grid-column: 1 / -1; margin: 0; }
+.controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > :is(select, .number-wrap, .fixed-ai-value) { grid-row: 2; }
+.controls form .input-group.typed-input-group > .typed-value { grid-row: 3; border-top: 1px solid #dde3e9; }
+.controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > :is(p, .control-hint, .decimal-draft-hint, .input-help, .fixed-ai-note) { grid-column: 1 / -1; padding: 6px var(--card-inset); border-top: 1px solid #dde3e9; background: #ffffff; }
+.controls form .input-group select, .controls form .input-group .number-wrap input:is([type="number"], [type="text"]) { width: 100%; height: 100%; min-height: 31px; padding-left: calc(var(--card-inset) - 1px); border-color: transparent; border-radius: 0; background-color: #ffffff; }
+.controls form .input-group select { padding-left: calc(var(--card-inset) - 5px); padding-right: 2px; font-size: 13.5px; }
+.controls form .input-group :is(select, .number-wrap input):hover { border-color: #8fa1b2; }
+.controls form .input-group:has(> .input-top .unit:not(:empty)) > .number-wrap input { padding-right: 56px; }
+.controls form .input-group .fixed-ai-value { align-self: center; padding: 6px var(--card-inset); font-size: 13.5px; }
+.controls form .input-group .number-wrap { gap: 0; }
 .typed-value .typed-value-unit { right: 10px; color: #55636f; font-size: 12.5px; }
 .typed-value .number-wrap:has(.typed-value-unit) input { padding-right: 58px; }
 .controls .sampling-settings { margin: 0; border-bottom: 1px solid #d5dce3; }
@@ -145,13 +142,25 @@ input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(
 .scene-card { padding-bottom: 0; }
 .scene, .ai-field-image.scene { margin: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--wb-view); }
 .cone-3d-viewport { background: var(--wb-view); }
+/* solid model of the flow figure */
+.solid-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; margin-left: auto; }
+.solid-choice { display: flex; border: 1px solid #a9b6c2; border-radius: 2px; overflow: hidden; }
+.solid-control button { min-height: 24px; padding: 2px 10px; border: 0; border-radius: 0; background: #ffffff; color: #35434f; font: 500 12.5px/1.3 var(--wb-font); cursor: pointer; }
+.solid-choice button + button { border-left: 1px solid #c3ccd5; }
+.solid-control button:hover { background: #e6f0fa; }
+.solid-choice button[aria-pressed="true"] { background: #cfe3f6; color: #0b3e73; font-weight: 600; }
+.solid-control .solid-home { background: none; color: #0f5ba8; }
+.solid-control button:focus-visible, .scene.solid > svg:focus-visible { outline: 2px solid #0f5ba8; outline-offset: -2px; }
+.scene.solid { aspect-ratio: auto; height: auto; }
+.scene.solid > svg { display: block; width: 100%; height: auto; cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
+.scene.solid.turning, .scene.solid.turning > svg { cursor: grabbing; }
 :is(.scene, .cone-3d-viewport) > svg > rect:is([fill="#f8fbf8"], [fill="#f8fbf6"], [fill="#fcfdfc"], [fill="#fcfefd"], [fill="#f5f7f4"], [fill="#f4f8f6"], [fill="url(#grid)"]) { fill: transparent; }
 .field-controls { margin: 0; padding: 8px var(--card-inset); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--wb-tray); }
 .field-controls select { font-size: 13.5px; }
 .field-ramp, .ai-field-scale .ai-field-ramp { height: 13px; border: 1px solid #38444f; border-radius: 0; }
 .field-scale { color: var(--ink); font-size: 13px; }
 .field-scale-label { color: var(--text-secondary); font-size: 12.5px; }
-#waveKey, #ductImageNote { margin: 0; padding: 6px var(--card-inset); border-bottom: 1px solid var(--line); background: #ffffff; }
+#waveKey, #ductImageNote, #solidHint { margin: 0; padding: 6px var(--card-inset); border-bottom: 1px solid var(--line); background: #ffffff; }
 .scene-tools, .chart-actions { align-items: center; gap: 6px 14px; padding: 6px var(--card-inset); }
 .scene-tools .export-disclosure[open], .chart-actions .export-disclosure[open] { flex-basis: 100%; }
 .pressure-sweep { margin: 0; padding: 10px var(--card-inset); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--wb-tray); }
@@ -323,18 +332,26 @@ input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(
   .tabs button { min-height: 40px; }
   .controls form { display: block; }
   select, .number-wrap input:is([type="number"], [type="text"]), .lab-header .top-actions :is(.icon-btn, #copyCaseLink), .units-selector select { min-height: 40px; }
-  .controls form .input-group :is(select, .number-wrap input:is([type="number"], [type="text"])) { min-height: 42px; font-size: 16px; }
-  .controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > .input-top > :not(.unit) { padding-block: 12px; }
+  .controls form .input-group select, .controls form .input-group .number-wrap input:is([type="number"], [type="text"]) { min-height: 42px; font-size: 16px; }
+  .controls form .input-group:not(:has(.segment-editor, textarea, fieldset)) > .input-top > :not(.unit) { padding-block: 6px; }
   #chapterPrimary { margin: 0; padding: 6px var(--card-inset); border-bottom: 1px solid var(--line); background: var(--wb-tray); }
+  #chapterPrimary > .input-group { grid-template-columns: minmax(0, 1fr); }
+  #wallSetupPanel.cone-setup #wallSetupControls { flex: 1 1 100%; grid-template-columns: minmax(0, 1fr); }
   #chapterShortcuts { margin: 4px var(--card-inset); }
   #chapterShortcuts button { color: var(--teal); }
   body[data-lab="nozzle"] #nozzleSweep { margin: 0; padding: 8px var(--card-inset); }
   body[data-lab="nozzle"] .sweep-mobile-label { font: 650 15px var(--wb-font); }
   body[data-lab="nozzle"] #sweepDetails > summary { color: var(--teal); }
 }
+/* The cone keeps its labels above the values, as every other lab does. */
+@media (min-width: 1101px) {
+  #wallSetupPanel[data-compact-geometry].cone-setup #wallSetupControls { align-items: start; }
+  #wallSetupPanel[data-compact-geometry].cone-setup #wallSetupControls > .input-group { display: block; }
+  #wallSetupPanel[data-compact-geometry].cone-setup #wallSetupControls .input-top { margin: 0 0 3px; }
+}
 @media print {
   body, .sidebar, .brand { background: #ffffff !important; }
   .brand, .brand small { color: #111111 !important; }
   .brand-mark { background: #10273d !important; }
-  #chapters, #chapterMenu, .top-actions, .sidebar-foot { display: none !important; }
+  #chapters, #chapterMenu, .top-actions, .sidebar-foot, .solid-control, #solidHint { display: none !important; }
 }
