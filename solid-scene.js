@@ -1,6 +1,7 @@
 // The switch between the solid model and the plane section of the flow figure, and turning the model with the
 // mouse, a finger or the arrow keys. Both show the same solution; only the picture changes.
-import {solidView,homeCamera} from './scene-3d.js?v=20261230';
+import {solidView,homeCamera} from './scene-3d.js?v=20261231';
+import {sectionView,sectionKinds} from './section-scene.js?v=20261231';
 
 const kinds=new Set(['duct','ductSystem','fannoSystem','nozzle','nozzleJet','normal','cone']),store='gdvl-flow-figure';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -30,7 +31,10 @@ export function createSolidScene(scene,{redraw,drawn,moving,words}){
  model.onclick=()=>choose(true);section.onclick=()=>choose(false);
  function draw(){
   frame=0;const picture=shown&&scene.querySelector('[data-solid-picture]');if(!picture)return;
-  picture.innerHTML=shown.turn(camera);drawn();
+  const next=shown.turn(camera);
+  if(typeof next==='string')picture.innerHTML=next;
+  else for(const part of picture.children){const value=next[part.dataset.solidPart];if(part.dataset.solidPart==='plane')part.setAttribute('transform',value);else part.innerHTML=value;} // the drawing itself stays
+  drawn();
  }
  function turn(yaw,pitch){
   camera={yaw:clamp(yaw,-64,64),pitch:clamp(pitch,4,64)};turned();moving();
@@ -63,12 +67,13 @@ export function createSolidScene(scene,{redraw,drawn,moving,words}){
  return {
   show(view,context){
    shown=null;
-   if(!context.result?.finiteTube&&!kinds.has(context.kind)){sync(false);return view;}
+   const plane=sectionKinds.has(context.kind);
+   if(!context.result?.finiteTube&&!kinds.has(context.kind)&&!plane||plane&&view.field?.quantity==='schlieren'){sync(false);return view;}
    if(!solid&&context.playing&&asked===context.kind){sync(able);return view;}
    let next=null;
    const options=settings(context),same=last?.kind===context.kind&&last.narrow===options.narrow;
    if(same)options.keep={...last.view.size,playing:context.playing};
-   try{next=solidView(view,camera,options);}catch(error){console.warn('No solid picture of this case.',error);}
+   try{next=plane?sectionView(view,camera,options):solidView(view,camera,options);}catch(error){console.warn('No solid picture of this case.',error);}
    asked=context.kind;able=!!next;sync(able);
    if(solid&&next){shown=next;last={kind:context.kind,narrow:options.narrow,view:next};}
    return shown??view;

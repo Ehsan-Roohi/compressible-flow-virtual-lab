@@ -98,7 +98,8 @@ const inflow=(x,length=44)=>cam=>arrow(cam,x,0,length,12,accent,'#ffffff',1.2);
 const shockSheet=s=>sheet(s,'#0b1b2b',.30,'#111111',2.2,'data-solid="shock"');
 
 // ---- notes: every text of the drawing stands beside the device again, next to its station
-const wide=(text,size)=>[...shownAs(text)].reduce((w,c)=>w+(/[ilj.,·'|]/.test(c)?.3:/[mwMW∞]/.test(c)?.85:/[₀-₉]/.test(c)?.34:c===' '?.27:/[A-Z]/.test(c)?.68:.5),0)*size;
+export const textWidth=(text,size,show=t=>t)=>[...show(text)].reduce((w,c)=>w+(/[ilj.,·'|]/.test(c)?.3:/[mwMW∞]/.test(c)?.85:/[₀-₉]/.test(c)?.34:c===' '?.27:/[A-Z]/.test(c)?.68:.5),0)*size;
+const wide=(text,size)=>textWidth(text,size,shownAs);
 const sizeOf=t=>Number(t['font-size']??16);
 const words=(t,x,y,{anchor='start',fill=ink,extra=''}={})=>`<text x="${n2(x)}" y="${n2(y)}" text-anchor="${anchor}" font-size="${sizeOf(t)}" fill="${fill}"${t['font-family']?` font-family="${t['font-family']}"`:''}${extra}>${t.content}</text>`;
 const card=(title,rows,at,options={})=>{
@@ -549,8 +550,9 @@ export function solidView(view,camera=homeCamera,options={}){
   get size(){return {scale:picture.cam.scale,at:picture.cam.at,form:formOf(scene)};},
   turn(next){picture=drawScene(scene,next,{...options,keep:null});return inner();}};
 }
-function triad(cam,{size:[W,H]}){
- const o=[cam.near>0?30:W-44,H-26],l=20,axes=[['x',cam.turn(1,0,0),'#b3392c'],['y',cam.turn(0,1,0),'#2e7d3a'],['z',cam.turn(0,0,1),'#1f5fae']].sort((a,b)=>a[1][2]-b[1][2]);
+export function triad(cam,{size:[W,H]}){
+ const l=20,axes=[['x',cam.turn(1,0,0),'#b3392c'],['y',cam.turn(0,1,0),'#2e7d3a'],['z',cam.turn(0,0,1),'#1f5fae']].sort((a,b)=>a[1][2]-b[1][2]);
+ const o=[cam.near>0?30:W-44,H-Math.max(26,9-(l+8)*Math.min(...axes.map(([,v])=>v[1])))]; // seen from far above, the lowest name needs more room
  return `<g data-solid="axes" font-family="Segoe UI, Arial, sans-serif" font-size="11">${axes.map(([name,v,colour])=>{const p=[o[0]+l*v[0],o[1]-l*v[1]],q=[o[0]+(l+8)*v[0],o[1]-(l+8)*v[1]];return stroke(`M${xy(o)}L${xy(p)}`,colour,2,'stroke-linecap="round"')+`<text x="${n2(q[0])}" y="${n2(q[1]+4)}" text-anchor="middle" fill="${colour}">${name}</text>`;}).join('')}<circle cx="${n2(o[0])}" cy="${n2(o[1])}" r="2.2" fill="#35434f"/></g>`;
 }
 export function scene3D(svg,camera=homeCamera,options={}){const view=solidView({svg},camera,options);return view&&{svg:view.svg};}
