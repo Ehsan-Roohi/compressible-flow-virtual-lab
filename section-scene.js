@@ -1,8 +1,8 @@
 // A plane flow as a solid model. The finished drawing of the section stands upright in the middle, just as it is; the
 // ramps, walls and bodies in it are blocks of steel that reach out of it towards the reader. Nothing is calculated here:
 // the outline of every block is read from the drawing, so both views always show the same solution.
-import {createCamera,metal,lit,between,path,stroke,xy,n2,edge,RAD} from './solid-view.js?v=20261230';
-import {homeCamera,textWidth,triad} from './scene-3d.js?v=20261231';
+import {createCamera,metal,lit,between,path,stroke,xy,n2,edge,RAD,TAU,round,paintDevice} from './solid-view.js?v=20261231-cfd';
+import {homeCamera,textWidth,triad,flange} from './scene-3d.js?v=20261231-cfd';
 
 const back=64,front={below:44,body:30,above:0}; // how far a solid reaches behind the section and in front of it
 const thickness=30,ink='#1e2a35',soft='#45535f';
@@ -98,6 +98,11 @@ function sheetMetal(points){
  const line=[...new Map(list.map(p=>[n2(p[0]),p])).values()].sort((a,b)=>a[0]-b[0]);
  return [...line.map(([x,y])=>[x,y-1.5]),...line.reverse().map(([x,y])=>[x,y+1.5])];
 }
+// a line with only those of its points that are needed for its shape
+function fewer(points,off=.15){
+ const [a,b]=[points[0],points.at(-1)];let far=0,at=0;points.forEach((p,i)=>{const l=gap(p,part(a,b,(p[0]-a[0])/(b[0]-a[0]||1)));if(l>far)[far,at]=[l,i];});
+ return far>off?[...fewer(points.slice(0,at+1),off).slice(0,-1),...fewer(points.slice(at),off)]:[a,b];
+}
 const chains=lines=>{ // lines that follow one another are one wall
  const out=[];for(const l of lines){const [p,q]=l.points,last=out.at(-1);if(last&&gap(last.at(-1),p)<.1)last.push(q);else out.push([p,q]);}return out;
 };
@@ -150,6 +155,12 @@ const readers={
   if(!window||walls.length!==2||d.size[1]>400)return null;
   const solids=slabs(walls,window),small=p=>p.under('font-size','13');for(const s of solids)s.region=s.points;
   return {window,solids,shocks:[],skip:[],legend:d.leaves.filter(small)};
+ },
+ cfd(d){ // a calculated field on its mesh, in plane walls or in a round device that is cut open
+  const leaves=key=>d.leaves.filter(p=>key in p.own),[gas]=leaves('data-cfd-gas'),metal=leaves('data-cfd-solid'),of=(...sides)=>metal.filter(p=>sides.includes(p.own['data-cfd-solid']));if(!gas)return null;
+  const window=clean(gas.points),y=middle(frame(...boxOf(window)))[1],row=p=>fewer(pairs(p.own['data-cfd-line'])).map(([x,r])=>({x,r})),ends=p=>{const [x0,y0,x1,y1]=boxOf(p.points);return [{x:x0,r:(y1-y0)/2},{x:x1,r:(y1-y0)/2}];},wall=of('shell').find(p=>'data-cfd-line' in p.own);
+  return {window,solids:of('below','above','body').map(p=>({side:p.own['data-cfd-solid'],points:sheetMetal(p.points)})),axis:y,device:wall&&{line:row(wall),joint:Number(wall.own['data-cfd-joint']),caps:of('cap').map(ends)},
+   turned:[...of('turned').map(row),...of('piston').map(ends)],areas:leaves('data-cfd-region').map(p=>({name:p.own['data-cfd-region'],points:p.points})),shocks:[],skip:[...metal,...leaves('data-cfd-rim')],legend:d.leaves.filter(p=>p.under('data-cfd-legend'))};
  },
  jet(d){ // the lip of the nozzle and the flow around it
   const lip=d.leaves.find(p=>p.tag==='line'&&p.own['stroke-width']==='3'),window=lip&&clipsOf(d,lip)[0]?.[0];if(!window)return null;
@@ -233,12 +244,37 @@ function face(cam,s,z,id,cut){
   +path(outline(cam,s.points,z),`url(#${id})`,edged)+stroke(at.map((p,i)=>turn[i][1]>.2?`M${low(p)}L${low(at[(i+1)%at.length])}`:'').join(''),'#ffffff',1.1,'stroke-opacity=".7"');
 }
 
+// ---- round parts around the axis of the section, as stations {x, r}
+const pipeWall=8,rimHeight=11,radiusOf=(line,x)=>{let i=1;while(i<line.length-1&&line[i].x<x)i++;const a=line[i-1],b=line[i];return a.r+Math.max(0,Math.min(1,(x-a.x)/(b.x-a.x||1)))*(b.r-a.r);};
+const around=(line,axis,w,from,to)=>line.flatMap(({x,r})=>Array.from({length:13},(_,i)=>{const a=(from+(to-from)*i/12)*RAD;return [[x,axis-(r+w)*Math.sin(a)],(r+w)*Math.cos(a)];}));
+// The rear half of a pipe with its flanges and closed ends; the cut lies in the section. Behind an open end the jet begins.
+function pipeOf({line,joint,caps},jet,cam,id){
+ const x0=line[0].x,x1=line.at(-1).x,ring=(a,b)=>flange(line,a,b,{w:pipeWall,height:rimHeight});
+ return paintDevice({shape:round,cut:[-90*RAD,90*RAD],line,body:line.map(s=>({...s,w:pipeWall})),bands:[ring(x0,x0+9),...jet?[]:[ring(x1-9,x1)],...joint>x0+20&&joint<x1-20?[ring(joint-8,joint),ring(joint,joint+8)]:[]],
+  caps:caps.map(([a,b])=>({x0:a.x,x1:b.x,r:radiusOf(line,a.x),to:pipeWall+rimHeight,rim:pipeWall,bolts:12}))},cam,id);
+}
+// a whole body on the axis
+function turnedBody(cam,line){
+ const n=48,at=(s,a)=>xy(cam.point(s.x,s.r*Math.sin(a),s.r*Math.cos(a))),slope=(a,b)=>(b.r-a.r)/(b.x-a.x),pieces=line.slice(1).map((b,i)=>[line[i],b]).filter(([a,b])=>b.x-a.x>.05),middle=Math.atan2(cam.facing(0,1,0),cam.facing(0,0,1)),strength=Math.hypot(cam.facing(0,1,0),cam.facing(0,0,1)),axial=cam.facing(1,0,0);
+ const ring=s=>'M'+Array.from({length:n},(_,i)=>at(s,TAU*i/n)).join('L')+'Z',end=cam.near>0?line.at(-1):line[0];let out='',lines='';
+ for(const [a,b] of cam.near>0?pieces:[...pieces].reverse()){
+  const k=slope(a,b);
+  for(let i=0;i<n;i++){const p=TAU*i/n,q=p+TAU/n,m=(p+q)/2,normal=[-k,Math.sin(m),Math.cos(m)];if(cam.facing(...normal)<=1e-6)continue;const tone=metal(cam,normal);out+=path('M'+[at(a,p),at(b,p),at(b,q),at(a,q)].join('L')+'Z',tone,`stroke="${tone}" stroke-width=".7"`);}
+  const turn=k*axial/strength;if(Math.abs(turn)<1)for(const way of [-1,1]){const angle=middle+way*Math.acos(turn);lines+=`M${at(a,angle)}L${at(b,angle)}`;}
+ }
+ pieces.slice(1).forEach(([a,b],i)=>{ // the line where its shape bends
+  const [p,q]=pieces[i];if(Math.abs(slope(p,q)-slope(a,b))<.05)return;
+  const k=slope(a,b)*axial/strength,open=Math.abs(k)<1?Math.acos(k):Math.PI;lines+='M'+Array.from({length:25},(_,j)=>at(a,middle-open+2*open*j/24)).join('L');
+ });
+ return out+stroke(lines)+(end.r>.5?path(ring(end),metal(cam,[cam.near,0,0]),edged):'');
+}
+
 // ---- the model
 function modelOf(view,options){
  const reader=readers[options.kind];if(!reader)return null;
- const d=readTree(view.svg),found=d.sheets===1&&reader(d,options.kind);if(!found||!found.solids.length||found.solids.some(s=>s.points.length<3))return null; // two drawings side by side stay plane
+ const d=readTree(view.svg),found=d.sheets===1&&reader(d,options.kind);if(!found||!found.solids.length&&!found.device&&!found.turned?.length||found.solids.some(s=>s.points.length<3))return null; // two drawings side by side stay plane
  if(d.leaves.filter(p=>p.tag==='text').length>60)return null; // so many reflections that their names cover one another
- const {window,solids,shocks,waves,skip,gas=[window],marks=[],legend=[],ruler=[],arrows=[],inner=[],change=new Map()}=found,box=boxOf(window);
+ const {window,solids,shocks,waves,skip,gas=[window],marks=[],legend=[],ruler=[],arrows=[],inner=[],change=new Map(),device,turned=[],axis,areas}=found,box=boxOf(window);
  for(const p of inner)change.set(p,{text:`<g clip-path="url(#section-window)">${d.svg.slice(p.start,p.end)}</g>`});
  const words=d.leaves.filter(p=>p.tag==='text'&&!legend.includes(p)).map(p=>{
   let [x,y]=p.at([Number(p.own.x),Number(p.own.y)]);const own=marks.find(m=>m.parts.includes(p)),size=Number(p.look('font-size')??16),anchor=p.look('text-anchor')??'start',w=textWidth(p.content.replace(/<[^>]*>/g,''),size,options.words),from={start:-.5,middle:0,end:.5}[anchor];
@@ -248,7 +284,7 @@ function modelOf(view,options){
   t.solid=own?.solid??metal;t.z=t.solid?front[t.solid.side]:0;t.wall=!own&&metal?.slab;if(t.wall)t.x=Math.max(box[0]+w/2+5,Math.min(box[2]-w/2-5,t.x));
   t.role=t.solid?'metal':ruler.includes(p)||at[1]>=box[1]&&at[1]<=box[3]?'section':at[1]<box[1]?'head':'foot';
   t.loose=t.role==='section'&&inside([t.x,at[1]],window);t.below=ruler.includes(p); // a loose word may move a little to a free place
-  t.region=/^([UL]?\d+[′']?$|M[₁-₉∞])/.test(p.content);t.wave=/^β/.test(p.content);t.ramp=/^2?θ/.test(p.content);
+  t.region=/^([UL]?\d+[′']?$|M[₁-₉∞])/.test(p.content);t.area=areas?.find(a=>a.name===p.content.replace(/<[^>]*>/g,''))?.points;t.region||=!!t.area;t.wave=/^β/.test(p.content);t.ramp=/^2?θ/.test(p.content);
   return t;
  });
  // rows written under one another, such as the state of the free stream, stay together
@@ -256,7 +292,7 @@ function modelOf(view,options){
   const side=u=>u.x+u.from*u.w,over=t.loose&&words.find(u=>u.loose&&u.anchor===t.anchor&&Math.abs(side(u)-side(t))<.1&&t.y-u.y>=.9*t.size&&t.y-u.y<=1.25*t.size);if(!over)continue;
   const first=t.first=over.first??over,x=side(first);(first.stack??=[first]).push(t);first.tall=t.y-first.y;first.w=Math.max(first.w,t.w);first.x=x-first.from*first.w;
  }
- return {d,window,box,gas,solids,shocks,waves,drawn:frontsOf({d,window,shocks}),words,marks,legend:new Set(legend),arrows,change,skip:new Set([...skip,...legend,...marks.flatMap(m=>m.parts)])};
+ return {d,window,box,gas,solids,shocks,waves,device,turned,axis,areas,drawn:frontsOf({d,window,shocks}),words,marks,legend:new Set(legend),arrows,change,skip:new Set([...skip,...legend,...marks.flatMap(m=>m.parts)])};
 }
 // the pieces of the shocks that the section shows: [from, to, the shock]
 const frontsOf=({d,window,shocks})=>shocks.flatMap(shock=>[[window],...clipsOf(d,shock)].reduce((parts,clip)=>parts.flatMap(s=>visible(s,clip)),edgesOf([shock])).map(([p,q])=>[p,q,shock])).filter(([p,q])=>gap(p,q)>4);
@@ -309,14 +345,15 @@ function rowsOf(t,max,words){
 
 export function sectionView(view,camera=homeCamera,options={}){
  const model=modelOf(view,options);if(!model)return null;
- const {d,window,box,gas,solids,words,marks,legend,change}=model,[W,H]=options.narrow?[600,430]:[800,430],centre=[(box[0]+box[2])/2,(box[1]+box[3])/2],sheets=sheetsOf(model),fronts=edgesOf(model.shocks);
+ const name=options.name?options.name+'-section':'section',{d,window,box,gas,solids,words,marks,legend,change,device,turned,axis,areas}=model,jet=!!device&&device.line.at(-1).x<box[2]-2,[W,H]=options.narrow?[600,430]:[800,430],centre=[(box[0]+box[2])/2,(box[1]+box[3])/2],sheets=sheetsOf(model),fronts=edgesOf(model.shocks);
  const order=['below','body','above'],list=[...solids].sort((a,b)=>order.indexOf(a.side)-order.indexOf(b.side)),ahead=list.filter(s=>front[s.side]>0),cut=list.filter(s=>!front[s.side]);let cam,colourAt;
  const role=name=>words.filter(t=>t.role===name).sort((a,b)=>a.y-b.y||a.x-b.x),heads=role('head'),feet=role('foot').map(t=>rowsOf(t,(W-88)*.9,options.words)),standing=words.filter(t=>!t.first&&(t.role==='section'||t.role==='metal')),hanging=standing.filter(t=>t.below);
- const corners=[...window.map(p=>[p,0]),...solids.flatMap(s=>s.points.flatMap(p=>[[p,-back],[p,front[s.side]]])),...sheets.flatMap(([p,q,a,b])=>[[p,a],[q,b]]),...standing.filter(t=>t.x<box[0]||t.x>box[2]||t.y>box[3]).flatMap(t=>[-.5,.5].map(f=>[[t.x+f*t.w,t.y+.4*t.size],0]))];
+ const corners=[...device?around([...device.line,...device.caps.flat()],axis,pipeWall+rimHeight,90,270):[],...turned.flatMap(line=>around(line,axis,0,0,360)),...window.map(p=>[p,0]),...solids.flatMap(s=>s.points.flatMap(p=>[[p,-back],[p,front[s.side]]])),...sheets.flatMap(([p,q,a,b])=>[[p,a],[q,b]]),...standing.filter(t=>t.x<box[0]||t.x>box[2]||t.y>box[3]).flatMap(t=>[-.5,.5].map(f=>[[t.x+f*t.w,t.y+.4*t.size],0]))];
 
  // The way from a point of the section to the reader leads through a solid; `section` is the way back from the picture.
  const behind=(p,s,depth)=>{if(depth<=0)return false;if(inside(p,s.points)&&near(p,s.points)>.5)return true;const q=[p[0]-depth*cam.sa/cam.ca,p[1]-depth*cam.sb/cam.cb/cam.ca];return inside(q,s.points)||cuts(p,q,s.points).some(t=>t>.02);};
- const covered=p=>ahead.some(s=>behind(p,s,front[s.side]))||cut.some(s=>inside(p,s.points));
+ const hides=(line,p)=>{const R=Math.max(...line.map(s=>s.r));for(let i=0;i<=20;i++){const z=R*i/20,x=p[0]-z*cam.sa/cam.ca,y=p[1]-z*cam.sb/cam.cb/cam.ca-axis;if(x>=line[0].x&&x<=line.at(-1).x&&y*y+z*z<radiusOf(line,x)**2)return true;}return false;};
+ const covered=p=>ahead.some(s=>behind(p,s,front[s.side]))||cut.some(s=>inside(p,s.points))||turned.some(line=>hides(line,p));
  const section=(X,Y)=>{const u=(X-cam.at[0])/cam.scale,v=(Y-cam.at[1])/cam.scale;return [cam.cx+u/cam.ca,cam.cy+(v+u*cam.sa*cam.sb/cam.ca)/cam.cb];};
 
  // Points of the region that a number or a state belongs to: no wave and no metal in between, and the same colour. The angle
@@ -324,6 +361,7 @@ export function sectionView(view,camera=homeCamera,options={}){
  function spotsOf(t){
   if(t.spots)return t.spots;
   const own=[t.x,t.y-.35*t.size];t.spots=[];
+  if(t.area){const [x0,y0,x1,y1]=boxOf(t.area),n=30;for(let i=0;i<n*n;i++){const q=[x0+(x1-x0)*(i%n+.5)/n,y0+(y1-y0)*(Math.floor(i/n)+.5)/n];if(inside(q,t.area))t.spots.push(q);}return t.spots;}
   if(t.wave){
    const by=([p,q])=>near(own,[p,q]),beside=p=>p.parent===t.part.parent,lines=model.shocks.filter(beside),names=words.filter(w=>w.wave&&beside(w.part)); // shocks and their names in the same order, or the nearest shock
    const shock=lines.length===names.length?lines[names.indexOf(t)]:[...model.drawn].sort((a,b)=>by(a)-by(b))[0]?.[2];
@@ -373,7 +411,7 @@ export function sectionView(view,camera=homeCamera,options={}){
  closed(d,change);cropped(d,box,change);
  const plane=again(d,d.top,p=>model.skip.has(p)||['text','title','desc'].includes(p.tag)||p.tag==='rect'&&Number(p.own.width)>=d.size[0]-1&&Number(p.own.height)>=d.size[1]-1||p.tag==='pattern'&&p.own.id==='grid',change);
  const angles=marks.map(m=>[front[m.solid.side],only(...m.parts.filter(p=>p.tag!=='text')).replace(/stroke="#[^"]*"/g,`stroke="${soft}"`)]);
- const plate=`<clipPath id="section-window"><path d="M${window.map(xy).join('L')}Z"/></clipPath>`+plane;
+ const plate=`<clipPath id="${name}-window"><path d="M${window.map(xy).join('L')}Z"/></clipPath>`+plane;
  const matrix=z=>`matrix(${cam.plane(z).map(v=>+v.toFixed(8)).join(' ')})`;
 
  // Words stand upright at their point of the model: on a wall within its front, on the section clear of the metal, of
@@ -410,7 +448,7 @@ export function sectionView(view,camera=homeCamera,options={}){
   // of a region never moves into another one. What the metal hides is left out; only the angle of a ramp stands on it.
   const steps=[
    ({t,x,y})=>clear(boxAt(t,x,y))&&apart(boxAt(t,x,y))&&[x,y],
-   ({t,x,y,point})=>!(t.region&&covered(section(...point)))&&search(t,x,y,3,27,3,12,b=>clear(b)&&!(t.region&&fronts.some(([p,q])=>meet(section(...point),section(...mid(b)),p,q)))),
+   ({t,x,y,point})=>!(t.region&&covered(section(...point)))&&search(t,x,y,3,27,3,12,b=>clear(b)&&(!t.area||inside(section(...mid(b)),t.area))&&!(t.region&&fronts.some(([p,q])=>meet(section(...point),section(...mid(b)),p,q)))),
    ({t,x,y,point})=>{
     const hidden=covered(section(...point));if(hidden&&!t.ramp)return [x,y,{hidden}];
     const words=taken.filter(o=>!inside(point,frame(...o))),steel=(b,test)=>faces.some(f=>test(b,p=>inside(p,f))),air=(b,test)=>test([b[0]-4,b[1]-2,b[2]+4,b[3]+2],p=>!inside(p,whole)),centre=(b,test)=>test(mid(b));
@@ -428,14 +466,14 @@ export function sectionView(view,camera=homeCamera,options={}){
   }).join('');
  }
  function draw(camera){
-  const {right,notes}=fit(camera),z=s=>front[s.side];
+  const {right,notes}=fit(camera),z=s=>front[s.side],pipe=device&&pipeOf(device,jet,cam,name+'-pipe'),centreOf=line=>line[0].x+line.at(-1).x;
   // a sheet is painted before the first solid that stands in front of it
   const glass=sheets.map(([p,q,a,b])=>({before:ahead.findIndex(s=>[.15,.5,.85].some(f=>[.2,.7].some(k=>behind(part(p,q,f),s,z(s)-(a+(b-a)*f)*k)))),
    svg:path('M'+[P(cam,p,0),P(cam,q,0),P(cam,q,b),P(cam,p,a)].map(xy).join('L')+'Z','#0b1b2b','fill-opacity=".15" data-solid="shock"')+stroke(`M${xy(P(cam,p,0))}L${xy(P(cam,p,a))}L${xy(P(cam,q,b))}L${xy(P(cam,q,0))}`,'#101c28',.9,'stroke-opacity=".75"')})),sheetsAt=i=>glass.filter(g=>g.before===i).map(g=>g.svg).join('');
   return {
-   back:list.map(s=>sides(cam,s,-back,0,{on1:z(s)>0})).join('')+sides(cam,{points:window},-3,0)+path(outline(cam,window,0),'#fcfdfc',edged)+cut.map((s,i)=>face(cam,s,0,'section-cut-'+i,true)).join(''),
+   back:list.map(s=>sides(cam,s,-back,0,{on1:z(s)>0})).join('')+(pipe?`<defs>${pipe.defs}</defs>${pipe.svg}`:'')+sides(cam,{points:window},-3,0)+path(outline(cam,window,0),'#fcfdfc',edged)+cut.map((s,i)=>face(cam,s,0,name+'-cut-'+i,true)).join(''),
    plane:matrix(0),
-   front:ahead.map((s,i)=>sheetsAt(i)+sides(cam,s,0,z(s),{on0:true})+face(cam,s,z(s),'section-steel-'+i)).join('')+sheetsAt(-1)+angles.map(([depth,markup])=>`<g transform="${matrix(depth)}">${markup}</g>`).join('')+wordsOn(notes)
+   front:(areas?path(outline(cam,window,0),'none',edged):'')+[...turned].sort((a,b)=>cam.near*(centreOf(a)-centreOf(b))).map(line=>turnedBody(cam,line)).join('')+ahead.map((s,i)=>sheetsAt(i)+sides(cam,s,0,z(s),{on0:true})+face(cam,s,z(s),name+'-steel-'+i)).join('')+sheetsAt(-1)+angles.map(([depth,markup])=>`<g transform="${matrix(depth)}">${markup}</g>`).join('')+wordsOn(notes)
     +notes.map(n=>n.t?say(n.t,right===!!n.top?n.box[2]:n.box[0],n.box[1]+14,right===!!n.top?'end':'start',soft):n.key?`<g data-solid-legend="" transform="translate(${n2(n.box[0]-key.box[0])} ${n2(n.box[3]-4-key.box[3])})">${key.markup}</g>`:'').join('')+triad(cam,{size:[W,H]})};
  }
  const now=draw(camera),label=(d.top.own['aria-label']??'').replace(/"/g,'&quot;'),point=(X,Y)=>{const p=section(X,Y);return inside(p,window)&&!covered(p)?{x:p[0],y:p[1]}:null;};

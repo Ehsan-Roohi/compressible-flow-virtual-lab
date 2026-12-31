@@ -1,0 +1,52 @@
+/* The CFD view. It uses the cards, strips and tables of the other views; only its own parts are described here. */
+body[data-cfd] .visual-column > :not(.cfd-view), body[data-cfd] .output-column > :not(.cfd-view, #examplesPanel), body:not([data-cfd]) .cfd-view { display: none !important; }
+.lab-header #cfdTabs { gap: 0; margin: 0; border-left: 1px solid var(--line); }
+.lab-header #cfdTabs[hidden], #cfdTabs button[hidden], .cfd-show[hidden], .cfd-show label[hidden], .cfd-bar label[hidden], .cfd-time[hidden], .cfd-note:empty { display: none; }
+.lab-header #aiMethodTabs[hidden] + #cfdTabs { margin-left: auto; }
+.lab-header:not(:has(#labTabs:not([hidden]))) #aiMethodTabs[hidden] + #cfdTabs { margin-left: 0; border-left: 0; }
+.lab-header #aiMethodTabs:not([hidden]) + #cfdTabs { border-left: 0; }
+body[data-cfd] #aiMethodTabs button.active { background: none; color: #45535f; font-weight: 500; box-shadow: none; }
+
+.cfd-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px var(--card-inset); border-bottom: 1px solid var(--line); background: var(--wb-tray); }
+.cfd-bar label { color: #35434f; font-size: 13.5px; font-weight: 500; }
+.cfd-bar select { width: auto; margin-left: 5px; font-size: 13.5px; }
+#cfdRun { min-width: 96px; min-height: 30px; padding: 4px 14px; border: 1px solid #0c4a8a; border-radius: 3px; background: var(--teal); color: #ffffff; font: 600 13.5px/1.2 var(--wb-font); cursor: pointer; }
+#cfdRun:hover { background: #0c4a8a; }
+#cfdRun.stop { border-color: #a9b6c2; background: var(--wb-face); color: #8c2f0b; }
+#cfdRun:disabled { border-color: var(--line); background: #e8ecf0; color: #6b7a88; cursor: default; }
+#cfdState { flex: 1 1 220px; margin: 0; color: var(--text-secondary); font-size: 13.5px; line-height: 1.35; font-variant-numeric: tabular-nums; }
+#cfdState.warn { color: #8a4b10; }
+#cfdPanel .solid-control { margin-block: 0; }
+.cfd-time { display: flex; align-items: center; gap: 10px; padding: 7px var(--card-inset); border-bottom: 1px solid var(--line); background: #ffffff; }
+.cfd-time button { min-width: 74px; min-height: 28px; padding: 3px 12px; border: 1px solid #a9b6c2; border-radius: 3px; background: var(--wb-face); color: #0f4f8f; font: 600 13.5px/1.2 var(--wb-font); cursor: pointer; }
+.cfd-time button:hover { border-color: var(--teal); }
+.cfd-time button:disabled { color: #8493a1; cursor: default; }
+.cfd-time input { flex: 1 1 auto; min-width: 60px; height: 22px; margin: 0; accent-color: var(--teal); }
+.cfd-time output { min-width: 96px; color: #35434f; font-size: 13.5px; font-variant-numeric: tabular-nums; text-align: right; }
+.cfd-show { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 6px var(--card-inset); border-bottom: 1px solid var(--line); color: #35434f; font-size: 13.5px; }
+.cfd-show label { display: flex; align-items: center; gap: 6px; }
+.cfd-show input { width: 15px; height: 15px; margin: 0; }
+.cfd-chart { padding: 8px 6px 0; }
+.cfd-chart svg { display: block; width: 100%; height: auto; font-family: "Lab Friction Subscripts", Georgia, "Times New Roman", serif; }
+.cfd-note { margin: 0; padding: 6px var(--card-inset) 9px; color: var(--text-secondary); font-size: 13px; line-height: 1.45; }
+.cfd-table { overflow-x: auto; }
+.cfd-table table.region-table { width: 100%; min-width: 0; }
+.cfd-table .region-table :is(th, td) { padding-inline: 5px; white-space: normal; }
+.cfd-table .region-table :is(th, td):first-child { padding-left: var(--card-inset); }
+.cfd-table .region-table :is(th, td):last-child { padding-right: var(--card-inset); }
+.cfd-table .region-table td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cfd-table .region-table thead th:not(:first-child) { text-align: right; white-space: nowrap; }
+.cfd-view .legend svg { margin-right: 5px; }
+.cfd-table tbody th small { white-space: nowrap; }
+.cfd-table small { color: #55636f; font-size: 12px; font-weight: 400; }
+.region-table tbody tr.cfd-group th { padding-block: 5px; background: var(--wb-strip); font-size: 13.5px; font-weight: 650; text-align: left; }
+#cfdSetupPanel dl { margin: 0; }
+#cfdSetupPanel dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 5px var(--card-inset); border-bottom: 1px solid #d5dce3; font-size: 13.5px; line-height: 1.4; }
+#cfdSetupPanel dt { flex: none; color: #35434f; }
+#cfdSetupPanel dd { margin: 0; color: var(--ink); font-weight: 600; text-align: right; }
+#cfdSetupPanel ul { margin: 0; padding: 7px var(--card-inset) 9px calc(var(--card-inset) + 15px); color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+@media (min-width: 801px) and (max-width: 870px), (max-width: 680px) { .lab-header #cfdTabs { flex: 1 0 auto; border-top: 1px solid var(--line); } }
+@media print { .cfd-bar, .cfd-show { display: none; } }
+#cfdSetupPanel > .card-head { align-items: center; }
+#cfdSetupPanel > .card-head a { min-height: 24px; padding: 2px 0; line-height: 20px; text-decoration: none; }
+#cfdSetupPanel > .card-head a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }

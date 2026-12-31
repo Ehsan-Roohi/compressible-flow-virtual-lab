@@ -98,7 +98,7 @@ export function paintDevice({shape=round,cut=[0,90*RAD],line,body,ramp=steel,ban
  const [front,top]=cut,end=TAU+front,turned=cam.near,defs=[],far=[],near=[];
  const middle=Math.atan2(cam.facing(0,1,0),cam.facing(0,0,1)),strength=Math.hypot(cam.facing(0,1,0),cam.facing(0,0,1)),axial=cam.facing(1,0,0);
  // the outer surface is seen from the lower to the upper of these directions
- const [lower,upper]=shape.name==='round'?[TAU+middle-Math.PI/2,middle+Math.PI/2]:[315*RAD,135*RAD];
+ const [lower,upper]=shape.name==='round'?[Math.min(end,TAU+middle-Math.PI/2),middle+Math.PI/2]:[315*RAD,135*RAD];
  const along=(line,angle)=>line.map(s=>xy(place(cam,shape,s,angle))).join('L');
  const gradient=(from,to,stops)=>{
   const name=`${id}-tone-${defs.length}`;

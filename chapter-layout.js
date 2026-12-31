@@ -60,7 +60,7 @@ export function restoreChapterControls() {
 }
 
 function placePrimaryControl() {
-  if (source || !phone.matches || sceneCard.hidden) return;
+  if (source || !phone.matches || sceneCard.hidden || document.body.dataset.cfd) return;
   for (const key of fields[lab] ?? []) {
     const input = byId('value-' + key);
     const group = input?.closest('.input-group');

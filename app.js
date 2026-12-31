@@ -60,7 +60,7 @@ import {plotOptions,experimentPlotSetups,isCustomWall} from './plot-options.js?v
 import {opposingShockSlipAngle} from './pressure-turning.js?v=20261120-wall-methods-slip';
 import {nozzleMocExamples,nozzleMocStarts,nozzleMocTargetValues,resolveNozzleMocExitMach} from './nozzle-moc.js?v=20261212-moc-fan-guide';
 import {nozzleExamples,nozzleModeDefaults,nozzleSolveModes,nozzleDesignTargets,nozzlePressureTargets,nozzleSizingInputs,normalizeNozzleSolveMode,resolveNozzleCase} from './nozzle-book.js?v=20261206-converging-outlet';
-import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261230-solid-model';
+import {setChapterLayout,restoreChapterControls,refreshChapterLayout} from './chapter-layout.js?v=20261231-cfd';
 import {arrangeCompactGeometry,geometryInputKeys} from './compact-geometry.js?v=20261212-contours-only';
 import {rayleighBookInputs} from './rayleigh-book.js';
 import {selectGas,gasInfo} from './gas-properties.js?v=20261128-normal-shock-labels';
@@ -69,7 +69,8 @@ import {nozzleBackPressureInputs,nozzleBackPressureBranches,nozzleFlowRegimes,no
 import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-back-pressure';
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261218-compare';
 import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261229-clear-flow';
-import {createSolidScene} from './solid-scene.js?v=20261231';
+import {createSolidScene} from './solid-scene.js?v=20261231-cfd';
+import {createCFDView} from './cfd-panel.js?v=20261231-cfd';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -229,6 +230,7 @@ unitSelector.onchange=()=>{
  renderInputs();
  if(current)renderResult();
  else if($('status').textContent==='Check inputs')showSolveRangeHint();
+ cfdView.render();
 };
 const setCoefficientText=(element,text)=>{element.innerHTML=coefficientHTML(String(text).replaceAll('&','&amp;').replaceAll('<','&lt;'));};
 // Result tables are built from exact values. Round only their visible text, keeping
@@ -361,6 +363,9 @@ const aiGasPolicy=createAIGasPolicy();
 const aiInputPolicy=createAIInputPolicy(experimentDefaults);
 const worker=new Worker(new URL('./worker.js?v=20261218-compare',import.meta.url),{type:'module'});
 const aiView=createAIView({getLab:()=>id,getCurrent:()=>current??independentAICase,getRawInputs:()=>acceptedAIInputs??inputs,getGuideInputs:()=>inputs,unitView,bindChartProbe:(axis,root,data,box)=>bindProbe(axis,root,data,'ai-plot-',box),onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();}});
+const cfdView=createCFDView({getLab:()=>id,getInputs:()=>inputs,getCurrent:()=>current,unitView,display:displayMeasurements,bindPointer:bindProbePointer,
+ bindChart:(axis,root,data,prefix,box)=>bindProbe(axis,root,data,prefix,box),onToggle:()=>{restoreChapterControls();refreshChapterLayout();},
+ savePicture:(button,svg,stem,format)=>{if(svg)saveChartImage(button,exportFilename(button,stem,format),format,{svg:new XMLSerializer().serializeToString(svg),width:svg.viewBox.baseVal.width,height:svg.viewBox.baseVal.height});}});
 function renderNav(){
  $('chapters').innerHTML=chapters.map(([,title,,ids])=>{
   const active=ids.includes(id);
@@ -455,7 +460,7 @@ function openLab(){
  if(next==='balances'){location.hash='foundations';return;}
  if(next==='linear'){location.hash='airfoil';return;}
  if(!Object.hasOwn(labs,next)){location.hash='rayleigh';return;}
- id=next;document.body.dataset.lab=id;setChapterLayout(id);independentAICase=null;current=null;aiView.render();stopAnimation();inputs=defaults(id);
+ id=next;document.body.dataset.lab=id;setChapterLayout(id);independentAICase=null;current=null;aiView.render();cfdView.reset();stopAnimation();inputs=defaults(id);
  $('scene').closest('.scene-card').hidden=['critical-mach','foundations'].includes(id);
  try{
   const stored=savedLabInputs(id,localStorage);
@@ -1337,6 +1342,7 @@ function showSolveFailure(status,message){
  $('flowChartPanel').hidden=true;
  syncNozzleBackPressureBranch();
  if(status==='Check inputs')showSolveRangeHint();
+ cfdView.update();
 }
 function solve({stream=false}={}){
  if(incompleteDecimalControl){deferredDraftSolve=true;return;}
@@ -1419,6 +1425,7 @@ worker.onmessage=({data})=>{
  renderResult();
  syncSweep();
  continueSweep();
+ cfdView.update();
 };
 worker.onerror=()=>showSolveFailure('Worker error','The calculation worker could not start. Serve this folder over HTTP(S) with module support.');
 function shockDetailTable(group,{ratiosOnly,statesOnly}){

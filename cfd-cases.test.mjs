@@ -1,0 +1,98 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {calculate,defaults,labs} from './labs.js';
+import {chapter6BookExamples,supercriticalSpikeExample,regularObliqueReflectionExamples} from './chapter6-book.js';
+import {trackingPreset,regularReflectionExample} from './wave-tracker.js';
+import {wallCornerReflectionPreset} from './wall-corner-reflection.js';
+import {multiRampProblemPreset} from './multi-ramp-inlet.js';
+import {nozzleMocExamples} from './nozzle-moc.js';
+import {wedgeBaseModels} from './wedge-cone.js';
+import {cfdCase} from './cfd-cases.js';
+import {buildMesh,cellCount} from './cfd-mesh.js';
+import {cfdRun} from './cfd-solver.js';
+import {criticalRun} from './cfd-naca.js';
+import {tubeCounts,tubeRun,tubeStart} from './cfd-tube.js';
+import {cfdPicture,cfdQuantities,tubePicture} from './cfd-view.js';
+import {sectionView} from './section-scene.js';
+import {homeCamera,readDrawing} from './scene-3d.js';
+import {differenceOf,factsOf,searchDots,steadyCharts,steadyTable,tubeCharts,tubeRange,tubeTable} from './cfd-charts.js';
+
+const book=lab=>chapter6BookExamples.filter(e=>e.lab===lab),ramps=(more={})=>({...multiRampProblemPreset,inletLowerSegments:[{angle:7,length:.5},{angle:15,length:.5}],...more});
+const channel={wallShape:'Custom wall',boundaryMode:'Channel',channelSolver:'Method of characteristics',M1:3,channelHeight:1,wallSegments:[{angle:-8,length:6}],upperWallSegments:[{angle:8,length:6}],mocResolution:81,mocStation:1,mocLines:'Shown'};
+const wedge={bodyGeometry:'Wedge',M:3,thetaCone:15},beside=wall=>({...regularObliqueReflectionExamples.cone.inputs,nearbyWall:wall});
+const cases=[
+ ...book('wall').map(e=>['wall',e.inputs]),...['reflection','shock-fan','fans',regularReflectionExample].map(name=>['wall',trackingPreset(name)]),['wall',regularObliqueReflectionExamples.wall.inputs],['wall',wallCornerReflectionPreset],
+ ['wall',supercriticalSpikeExample.inputs],['wall',channel],...['Normal shock','Wall reflections','Compression only'].map(inletTerminal=>['wall',ramps({inletTerminal})]),['wall',ramps({inletFlowSide:'Flow below wedge'})],['wall',ramps({inletFlowSide:'Both sides'})],
+ ['wall',{...book('wall')[1].inputs,wallSide:'Gas below wall'}],['wall',{...book('wall')[1].inputs,theta:44}],
+ ['collision',{}],...book('airfoil').map(e=>['airfoil',e.inputs]),['airfoil',{}],['airfoil',{airfoilMethod:'Linearized theory'}],
+ ['cone',{}],['cone',{M:1.5,thetaCone:35}],['cone',wedge],['cone',{...wedge,wedgeAlpha:8}],['cone',{...wedge,M:1.6,thetaCone:25}],['cone',{...wedge,bodyGeometry:'Compare both'}],['cone',{...wedge,wedgeBaseModel:wedgeBaseModels.expansion,wedgeWakeAngle:15}],...['Below wedge','Above wedge','Both walls'].map(w=>['cone',beside(w)]),
+ ['nozzle-design',{}],...nozzleMocExamples.map(e=>['nozzle-design',e.inputs]),
+ ['nozzle',{}],...['converging','diverging'].map(nozzleType=>['nozzle',{nozzleType}]),...['External waves','Nozzle + external waves'].flatMap(nozzleView=>[.02,.1067,.3,.97].map(backRatio=>['nozzle',{nozzleView,backRatio}])),
+ ['normal',{}],['rayleigh',{}],['rayleigh',{q:4000}],['fanno',{}],['heat-friction',{}],['critical-mach',{}],
+ ['tube',{}],['tube',{unsteadyExperiment:'Single-stage piston'}],['tube',{unsteadyExperiment:'Two-stage piston'}],['tube',{unsteadyExperiment:'Sudden valve closure',valveInletSpeed:60}],['tube',{unsteadyExperiment:'Sinusoidal piston'}],
+];
+const setups=cases.map(([lab,x])=>{
+ const inputs={...defaults(lab),...x};let data=null;try{data=calculate(lab,inputs);}catch{}const before=JSON.stringify([inputs,data]),problem=cfdCase(lab,inputs,data);
+ return {lab,x,inputs,data,before,problem,name:`${lab} ${problem?.title}`};
+});
+const clean=(svg,name)=>{assert.match(svg,/^<svg/,name);assert.doesNotMatch(svg,/NaN|undefined|Infinity/,name);};
+const quantities=Object.keys(cfdQuantities);
+// the solid picture turns the wall of a pipe around the middle of the gas, so its radius has to end at that wall
+const pipeFits=(svg,name)=>{
+ const numbers=text=>text.trim().split(/\s+/).map(p=>p.split(',').map(Number)),gas=numbers(/data-cfd-gas="true" points="([^"]+)"/.exec(svg)[1]).map(p=>p[1]),axis=(Math.min(...gas)+Math.max(...gas))/2;let found=0;
+ for(const [,points,line] of svg.matchAll(/data-cfd-solid="shell" points="([^"]+)"[^>]*data-cfd-line="([^"]+)"/g)){const wall=numbers(points);numbers(line).forEach(([x,r],i)=>{assert.ok(Math.abs(wall[i][0]-x)<.11&&Math.abs(axis-wall[i][1]-r)<.3,`${name}: pipe of radius ${r} at x = ${x}, gas ${axis-wall[i][1]}`);found++;});}
+ return found;
+};
+
+test('every lab with a flow has a CFD case; the calculator has none',()=>{
+ const covered=new Set(cases.map(c=>c[0]));for(const id of Object.keys(labs)){const problem=(()=>{try{return cfdCase(id,defaults(id),calculate(id,defaults(id)));}catch{return undefined;}})();if(problem)assert.ok(covered.has(id),`${id} is not tested`);}
+ assert.equal(covered.size,12);assert.equal(cfdCase('isentropic',{gamma:1.4},null),null);
+});
+
+test('a case is plain data with its settings in words, and leaves the inputs and the analytical result alone',()=>{
+ for(const {inputs,data,before,problem,name} of setups){
+  assert.deepEqual(structuredClone(problem),problem,name);assert.equal(JSON.stringify([inputs,data]),before,name);assert.doesNotMatch(JSON.stringify(problem.setup.concat(problem.notes??[])),/NaN|undefined|Infinity/,name);
+  assert.ok(problem.title&&problem.setup.length>1&&problem.setup.every(s=>typeof s==='string'&&s.length>5),name);
+  if(problem.unsteady)continue;
+  for(const l of [0,1,2]){const n=cellCount(problem.mesh,l);assert.ok(n>90&&n<60000,`${name}: ${n} cells`);}
+  assert.ok((problem.regions??[]).every(r=>r.points.flat().every(Number.isFinite)),name);
+ }
+});
+
+// the solid picture has every word of the section; turned, a body may hide a number
+const words=svg=>readDrawing(svg).texts.map(t=>t.plain.trim()).filter(t=>t&&!['x','y','z'].includes(t)).sort();
+const solidToo=(view,name)=>{for(const camera of [homeCamera,{yaw:-55,pitch:35}]){const solid=sectionView(view,camera,{kind:'cfd'});assert.ok(solid,`${name} has a solid picture`);clean(solid.svg,name);if(camera===homeCamera)assert.deepEqual(words(solid.svg),words(view.svg),name);else assert.ok(words(solid.svg).every(w=>words(view.svg).includes(w)),name);}};
+
+test('the picture before a run shows the mesh, for every case',()=>{
+ const pipes=new Set();for(const {problem,name,lab} of setups){
+  const view=problem.unsteady?tubePicture(problem,tubeStart(problem,tubeCounts(problem,1)),tubeCounts(problem,1),{solved:false}):cfdPicture(problem,{mesh:buildMesh(problem.mesh,1)},{}),{svg,field}=view;
+  clean(svg,name);solidToo(view,name);if(pipeFits(svg,name))pipes.add(lab);assert.ok(!field,name);if(!problem.unsteady)assert.match(svg,/data-cfd-mesh/,name);
+ }
+ assert.deepEqual([...pipes].sort(),['fanno','heat-friction','normal','nozzle','rayleigh','tube']);
+});
+
+test('after a short run pictures, charts and tables of every case hold numbers only',()=>{
+ let i=0;for(const {problem,name} of setups){
+  const key=quantities[i++%quantities.length];
+  if(problem.unsteady){
+   const frames=[];let last;for(last of tubeRun(problem,0))frames.push(last.frame);const range=tubeRange(problem,frames,last.counts,key);
+   {const view=tubePicture(problem,frames[60],last.counts,{quantity:key,range});clean(view.svg,name);solidToo(view,name);}assert.ok(tubeCharts(problem,frames,last.counts,60,key,range).length>1,name);assert.doesNotMatch(JSON.stringify([tubeTable(problem,frames[60],last.counts),factsOf(problem,300,last)]),/null|NaN/,name);continue;
+  }
+  let last,steps=0;for(last of (problem.search?criticalRun:cfdRun)(problem,0,{every:10}))if(++steps>12&&!problem.search)break;
+  const {mesh,r,u,v,p,wallPressure}=last.solver,field={mesh,r,u,v,p,wallPressure,balance:last.balance},view=cfdPicture(problem,field,{quantity:key,lines:true,speed:last.search?.mach,dots:last.search&&searchDots(problem,{field,search:last.search})}),{svg,probe,field:colours}=view;
+  clean(svg,name);solidToo(view,name);assert.ok(colours.max>colours.min&&Number.isFinite(colours.max),name);assert.equal(typeof probe,'function',name);
+  const charts=steadyCharts(problem,{field,history:last.history,search:last.search,done:true},key);assert.ok(charts.length>1&&charts[0].data.series.every(s=>s.points.length>1),`${name}: a curve beside the convergence`);
+  const text=JSON.stringify([steadyTable(problem,field,last.search),charts,factsOf(problem,mesh.cells,{balance:last.balance,search:last.search})]);assert.doesNotMatch(text,/NaN|Infinity/,name);
+ }
+});
+
+test('differences are given in percent, for angles in degrees',()=>{
+ for(const [row,text] of [[{cfd:2.02,exact:2,unit:''},'+1.00 %'],[{cfd:29.9,exact:30,unit:'°'},'−0.10°'],[{cfd:.004,exact:0,unit:'°'},'0.00°'],[{cfd:3,exact:2,unit:'K'},'+50.0 %'],[{cfd:NaN,exact:2,unit:''},'—'],[{cfd:1,exact:0,unit:''},'—']])assert.equal(differenceOf(row),text);
+});
+
+test('inputs without a flow that can be calculated get a plain sentence',()=>{
+ for(const [lab,x] of [['wall',{M1:.8}],['airfoil',{M:.9}],['nozzle',{backRatio:1}]]){
+  const inputs={...defaults(lab),...x};let data=null,message='';try{data=calculate(lab,inputs);}catch{}try{cfdCase(lab,inputs,data);}catch(error){message=error.message;}
+  assert.match(message,/^[A-Z][^{}<>]{20,}\.$/,`${lab}: ${message}`);
+ }
+});

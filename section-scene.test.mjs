@@ -55,7 +55,7 @@ test('Ramps, walls, bodies and nozzle contours stand as blocks at their section,
   assert.equal((solid.svg.match(/data-solid-picture/g)??[]).length,1);assert.match(solid.svg,narrow?/viewBox="0 0 600 430"/:/viewBox="0 0 800 430"/);
   const faces=(solid.svg.match(/<linearGradient id="section-(steel|cut)-/g)??[]).length;assert.ok(faces>0,name);if(blocks)assert.equal(faces,blocks,`${name}: blocks`);
  }
- assert.deepEqual([...seen].sort(),[...sectionKinds].sort());
+ seen.add('cfd');assert.deepEqual([...seen].sort(),[...sectionKinds].sort()); // the CFD pictures are tested in cfd-cases.test.mjs
 });
 test('Two drawings side by side, a close-up of an event and every other kind stay plane',()=>{
  for(const c of [['wall',{...channel,channelSolver:'Compare both'}],['cone',{...wedge,bodyGeometry:'Compare both'}],['rayleigh',{}],['nozzle',{}],['cone',{}]]){const {kind,view}=run(c);assert.equal(sectionView(view,homeCamera,{kind}),null);}

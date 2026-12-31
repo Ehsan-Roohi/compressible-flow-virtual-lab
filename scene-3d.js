@@ -1,7 +1,7 @@
 // The device of a one-dimensional flow as a solid: a pipe, a nozzle or a tube, cut open towards the reader.
 // Nothing is calculated here. Shape, colours, stations and texts are read from the finished drawing of the section,
 // so both views always show the same solution.
-import {createCamera,round,rectangle,channel,lit,paintDevice,paintCone,sheet,solidBody,mark,post,metal,outline,channels,between,path,stroke,xy,n2,RAD,TAU,steel,copper,chilled,dark,edge} from './solid-view.js?v=20261230';
+import {createCamera,round,rectangle,channel,lit,paintDevice,paintCone,sheet,solidBody,mark,post,metal,outline,channels,between,path,stroke,xy,n2,RAD,TAU,steel,copper,chilled,dark,edge} from './solid-view.js?v=20261231-cfd';
 
 export const homeCamera={yaw:-26,pitch:22};
 const wallThickness=9,plain='#ccd6de',ink='#1e2a35',soft='#45535f',accent='#0f5ba8';
@@ -64,7 +64,7 @@ function fromPieces(pieces){
 }
 
 // ---- parts
-const flange=(line,x0,x1,{w=wallThickness,height=16,bolts=12,ramp}={})=>{
+export const flange=(line,x0,x1,{w=wallThickness,height=16,bolts=12,ramp}={})=>{
  const r0=radiusAt(line,x0),r1=radiusAt(line,x1),R=Math.max(r0,r1)+w+height;
  return {flat:true,from:w,rim:w,bolts,ramp,line:[{x:x0,r:r0,w:R-r0},{x:x1,r:r1,w:R-r1}]};
 };
