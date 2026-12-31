@@ -94,10 +94,6 @@ The Fanno menu contains Single duct and Nozzle + Fanno duct. The latter combines
 Fanno pressure playback is bounded to the resolved internal-shock interval (duct-exit/friction-choked limit to sonic throat). Long ducts without this shock branch use only their resolved subsonic interval. Degenerate intervals disable playback; numeric pressure entry is clamped before sending a frame to the worker. Fixed no-shock presets remain separate. All duct and corner contours and their legends now share a saturated blue-to-red rainbow palette.
 
 
-## Interactive cone view
+## Cone streamlines
 
-The Cone geometry in the Wedge & Cone Lab shows four computed, arrowed streamlines directly on its 2D figure, with white halos for contrast over contour colors. The separate **3D cone & shock** panel is optional and collapsed by default; its geometry is only rendered when opened. Drag or use arrow controls to rotate, adjust zoom, show/hide the shock and streamlines, choose an axial cutaway or side view, and move the angular probe from the cone surface to the shock. The panel updates with the existing analytical inputs and hides when the result is pending, invalid, detached, or belongs to another geometry. Existing 2D figures, plots and their exports remain available.
-
-The SVG renderer revolves the accepted zero-incidence Taylor–Maccoll solution. Streamlines integrate the meridional velocity field with RK4 after the shock and are straight in the upstream flow. Geometry is normalized to an arbitrary axial display length; finite-base and wake effects are excluded. This is a desktop/touch 3D view, without a headset or multiplayer mode. The local probe reports interpolated dimensionless M, p/p∞ and T/T∞. No runtime library or CDN was added.
-
-Validation covers streamline direction, refinement, physical bounds, symmetry, contour modes and invalid states. DOM event checks cover the initially collapsed panel, lazy rendering, rotation/reset, display toggles, cutaway, surface probe, updated inputs and cleanup. A 2D SVG render was inspected. Physical touch-device checks remain pending.
+In the Wedge & Cone Lab, the cone’s **2D section** shows four computed, arrowed streamlines with white halos over the contour colors. The paths are straight upstream of the conical shock. Downstream they follow the velocity field from the Taylor–Maccoll solution and stay between the cone surface and shock.

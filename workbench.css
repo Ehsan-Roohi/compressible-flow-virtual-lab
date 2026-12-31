@@ -11,7 +11,7 @@
 body { background: var(--bg); }
 body, select, select option, select optgroup { font-family: var(--wb-font); }
 /* the drawings keep the type they had */
-:is(.scene, #chart, #aiBottomChart, #pinnedChartImage, .additional-plot, .cone-3d-viewport, .legend) svg { font-family: "Lab Friction Subscripts", Georgia, "Times New Roman", serif; }
+:is(.scene, #chart, #aiBottomChart, #pinnedChartImage, .additional-plot, .legend) svg { font-family: "Lab Friction Subscripts", Georgia, "Times New Roman", serif; }
 :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
 
 .skip { font-family: var(--wb-font); }
@@ -70,10 +70,10 @@ body, select, select option, select optgroup { font-family: var(--wb-font); }
 .text-btn, .icon-btn, .export-disclosure > summary, .sampling-settings > summary, .airfoil-detail > summary, .wall-setup-details summary, .ai-batch summary { color: var(--teal); }
 .text-btn, .export-disclosure > summary { font-size: 13px; font-weight: 500; }
 .text-btn:hover, .export-disclosure > summary:hover { color: #0b3e73; text-decoration: underline; text-underline-offset: 3px; }
-:is(.scene-tools #animate, .chart-actions #pinChart, #chartPlay, #surfacePlotToggle, #clearChartPins, .cv-presets button, .sweep-actions button, #sweepEnable, .compare-btn, .segment-editor .segment-add, .cone-3d button, .ai-controls button, .collision-file-actions button, .ai-panel .text-btn, .result-actions:not(.export-disclosure) button) {
+:is(.scene-tools #animate, .chart-actions #pinChart, #chartPlay, #surfacePlotToggle, #clearChartPins, .cv-presets button, .sweep-actions button, #sweepEnable, .compare-btn, .segment-editor .segment-add, .ai-controls button, .collision-file-actions button, .ai-panel .text-btn, .result-actions:not(.export-disclosure) button) {
   min-height: 30px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 3px; background: var(--wb-face); color: var(--ink); font: 500 13.5px/1.2 var(--wb-font); text-decoration: none;
 }
-:is(.scene-tools #animate, .chart-actions #pinChart, #chartPlay, #surfacePlotToggle, #clearChartPins, .cv-presets button, .sweep-actions button, #sweepEnable, .compare-btn, .segment-editor .segment-add, .cone-3d button, .ai-controls button, .collision-file-actions button, .ai-panel .text-btn):not(:disabled):hover { border-color: var(--wb-press-line); background: var(--wb-hover); color: var(--wb-press-ink); text-decoration: none; }
+:is(.scene-tools #animate, .chart-actions #pinChart, #chartPlay, #surfacePlotToggle, #clearChartPins, .cv-presets button, .sweep-actions button, #sweepEnable, .compare-btn, .segment-editor .segment-add, .ai-controls button, .collision-file-actions button, .ai-panel .text-btn):not(:disabled):hover { border-color: var(--wb-press-line); background: var(--wb-hover); color: var(--wb-press-ink); text-decoration: none; }
 :is(.scene-tools #animate, .sweep-actions #sweepPlay, #chartPlay)[aria-pressed="true"] { border-color: var(--wb-press-line); background: var(--wb-press); color: var(--wb-press-ink); }
 .sweep-actions #sweepPlay:not([aria-pressed="true"]) { border-color: #0c4a8a; background: var(--teal); color: #ffffff; }
 .sweep-actions #sweepPlay:not([aria-pressed="true"]):hover { background: #0c4a8a; color: #ffffff; }
@@ -141,7 +141,6 @@ input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(
 /* drawing area */
 .scene-card { padding-bottom: 0; }
 .scene, .ai-field-image.scene { margin: 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--wb-view); }
-.cone-3d-viewport { background: var(--wb-view); }
 /* solid model of the flow figure */
 .solid-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 10px; margin-left: auto; }
 .solid-choice { display: flex; border: 1px solid #a9b6c2; border-radius: 2px; overflow: hidden; }
@@ -154,7 +153,7 @@ input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(
 .scene.solid { aspect-ratio: auto; height: auto; }
 .scene.solid > svg { display: block; width: 100%; height: auto; cursor: grab; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
 .scene.solid.turning, .scene.solid.turning > svg { cursor: grabbing; }
-:is(.scene, .cone-3d-viewport) > svg > rect:is([fill="#f8fbf8"], [fill="#f8fbf6"], [fill="#fcfdfc"], [fill="#fcfefd"], [fill="#f5f7f4"], [fill="#f4f8f6"], [fill="url(#grid)"]) { fill: transparent; }
+.scene > svg > rect:is([fill="#f8fbf8"], [fill="#f8fbf6"], [fill="#fcfdfc"], [fill="#fcfefd"], [fill="#f5f7f4"], [fill="#f4f8f6"], [fill="url(#grid)"]) { fill: transparent; }
 .field-controls { margin: 0; padding: 8px var(--card-inset); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--wb-tray); }
 .field-controls select { font-size: 13.5px; }
 .field-ramp, .ai-field-scale .ai-field-ramp { height: 13px; border: 1px solid #38444f; border-radius: 0; }
@@ -264,11 +263,6 @@ input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(
 #trackingEventPanel { padding: 0; }
 #trackingEventPanel > .tracking-event-picker { padding: 10px var(--card-inset); }
 .chart-card section > .result-actions.export-disclosure { padding-inline: 0; }
-.cone-3d { margin-top: 0; }
-.cone-3d > summary { padding: 6px var(--card-inset); background: var(--wb-strip); color: var(--ink); font-size: 14.5px; font-weight: 650; }
-.cone-3d :is(.cone-3d-controls label, .cone-3d-legend) { color: #35434f; font-size: 13.5px; }
-.cone-3d > summary span { color: var(--text-secondary); }
-.cone-3d :is(.cone-3d-caption, .cone-3d-note, .cone-3d-readout) { color: var(--text-secondary); font-size: 13.5px; }
 /* neural network and comparison views: the same rows and strips */
 .ai-summary-table { width: 100%; margin: 0; }
 .ai-neural-only .ai-summary-table, #aiStatePanel .ai-summary-table { margin: 0; }

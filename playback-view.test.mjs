@@ -31,7 +31,7 @@ function setup(current={id:'fanno',result:{},scene:{}}){
   return elements.get(key);
  };
  for(const k of ['scene','chart','legend','chartTitle','regionTablePanel','flowRelationsPanel','trackingEventPanel','ductImageNote','ductChartNote','comparison','results','status','isentropicPanel','exportSvg'])$(k);
- const context=vm.createContext({cone3DView:{update(value){$('cone3DPanel').hidden=!value;}},formatInput,formatResult,setCoefficientText:(el,text)=>{el.textContent=text;},$,current,displayedChart:{title:'Accepted chart'},
+ const context=vm.createContext({formatInput,formatResult,setCoefficientText:(el,text)=>{el.textContent=text;},$,current,displayedChart:{title:'Accepted chart'},
   aiInputPolicy:createAIInputPolicy(experimentDefaults),aiGasPolicy:createAIGasPolicy(),aiView:{mode:()=> 'analytical',render(){ $('aiPanel').hidden=true;$('aiSummary').hidden=true;}},incompleteDecimalControl:null,deferredDraftSolve:false,document:{querySelector:()=>null,createElement:tag=>new Element(tag),body},
   fannoSystemMode:'Nozzle + Fanno duct',fannoConditions:['Vary back pressure'],getSweepPlan(){return {enabled:true,min:.4,max:.9};},
   id:'fanno',request:4,solvePending:false,updateExampleSelection:undefined,inputs:{backRatio:.6},stopAnimation(){},stopSweep(){},syncSweep(){},
