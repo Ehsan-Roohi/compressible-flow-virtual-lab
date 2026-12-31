@@ -3,12 +3,12 @@
 // never the calculation; if a boundary or the start needs one, the setup says so.
 import {state} from './physics.js';
 import {normalizeStateInputs} from './state-inputs.js?v=20261206-converging-inlet-mach';
-import {planeCase} from './cfd-plane.js?v=20261231-method';
-import {ductCase} from './cfd-duct.js?v=20261231-method';
-import {designCase,nozzleCase} from './cfd-nozzle.js?v=20261231-method';
-import {airfoilCase,bodyCase} from './cfd-body.js?v=20261231-method';
-import {criticalCase} from './cfd-naca.js?v=20261231-method';
-import {tubeCase} from './cfd-tube.js?v=20261231-method';
+import {planeCase} from './cfd-plane.js?v=20261231-compare';
+import {ductCase} from './cfd-duct.js?v=20261231-compare';
+import {designCase,nozzleCase} from './cfd-nozzle.js?v=20261231-compare';
+import {airfoilCase,bodyCase} from './cfd-body.js?v=20261231-compare';
+import {criticalCase} from './cfd-naca.js?v=20261231-compare';
+import {tubeCase} from './cfd-tube.js?v=20261231-compare';
 
 // Where the stream expands to such speeds nearly all of its energy is that of the motion.
 const cold='In region NAMES the gas expands to Mach numbers above 9. Nearly all of its energy is energy of motion there, so an error of the speed far below 1 % changes the temperature by many percent. The Mach number, temperature and pressure of the calculation are uncertain there.';

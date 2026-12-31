@@ -5,9 +5,9 @@
 // fluxes and reconstructions are in cfd-scheme.js. Nothing here uses an analytical solution. Scales: density and sound
 // speed of the reference state are 1, so its pressure is 1/γ.
 
-import {buildMesh,countsOf,refineStart,refineEdge,reshape} from './cfd-mesh.js?v=20261231-method';
-import {calm,isUsual,schemeOf,steadyMethod} from './cfd-scheme.js?v=20261231-method';
-import {stagesOf} from './cfd-tube-run.js?v=20261231-method';
+import {buildMesh,countsOf,refineStart,refineEdge,reshape} from './cfd-mesh.js?v=20261231-compare';
+import {calm,isUsual,schemeOf,steadyMethod} from './cfd-scheme.js?v=20261231-compare';
+import {stagesOf} from './cfd-tube-run.js?v=20261231-compare';
 
 const names=['wall','fixed','open','pressure','total','massflow'];
 const [WALL,FIXED,OPEN,PRESSURE,TOTAL,MASSFLOW]=names.keys();

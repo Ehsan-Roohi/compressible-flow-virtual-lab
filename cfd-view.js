@@ -4,9 +4,9 @@
 import {cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261113-rainbow-physical';
 import {regionNumber} from './region-labels.js?v=20261120-region-numbers';
 import {formatFigure} from './display-precision.js?v=20261212-display-precision';
-import {physical} from './cfd-results.js?v=20261231-method';
-import {between,clamp} from './cfd-shapes.js?v=20261231-method';
-import {tubeField,tubeFronts,tubeStates} from './cfd-tube.js?v=20261231-method';
+import {physical} from './cfd-results.js?v=20261231-compare';
+import {between,clamp} from './cfd-shapes.js?v=20261231-compare';
+import {tubeField,tubeFronts,tubeStates} from './cfd-tube.js?v=20261231-compare';
 
 // label, unit, name of the value and the factor of its unit
 export const cfdQuantities={mach:['Mach number','','M',1],pressure:['Static pressure','kPa','p',1000],temperature:['Static temperature','K','T',1],density:['Density','kg/m³','rho',1],speed:['Flow speed','m/s','u',1],total:['Stagnation pressure','kPa','p0',1000]};

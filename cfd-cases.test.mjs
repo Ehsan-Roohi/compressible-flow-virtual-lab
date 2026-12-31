@@ -15,7 +15,8 @@ import {tubeCounts,tubeRun,tubeStart} from './cfd-tube.js';
 import {cfdPicture,cfdQuantities,tubePicture} from './cfd-view.js';
 import {sectionView} from './section-scene.js';
 import {homeCamera,readDrawing} from './scene-3d.js';
-import {differenceOf,factsOf,searchDots,steadyCharts,steadyTable,tubeCharts,tubeRange,tubeTable} from './cfd-charts.js';
+import {differenceOf,factsOf,searchDots,steadyCharts,steadyTable,tubeCharts,tubeDistance,tubeRange,tubeTable,tubeWaves} from './cfd-charts.js';
+import {chartSVG} from './graphics.js';
 
 const book=lab=>chapter6BookExamples.filter(e=>e.lab===lab),ramps=(more={})=>({...multiRampProblemPreset,inletLowerSegments:[{angle:7,length:.5},{angle:15,length:.5}],...more});
 const channel={wallShape:'Custom wall',boundaryMode:'Channel',channelSolver:'Method of characteristics',M1:3,channelHeight:1,wallSegments:[{angle:-8,length:6}],upperWallSegments:[{angle:8,length:6}],mocResolution:81,mocStation:1,mocLines:'Shown'};
@@ -72,18 +73,28 @@ test('the picture before a run shows the mesh, for every case',()=>{
 });
 
 test('after a short run pictures, charts and tables of every case hold numbers only',()=>{
- let i=0;for(const {problem,name} of setups){
+ let i=0;const parts=new Set();for(const {problem,name,lab} of setups){
   const key=quantities[i++%quantities.length];
   if(problem.unsteady){
-   const frames=[];let last;for(last of tubeRun(problem,0))frames.push(last.frame);const range=tubeRange(problem,frames,last.counts,key);
-   {const view=tubePicture(problem,frames[60],last.counts,{quantity:key,range});clean(view.svg,name);solidToo(view,name);}assert.ok(tubeCharts(problem,frames,last.counts,60,key,range).length>1,name);assert.doesNotMatch(JSON.stringify([tubeTable(problem,frames[60],last.counts),factsOf(problem,{cells:300,level:1},last)]),/null|NaN/,name);continue;
+   const frames=[];let last;for(last of tubeRun(problem,0))frames.push(last.frame);const {counts}=last,range=tubeRange(problem,frames,counts,key);
+   {const view=tubePicture(problem,frames[60],last.counts,{quantity:key,range});clean(view.svg,name);solidToo(view,name);}{const {time}=frames[60],line={problem,frames,counts},charts=(lines,more)=>tubeCharts(problem,lines,key,{time,map:{frames,counts,range},...more}),alone=charts([line]),two=charts([{...line,name:'Roe',color:'#d9571c'},{...line,name:'HLLC',color:'#0a9b86'}]);
+    assert.equal(alone.length,2,name);assert.equal(alone[0].data.series[0].name,'CFD',name);assert.deepEqual(two[0].data.series.slice(0,2).map(s=>[s.name,s.color]),[['Roe','#d9571c'],['HLLC','#0a9b86']],name);assert.deepEqual(two[0].data.series[0].points,alone[0].data.series[0].points,name);
+    for(const {id} of tubeWaves(problem)){const [{data,note}]=charts([line],{near:id});clean(chartSVG(data).svg,`${name} near ${id}`);assert.ok(data.series.every(s=>s.points.every(([x])=>x>=data.xRange[0]-1e-9&&x<=data.xRange[1]+1e-9)),`${name}: a curve ends at the edge of the enlarged part`);if(/not in the tube/.test(note))assert.deepEqual(data.xRange,alone[0].data.xRange,name);}
+    const far=tubeDistance(problem,frames[60],counts,key),known=!!problem.exact&&time<=problem.exact.until;assert.equal(Number.isFinite(far),known,name);if(known)assert.ok(far>0&&far<40,`${name}: ${far}`);}
+   assert.doesNotMatch(JSON.stringify([tubeTable(problem,frames[60],last.counts),factsOf(problem,{cells:300,level:1},last)]),/null|NaN/,name);continue;
   }
   let last,steps=0;for(last of (problem.search?criticalRun:cfdRun)(problem,0,{every:10}))if(++steps>12&&!problem.search)break;
   const {mesh,r,u,v,p,wallPressure}=last.solver,field={mesh,r,u,v,p,wallPressure,balance:last.balance},view=cfdPicture(problem,field,{quantity:key,lines:true,speed:last.search?.mach,dots:last.search&&searchDots(problem,{field,search:last.search})}),{svg,probe,field:colours}=view;
   clean(svg,name);solidToo(view,name);assert.ok(colours.max>colours.min&&Number.isFinite(colours.max),name);assert.equal(typeof probe,'function',name);
-  const charts=steadyCharts(problem,{field,history:last.history,search:last.search,done:true},key);assert.ok(charts.length>1&&charts[0].data.series.every(s=>s.points.length>1),`${name}: a curve beside the convergence`);
+  const line={field,history:last.history,search:last.search,done:true},charts=steadyCharts(problem,[line],key),two=steadyCharts(problem,[{...line,name:'Roe',color:'#d9571c'},{...line,name:'HLLC',color:'#0a9b86',current:true}],key,{wall:(problem.walls?.length??1)-1});
+  assert.deepEqual(two.map(c=>c.place),charts.map(c=>c.place),name);for(const {data,picks} of two){clean(chartSVG(data).svg,name);assert.deepEqual(data.series.filter(s=>!s.hideLegend).slice(0,2).map(s=>s.name),['Roe','HLLC'],name);for(const {id,options} of picks??[])if(id==='wall')assert.equal(options.length,problem.walls.length,name);}
+  for(const lines of [[line],[{...line,name:'Roe',color:'#d9571c'},{...line,name:'HLLC',color:'#0a9b86'}]])for(const [near] of steadyCharts(problem,lines,key)[0].picks?.find(p=>p.id==='near')?.options.slice(1)??[]){
+   const [{data,note,picks}]=steadyCharts(problem,lines,key,{near});parts.add(lab);clean(chartSVG(data).svg,`${name} near ${near}`);assert.equal(picks.at(-1).value,near,name);assert.match(note,/cell/,name);assert.ok(Number(near)>=data.xRange[0]&&Number(near)<=data.xRange[1]&&data.series.every(s=>s.points.every(([x,y])=>x>=data.xRange[0]-1e-9&&x<=data.xRange[1]+1e-9&&y>=data.yRange[0]&&y<=data.yRange[1])),`${name}: a curve ends at the edge of the enlarged part`);
+  }
+  assert.ok(charts.length>1&&charts[0].data.series.every(s=>s.points.length>1),`${name}: a curve beside the convergence`);
   const text=JSON.stringify([steadyTable(problem,field,last.search),charts,factsOf(problem,{cells:mesh.cells,level:0},{balance:last.balance,search:last.search})]);assert.doesNotMatch(text,/NaN|Infinity/,name);
  }
+ assert.ok(['wall','airfoil','nozzle','normal'].every(lab=>parts.has(lab)),[...parts].join());
 });
 
 test('differences are given in percent, for angles in degrees',()=>{

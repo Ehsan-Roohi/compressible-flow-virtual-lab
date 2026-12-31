@@ -7,8 +7,8 @@
 // The mesh may move: with a piston at one end, and with the surface between two gases, which then stays sharp. On a fixed
 // mesh with one row of equal cells the surface passes through the cells like every other wave. Every face has its own
 // speed; the flux is found in the frame of the moving face.
-import {fluxes,jstFlux,pressureSensor} from './cfd-flux.js?v=20261231-method';
-import {rebuilds} from './cfd-rebuild.js?v=20261231-method';
+import {fluxes,jstFlux,pressureSensor} from './cfd-flux.js?v=20261231-compare';
+import {rebuilds} from './cfd-rebuild.js?v=20261231-compare';
 
 // Stages of the time steps: the part of the start that is kept, the part of the step before, the time of the stage.
 export const stagesOf={euler:[[0,1,0]],heun:[[0,1,0],[1/2,1/2,1]],ssprk3:[[0,1,0],[3/4,1/4,1],[1/3,2/3,1/2]]};

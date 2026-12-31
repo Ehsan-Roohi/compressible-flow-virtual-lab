@@ -6,7 +6,7 @@ import {solvePistonShocks,pistonShockJump,pistonExperiment,singlePistonExperimen
 import {valveExperiment} from './valve-closure.js';
 import {sinusoidalExperiment} from './finite-tube.js?v=20261212-display-precision';
 import {endSelection,openEnd} from './tube-boundary-preview.js?v=20261201-shock-tube-gases';
-export {tubeRun,tubeStart,tubeCounts,suggestedCells,tubeMethod,stagesOf} from './cfd-tube-run.js?v=20261231-method';
+export {tubeRun,tubeStart,tubeCounts,suggestedCells,tubeMethod,stagesOf} from './cfd-tube-run.js?v=20261231-compare';
 
 // ---- the analytical solution: waves that start at points {x,t} and keep their speeds. `sides` are the states between the
 // fronts from left to right; null leaves what the earlier waves have made. It holds until two of these waves meet.

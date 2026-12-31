@@ -145,6 +145,12 @@ accuracy, and shocks in ducts with friction or heat then stand at another place.
 flow is smooth and keeps swinging in steady flow. Euler steps are, as theory says, not stable together with superbee or a
 reconstruction of high order, the sooner the larger the Courant number.
 
+The page makes such a comparison for every case (*Comparison of schemes*, *Run several schemes*): the runs stand in one list
+and their curves in the same charts. The number in the list is the one of this table: in steady flow the largest difference
+of a state, in a tube the mean error of the chosen variable at the time shown, in percent of its range in the analytical
+solution. For nozzles the analytical solution knows mean values of the sections only, so there the number does not rank the
+schemes; the page says so.
+
 ## What comes from the analytical solution
 
 The solver knows nothing of the analytical solution. That solution supplies the values for the comparison and helps to
@@ -340,6 +346,7 @@ minutes. The page says so when the chosen settings can take several minutes.
 - `cfd-accuracy.test.mjs`: sixteen cases of all laboratories against the analytical solution with a limit for each.
 - `cfd-schemes.test.mjs`: every flux and reconstruction against recorded runs of the shock tube project, consistency and
   symmetry of each, every choice on the ramp, exact numbers of cells, wrong entries, fixed cells in a tube.
+- `cfd-compare.test.mjs`: names, colours and order of the runs that are compared, and their differences against this text.
 - `cfd-beyond.test.mjs`: detached shocks, merged shocks, Mach reflection, choked ducts and passages, strong normal shocks.
 - `cfd-cases.test.mjs`, `cfd-worker.test.mjs`: every laboratory has a case, no value is missing, start, stop and messages of
   the worker.

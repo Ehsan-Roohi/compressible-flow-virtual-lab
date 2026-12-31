@@ -4,7 +4,7 @@
 import {clipPolygon} from './wave-interaction.js';
 import {state,isentropic,rad,deg,shockLimit} from './physics.js';
 import {airfoilRegionLabel} from './airfoil-region-labels.js?v=20261115-plate-regions';
-import {bends,clamp,heightAt,levelled,reach,regionsOf,roomFor,shockLine,slowed,streamProblem,values} from './cfd-shapes.js?v=20261231-method';
+import {bends,clamp,heightAt,levelled,reach,regionsOf,roomFor,shockLine,slowed,streamProblem,values} from './cfd-shapes.js?v=20261231-compare';
 
 const stream='Inlet and outer sides: the given supersonic stream',slip='Body: no friction, no heat',away='Outlet: open, the gas leaves freely';
 const far='The shock stands off the body here, so its place depends on the size of the body.',bare='The forces are those of the two faces, without the base.',face='The drag is that of the cone face, without the base, over the area of the base.';

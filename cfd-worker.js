@@ -1,8 +1,8 @@
 // Runs the CFD solver beside the page: {start:{run,problem,level}} begins a run and ends the one before, {stop:true} ends
 // it early. The answers tell how far the run is; from time to time, and at the end of every mesh, they carry the field.
-import {cfdRun} from './cfd-solver.js?v=20261231-method';
-import {criticalRun} from './cfd-naca.js?v=20261231-method';
-import {tubeRun} from './cfd-tube.js?v=20261231-method';
+import {cfdRun} from './cfd-solver.js?v=20261231-compare';
+import {criticalRun} from './cfd-naca.js?v=20261231-compare';
+import {tubeRun} from './cfd-tube.js?v=20261231-compare';
 
 const channel=new MessageChannel(),rest=()=>new Promise(resolve=>{channel.port1.onmessage=resolve;channel.port2.postMessage(0);});
 let active=0,stopped=false;

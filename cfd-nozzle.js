@@ -1,8 +1,8 @@
 // CFD of the nozzle lab: the nozzle as an axisymmetric flow, and the jet behind it. A run with one cell per section
 // comes first and gives the start of the axisymmetric one.
 import {normalShock,shockLimit,state,rad,deg} from './physics.js';
-import {sectionMesh} from './cfd-duct.js?v=20261231-method';
-import {clamp,growth,scaled,values} from './cfd-shapes.js?v=20261231-method';
+import {sectionMesh} from './cfd-duct.js?v=20261231-compare';
+import {clamp,growth,scaled,values} from './cfd-shapes.js?v=20261231-compare';
 
 const throatAt=.28,widest=Math.tan(rad(15));
 // the area law of the lab: area over the smallest one at x/L, in pieces that are smooth

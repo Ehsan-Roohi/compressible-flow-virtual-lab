@@ -2,8 +2,8 @@
 // every reconstruction of cfd-rebuild.js, or the central scheme JST. The mesh is taken as lines of cells along the flow and
 // across it; on each line the reconstruction is that of one direction. Beyond a boundary the last values go on along a line.
 // On meshes with cells of unlike size all of them are of second order at most, but with very different errors.
-import {fluxes,hll,jstFlux,pressureSensor,rusanov} from './cfd-flux.js?v=20261231-method';
-import {rebuilds} from './cfd-rebuild.js?v=20261231-method';
+import {fluxes,hll,jstFlux,pressureSensor,rusanov} from './cfd-flux.js?v=20261231-compare';
+import {rebuilds} from './cfd-rebuild.js?v=20261231-compare';
 
 // The suggested method of a steady flow; it has a program of its own in cfd-solver.js, which is faster.
 export const steadyMethod={flux:'hllc',rebuild:'muscl-vanalbada',values:'primitive',shocks:'damped',time:'implicit'};

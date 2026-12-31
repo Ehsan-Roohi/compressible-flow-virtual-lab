@@ -70,7 +70,7 @@ import {pressureSweepPlan,advancePressure} from './sweep.js?v=20261129-absolute-
 import {labs,chapters,defaults as experimentDefaults,inputDefinitions,expansionAngleLimit,nozzleInfo,trackingShockDetails} from './labs.js?v=20261218-compare';
 import {sceneSVG,chartSVG,finiteTubeFlowView} from './graphics.js?v=20261229-clear-flow';
 import {createSolidScene} from './solid-scene.js?v=20261231-cfd';
-import {createCFDView} from './cfd-panel.js?v=20261231-method';
+import {createCFDView} from './cfd-panel.js?v=20261231-compare';
 import {pressureAirfoilCode,publishedPressureAngles} from './critical-mach-data.js?v=20261124-expanded-airfoil-bank';
 import {automaticPressure,manualPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
 const normalBookPreset={bookExample:'3-1',M1:2,p1:137.9,T1:277.78};
@@ -363,7 +363,7 @@ const aiGasPolicy=createAIGasPolicy();
 const aiInputPolicy=createAIInputPolicy(experimentDefaults);
 const worker=new Worker(new URL('./worker.js?v=20261218-compare',import.meta.url),{type:'module'});
 const aiView=createAIView({getLab:()=>id,getCurrent:()=>current??independentAICase,getRawInputs:()=>acceptedAIInputs??inputs,getGuideInputs:()=>inputs,unitView,bindChartProbe:(axis,root,data,box)=>bindProbe(axis,root,data,'ai-plot-',box),onModeChange:()=>{stopSweep();clearTimeout(timer);renderInputs();solve();}});
-const cfdView=createCFDView({getLab:()=>id,getInputs:()=>inputs,getCurrent:()=>current,unitView,display:displayMeasurements,bindPointer:bindProbePointer,
+const cfdView=createCFDView({getLab:()=>id,getInputs:()=>inputs,getCurrent:()=>current,isPending:()=>solvePending,unitView,display:displayMeasurements,bindPointer:bindProbePointer,
  bindChart:(axis,root,data,prefix,box)=>bindProbe(axis,root,data,prefix,box),onToggle:()=>{restoreChapterControls();refreshChapterLayout();},
  savePicture:(button,svg,stem,format)=>{if(svg)saveChartImage(button,exportFilename(button,stem,format),format,{svg:new XMLSerializer().serializeToString(svg),width:svg.viewBox.baseVal.width,height:svg.viewBox.baseVal.height});}});
 function renderNav(){

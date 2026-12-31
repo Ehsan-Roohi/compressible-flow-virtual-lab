@@ -3,7 +3,7 @@
 // {curve:[points]} if it is bent. A stack is {bands:[{lower,upper,below,above,cells}],plates:[{below,from,to}]}; `below` and
 // `above` name what is outside a band, either one name or a list of [x from which it holds, name]; 'wall' if left out.
 import {areaMach,deg,normalShock,turnAngle} from './physics.js';
-import {chokedText} from './cfd-solver.js?v=20261231-method';
+import {chokedText} from './cfd-solver.js?v=20261231-compare';
 
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // a stream in the scales of the solver: density and sound speed of the reference stream are 1

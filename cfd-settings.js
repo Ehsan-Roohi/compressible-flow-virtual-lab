@@ -1,12 +1,12 @@
 // What the user of the CFD view chooses: the numbers of cells and the method of solution. `fieldsOf` lists the fields of the
 // form for a problem, `prepare` puts the choices into the problem. Plain data without the page. A choice that is not made
 // takes the suggested value; the suggested numbers of a mesh are those of its level 1.
-import {cellCount,countsOf} from './cfd-mesh.js?v=20261231-method';
-import {fluxes} from './cfd-flux.js?v=20261231-method';
-import {rebuilds} from './cfd-rebuild.js?v=20261231-method';
-import {steadyMethod} from './cfd-scheme.js?v=20261231-method';
-import {follows,leaves} from './cfd-tube.js?v=20261231-method';
-import {tubeCounts,tubeMethod} from './cfd-tube-run.js?v=20261231-method';
+import {cellCount,countsOf} from './cfd-mesh.js?v=20261231-compare';
+import {fluxes} from './cfd-flux.js?v=20261231-compare';
+import {rebuilds} from './cfd-rebuild.js?v=20261231-compare';
+import {steadyMethod} from './cfd-scheme.js?v=20261231-compare';
+import {follows,leaves} from './cfd-tube.js?v=20261231-compare';
+import {tubeCounts,tubeMethod} from './cfd-tube-run.js?v=20261231-compare';
 
 export const timeSteps={
  implicit:{label:'Implicit (LU-SGS)',steady:true,hint:'Couples all cells, so large steps are possible. Only the steady end counts.'},

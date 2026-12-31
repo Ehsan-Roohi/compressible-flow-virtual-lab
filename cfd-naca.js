@@ -3,9 +3,9 @@
 import {state,isentropic,rad,deg} from './physics.js';
 import {nacaPanelContour,normalizeNacaSection} from './wing-naca-geometry.js';
 import {automaticPressure} from './critical-mach-pressure.js?v=20261201-panel-symmetric-minimum';
-import {cfdRun} from './cfd-solver.js?v=20261231-method';
-import {refineStart} from './cfd-mesh.js?v=20261231-method';
-import {scaled} from './cfd-shapes.js?v=20261231-method';
+import {cfdRun} from './cfd-solver.js?v=20261231-compare';
+import {refineStart} from './cfd-mesh.js?v=20261231-compare';
+import {scaled} from './cfd-shapes.js?v=20261231-compare';
 
 export function criticalCase(x,data){
  const section=normalizeNacaSection(String(x.criticalNacaCode??'0012')),alpha=rad(x.criticalAlpha??0),gamma=x.gamma??1.4,own=x.criticalPressureSource===automaticPressure,list=own?data?.result?.corrections??(data?.result?.mach?[{method:data.result.method,mach:data.result.mach}]:[]):[];
