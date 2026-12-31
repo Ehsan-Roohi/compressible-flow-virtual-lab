@@ -1,7 +1,7 @@
 // What is read from a CFD field: states in the regions, shock angles and the pressure along the walls, each beside the
 // analytical value. A field is {mesh,r,u,v,p,wallPressure,balance} in the scales of the solver.
 import {deg,normalShock} from './physics.js';
-import {clamp,inside} from './cfd-shapes.js?v=20261231-cfd';
+import {clamp,inside} from './cfd-shapes.js?v=20261231-method';
 
 // a state of the solver in SI units
 export function physical([r,u,v,p],{gamma:g,ref}){

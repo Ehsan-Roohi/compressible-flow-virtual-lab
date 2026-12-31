@@ -11,7 +11,7 @@ import {solveShockFan,shockFanMode} from './shock-fan-example.js?v=20261212-disp
 import {solveMultiRamp,multiRampMode} from './multi-ramp-inlet.js?v=20261212-display-precision';
 import {mocState} from './channel-moc.js?v=20261210-reflection-limit-message';
 import {fittedState} from './channel-moc-shocks.js?v=20261210-reflection-limit-message';
-import {bends,between,clamp,growth,heightAt,joinStacks,levelled,mirrored,reach,regionsOf,roomFor,scaled,shockLine,shorter,slowed,streamProblem,values,wallPressure} from './cfd-shapes.js?v=20261231-cfd';
+import {bends,between,clamp,growth,heightAt,joinStacks,levelled,mirrored,reach,regionsOf,roomFor,scaled,shockLine,shorter,slowed,streamProblem,values,wallPressure} from './cfd-shapes.js?v=20261231-method';
 
 const attempt=f=>{try{return f();}catch{return null;}};
 const inlet='Inlet: the given supersonic stream',slip='Walls: no friction, no heat',away='Open sides and outlet: the gas leaves freely';

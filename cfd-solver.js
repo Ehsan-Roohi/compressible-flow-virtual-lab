@@ -1,18 +1,20 @@
 // The CFD solver: steady Euler equations of an ideal gas on a mesh of cfd-mesh.js, plane, axisymmetric or as a duct with
-// one row of cells, wall friction and heat. Finite volumes, second order (limited linear reconstruction), HLLC flux with
-// HLL where a strong shock meets a face from the side, implicit local time steps (LU-SGS). Nothing here uses an
-// analytical solution. Scales: density and sound speed of the reference state are 1, so its pressure is 1/γ.
+// one row of cells, wall friction and heat. Finite volumes with local time steps. The suggested method is written out here:
+// second order (limited linear reconstruction), HLLC flux with HLL where a strong shock meets a face from the side, implicit
+// steps (LU-SGS). `method` {flux, rebuild, values, shocks, time, courant, steps} of a problem is the choice of the user; other
+// fluxes and reconstructions are in cfd-scheme.js. Nothing here uses an analytical solution. Scales: density and sound
+// speed of the reference state are 1, so its pressure is 1/γ.
 
-import {buildMesh,refineStart,refineEdge,reshape} from './cfd-mesh.js?v=20261231-cfd';
+import {buildMesh,countsOf,refineStart,refineEdge,reshape} from './cfd-mesh.js?v=20261231-method';
+import {calm,isUsual,schemeOf,steadyMethod} from './cfd-scheme.js?v=20261231-method';
+import {stagesOf} from './cfd-tube-run.js?v=20261231-method';
 
 const names=['wall','fixed','open','pressure','total','massflow'];
 const [WALL,FIXED,OPEN,PRESSURE,TOTAL,MASSFLOW]=names.keys();
 // a limited difference (van Albada); differences far below `e` are taken as smooth
 const limited=(a,b,e)=>{const ab=a*b;return ((ab>0?ab:0)+e)*(a+b)/(a*a+b*b+2*e);};
-// inside a very strong shock the reconstruction is weakened, which keeps the shock from moving to and fro
-const calm=jump=>jump<.25?1:Math.max(0,1.5-2*jump);
 
-export function eulerSolver(mesh,{gamma:g=1.4,patches={},source=null,centred=false}){
+export function eulerSolver(mesh,{gamma:g=1.4,patches={},source=null,centred=false,method=null,ref}){
  const n=mesh.cells,g1=g-1,{faces,a:A,b:B,aa:AA,bb:BB,nx:NX,ny:NY,area:S,volume,plane,neighbour,through,edges,ec:EC,e1:E1,e2:E2,ex:EX,ey:EY,earea:ES}=mesh;
  const real=()=>new Float64Array(n),D=real(),X=real(),Y=real(),E=real(),r=real(),u=real(),v=real(),p=real();
  const R0=real(),R1=real(),R2=real(),R3=real(),d0=real(),d1=real(),d2=real(),d3=real(),speed=real(),jump=real(),wave=new Float64Array(faces);
@@ -36,9 +38,11 @@ export function eulerSolver(mesh,{gamma:g=1.4,patches={},source=null,centred=fal
   for(let f=0;f<faces;f++){const a=A[f],b=B[f],s=Math.abs(p[b]-p[a])/(p[a]+p[b]);if(s>jump[a])jump[a]=s;if(s>jump[b])jump[b]=s;if(s>.2&&!mesh.sections)strong=true;}
  }
  // Sum of the fluxes out of every cell. `second` is 1 for the second-order scheme and 0 for the first-order one.
+ const scheme=isUsual(method)?null:schemeOf(mesh,g,{...steadyMethod,...method},ref?.M,{r,u,v,p,jump,R:[R0,R1,R2,R3],wave,speed}),plain=method?.rebuild==='first';
  function residual(second){
   R0.fill(0);R1.fill(0);R2.fill(0);R3.fill(0);speed.fill(0);sides.fill(0);shocks();
-  for(let f=0;f<faces;f++){
+  if(scheme){scheme(second,strong);if(plain)second=0;}
+  else for(let f=0;f<faces;f++){
    const a=A[f],b=B[f],nx=NX[f],ny=NY[f],s=S[f];
    let rl=r[a],ul=u[a],vl=v[a],pl=p[a],rr=r[b],ur=u[b],vr=v[b],pr=p[b];
    if(second){
@@ -178,6 +182,23 @@ export function eulerSolver(mesh,{gamma:g=1.4,patches={},source=null,centred=fal
   primitive();
   return {imbalance:sum,held};
  }
+ // One explicit step of several stages, see `stagesOf`; every cell has a time step of its own. Returns what `step` does.
+ const time=method?.time&&method.time!=='implicit'?[real(),real(),real(),real(),real()]:null;
+ function march(plan,cfl,second=1){
+  const [S0,S1,S2,S3,rate]=time;let sum=0,held=0;
+  for(let k=0;k<plan.length;k++){
+   residual(second);const [keep,part]=plan[k];if(!k){S0.set(D);S1.set(X);S2.set(Y);S3.set(E);for(let c=0;c<n;c++){rate[c]=cfl/speed[c];sum+=Math.abs(R0[c]);}}
+   for(let c=0;c<n;c++){
+    const by=part*rate[c],a=keep*(S0[c]-D[c])-by*R0[c],b=(keep*(S1[c]-X[c])-by*R1[c])/(drag?1+by*drag[c]:1),d=keep*(S2[c]-Y[c])-by*R2[c],e=(keep*(S3[c]-E[c])-by*R3[c])/(loss?1+by*loss[c]:1);let t=1;
+    for(let i=0;;i++){
+     const rn=D[c]+t*a,xn=X[c]+t*b,yn=Y[c]+t*d,en=E[c]+t*e,pn=g1*(en-.5*(xn*xn+yn*yn)/rn);if(rn>.2*D[c]&&pn>.2*p[c]){D[c]=rn;X[c]=xn;Y[c]=yn;E[c]=en;break;}
+     if(i>5)break;t*=.5;if(!i)held++;
+    }
+   }
+   primitive();
+  }
+  return {imbalance:sum,held};
+ }
  // A shock in front of an outlet with a given mass flow is held at its place: `at` is the part of the passage behind it, seen
  // in the mean pressure between the values before and behind the shock (`high`, or the pressure at the outlet).
  const held=list.flatMap((patch,k)=>patch.hold?[{patch,last:Array.from(EC).filter((c,e)=>mesh.patch[e]===k),cells:mesh.parts.filter(q=>q.outlet===mesh.names[k]).flatMap(q=>Array.from({length:q.to-q.from},(_,i)=>q.start[q.from+i]).flatMap(c=>Array.from({length:q.nj},(_,j)=>c+j))).filter(c=>mesh.cx[c]>patch.hold.from)}]:[]);
@@ -185,8 +206,8 @@ export function eulerSolver(mesh,{gamma:g=1.4,patches={},source=null,centred=fal
  // A normal shock in a straight duct may stand anywhere. When it has come to rest, the whole field is moved along the duct so
  // that the shock lies in the middle; `centre` is called with the mass imbalance of the last step.
  let calls=0;
- function centre(error){
-  if(!centred||++calls%50||error>.03)return;
+ function centre(error,pace=1){
+  if(!centred||++calls%(50*pace)||error>.03)return;
   const {nj}=mesh.parts[0],ni=mesh.ni;let sum=0;for(let i=0;i<ni;i++)sum+=p[i*nj];
   const by=Math.round(ni/2-(sum-ni*p[0])/(p[(ni-1)*nj]-p[0])); // so many columns too far to the right, if positive
   if(Math.abs(by)<2||Math.abs(by)>=ni/2)return;
@@ -195,18 +216,18 @@ export function eulerSolver(mesh,{gamma:g=1.4,patches={},source=null,centred=fal
  const calmed=list.flatMap((patch,k)=>patch.type===MASSFLOW&&patch.soft?[{patch,edges:Array.from(EC,(c,e)=>e).filter(e=>mesh.patch[e]===k),gain:3/n,age:0,off:0}]:[]);
  // A soft outlet reaches its mass flow slowly and lets the sound waves out, so that they do not run to and fro in a long duct.
  // Near the speed of sound the flow hardly feels the outlet. If it still creeps towards its value after a usual run, the
- // steps of the outlet grow; when it passes the value they become smaller.
- const hold=()=>{
+ // steps of the outlet grow; when it passes the value they become smaller. With small time steps all this takes `pace` times as long.
+ const hold=(pace=1)=>{
   for(const q of calmed){
    const {patch,edges}=q;let flow=0,area=0,c=0;
    if(patch.wave===undefined)patch.wave=edges.reduce((sum,e)=>sum+p[EC[e]]-Math.sqrt(g*p[EC[e]]*r[EC[e]])*(u[EC[e]]*EX[e]+v[EC[e]]*EY[e]),0)/edges.length; // as in the start
    for(const e of edges){flow+=through0[e];area+=ES[e];c+=Math.sqrt(g*p[EC[e]]/r[EC[e]]);}if(!flow)continue;
-   const off=patch.flow-flow/area;patch.wave-=q.gain*off*c/edges.length;
-   if(++q.age%200===0){const rest=off/q.off;if(q.age>8*n)q.gain*=rest<0||rest>1.2?.4:rest>.5?1.7:1;q.off=off;}
+   const off=patch.flow-flow/area;patch.wave-=q.gain/pace*off*c/edges.length;
+   if(++q.age%(200*pace)===0){const rest=off/q.off;if(q.age>8*n*pace)q.gain*=rest<0||rest>1.2?.4:rest>.5?1.7:1;q.off=off;}
   }
   for(const {patch,cells,last} of held){const {low,at,gain=1,high=meanOf(last)}=patch.hold;patch.now=patch.flow*Math.max(.6,Math.min(1.3,1-gain*(at-(meanOf(cells)-low)/(high-low))));}
  };
- return {n,r,u,v,p,set,step,residual,hold,centre,ease:value=>{part=value;},mesh,gamma:g,wallPressure,massThrough:through0,sides,patchOf:e=>mesh.names[mesh.patch[e]]};
+ return {n,r,u,v,p,set,step,march,residual,hold,centre,ease:value=>{part=value;},mesh,gamma:g,wallPressure,massThrough:through0,sides,patchOf:e=>mesh.names[mesh.patch[e]]};
 }
 
 // The run of one problem from the coarsest mesh to `level`, each result being the start on the next mesh. A generator:
@@ -217,7 +238,11 @@ export function eulerSolver(mesh,{gamma:g=1.4,patches={},source=null,centred=fal
 // problems run until the balance is met, however slowly a shock finds its place; `near` says that the start is close.
 // `mesh.free` {band, from, patch} names a jet whose upper edge lies free: the mesh follows it, see `followEdge`.
 // `tries` are other states for the first of the zones: a strong normal shock may be carried out of the duct by its start.
+// `method.courant` and `method.steps` are the Courant number and the largest number of steps on the last mesh, if they are
+// chosen by the user. With small time steps everything takes longer: `pace` tells how many times.
 export const chokedText='The passage is choked: this inlet stream cannot get through it, and the shock runs out of the inlet. There is no steady solution with this inlet.';
+// the largest pressure and momentum flux of all cells: when it has grown a hundred million times, a run is lost
+const strongest=({n,r,u,v,p})=>{let most=0;for(let c=0;c<n;c++){const x=p[c]+r[c]*(u[c]**2+v[c]**2);if(x>most)most=x;}return most;};
 export function* cfdRun(problem,level=2,options={}){
  const {zones=[],tries=[]}=problem,starts=[zones,...tries.map(state=>[{...zones[0],state},...zones.slice(1)])];
  for(const [k,zones] of starts.entries()){
@@ -226,34 +251,36 @@ export function* cfdRun(problem,level=2,options={}){
  }
 }
 function* runMeshes(problem,level,{every=10,first=0,field=null}){
- let solver=null,total=0;const history=[],{tight}=problem;
+ let solver=null,total=0;const history=[],{tight}=problem,{time,courant,steps}=problem.method??{},plan=time!=='implicit'&&stagesOf[time],pace=courant?Math.max(1,Math.min(20,Math.round(10/courant))):1,usual=problem.limit??1500,cut=steps<usual*(plan?10:pace),own=!isUsual(problem.method)||!!courant;
  if(problem.prior){let last;for(last of cfdRun(problem.prior,1));const {mesh:{cx},r,u,p}=last.solver;problem={...problem,start:Array.from(cx,(x,c)=>[x,r[c],u[c],p[c]])};}
  for(let l=first;l<=level;l++){
-  const {free}=problem.mesh,mesh=buildMesh(problem.mesh,l,free&&solver&&refineEdge(solver.mesh,free)),next=eulerSolver(mesh,problem);
+  const {free}=problem.mesh,mesh=buildMesh(problem.mesh,l,free&&solver&&refineEdge(solver.mesh,free,countsOf(problem.mesh,l).along)),next=eulerSolver(mesh,problem);
   const solverBefore=solver;
   if(solver)next.set(refineStart(solver.mesh,mesh,[solver.r,solver.u,solver.v,solver.p]));
   else next.set(field?.(mesh)??startField(mesh,problem));
-  solver=next;
-  let most=problem.cfl??50;const last=[],ramp=problem.source&&!solverBefore&&!problem.near?200:0,limit=tight||l===level?problem.limit??1500:500;let cfl=l||problem.near?2:1,quiet=0,blocked=0,best=Infinity,since=0;
+  solver=next;const usualForce=strongest(solver);
+  let most=courant??problem.cfl??50;const last=[],ramp=problem.source&&!solverBefore&&!problem.near?200*pace:0,limit=tight||l===level?steps??usual:Math.min(steps??Infinity,500*pace);let cfl=Math.min(most,l||problem.near?2:1),quiet=0,blocked=0,best=Infinity,since=0,low=!l&&!problem.near; // `low`: the first steps are of first order
   for(let i=1;;i++){
-   solver.hold();if(ramp)solver.ease(Math.min(1,i/ramp)); // friction and heat set in slowly, or the gas would burst out of the inlet
-   const {imbalance,held}=solver.step(cfl,l||i>40||problem.near?1:0),flow=balance(solver),error=imbalance/Math.max(mesh.ring?problem.start[1]:flow.in,1e-30);
-   solver.centre(error);
-   cfl=held>solver.n/50?Math.max(.5,cfl*.7):Math.min(most,cfl*1.1);
+   solver.hold(pace);if(ramp)solver.ease(Math.min(1,i/ramp)); // friction and heat set in slowly, or the gas would burst out of the inlet
+   if(i>40*pace)low=false;const order=low?0:1,{imbalance,held}=plan?solver.march(plan,cfl,order):solver.step(cfl,order),flow=balance(solver),error=imbalance/Math.max(mesh.ring?problem.start[1]:flow.in,1e-30);
+   solver.centre(error,pace);
+   cfl=held>solver.n/50?Math.max(Math.min(.5,most/4),cfl*.7):Math.min(most,cfl*1.1);
    total++;history.push([total,error]);last.push(mesh.ring?[1+flow.lift,flow.least]:[flow.out,flow.wall]);
-   if(free&&i%5===0)reshape(mesh,problem.mesh,followEdge(solver,free,problem.patches[free.patch].p));
+   if(free&&i%(5*pace)===0)reshape(mesh,problem.mesh,followEdge(solver,free,problem.patches[free.patch].p));
    // finished when the mass balance is met and nothing has changed for a while, also if the limiter keeps the error alive
-   const over=n=>{const before=last[last.length-1-n];return before?Math.max(...before.map((x,k)=>Math.abs(x-last.at(-1)[k])/(Math.abs(x)+1e-12))):1;},change=over(40),drift=over(200);
+   const over=n=>{const before=last[last.length-1-n];return before?Math.max(...before.map((x,k)=>Math.abs(x-last.at(-1)[k])/(Math.abs(x)+1e-12))):1;},change=over(40*pace),drift=over(200*pace);
    quiet=change<(l<level?1e-3:mesh.ring?5e-5:1e-5)?quiet+1:0;
    if(error<.8*best){best=error;since=0;}else since++; // a small rest that no longer falls counts as settled too
-   if(!tight&&!mesh.ring&&most>5&&since>200&&error>3*best){most=5;best=error;since=0;} // the error grows again: smaller steps from here on
+   if(!courant&&!tight&&!mesh.ring&&most>5&&since>200&&error>3*best){most=5;best=error;since=0;} // the error grows again: smaller steps from here on
    const calm=free?error<1e-2&&drift<4e-4:!mesh.ring&&error<1e-3&&drift<2e-4&&change<2e-4; // hardly any change in 200 steps
-   const done=i>30+ramp&&(error<(tight&&l<level?1e-5:1e-7)||!tight&&(i>60&&quiet>20&&error<(l<level?1e-1:1e-2)||since>(l<level?100:250)&&error<3e-3&&change<2e-3&&(l<level||drift<1e-3)||calm)||calm&&problem.centred&&i>1000||tight&&since>1000&&error<1e-5||i>=limit);
-   if(!Number.isFinite(error))throw new Error('The calculation did not stay stable.');
-   blocked=(i%10===0||done&&problem.centred)&&pushedOut(solver,problem)?blocked+(done?9:1):i%10===0?0:blocked;
-   if(blocked>4||i>=limit&&(l===level&&drift>.02&&problem.again||drift>.005&&problem.centred))throw new Error(chokedText); // or is it still on its way at the end?
-   if(i>=limit&&l===level&&problem.source&&(drift>.02||Math.abs(flow.out/flow.in-1)>.01))throw new Error('The calculation did not come to a steady flow. This happens in ducts that are extremely long or extremely hot.');
-   if(done||i%every===0)yield {solver,level:l,iteration:i,total,error,history,balance:flow,done:done&&l===level,drift,settled:done&&(i<limit||!!tight&&error<1e-5||!!mesh.ring&&error<1e-3&&drift<1e-4)};
+   const stalled=own&&!tight&&i>400*pace&&since>300*pace&&error>1e-3&&drift<1e-3; // some schemes swing around their result for ever
+   if(low&&own&&i>40&&error<1e-2){low=false;best=Infinity;} // with small steps this can be before the 40th of them
+   const done=!(low&&own)&&(stalled||i>30+ramp)&&(stalled||error<(tight&&l<level?1e-5:1e-7)||!tight&&(i>60*pace&&quiet>20*pace&&error<(l<level?1e-1:1e-2)||since>(l<level?100:250)*pace&&error<3e-3&&change<2e-3&&(l<level||drift<1e-3)||calm)||calm&&problem.centred&&i>1000*pace||tight&&since>1000*pace&&error<1e-5||i>=limit);
+   if(!Number.isFinite(error)||i%(10*pace)===0&&strongest(solver)>1e8*usualForce)throw new Error('The calculation did not stay stable.');
+   blocked=(i%(10*pace)===0||done&&problem.centred)&&pushedOut(solver,problem)?blocked+(done?9:1):i%(10*pace)===0?0:blocked;
+   if(blocked>4||done&&own&&l===level&&pushedOut(solver,problem,2)||i>=limit&&!cut&&(l===level&&drift>.02&&problem.again||drift>.005&&problem.centred))throw new Error(chokedText); // or is it still on its way at the end?
+   if(i>=limit&&!cut&&l===level&&problem.source&&(drift>.02||Math.abs(flow.out/flow.in-1)>.01))throw new Error('The calculation did not come to a steady flow. This happens in ducts that are extremely long or extremely hot.');
+   if(done||i%every===0)yield {solver,level:l,iteration:i,total,error,history,balance:flow,done:done&&l===level,drift,stalled:stalled&&i<limit,settled:!stalled&&done&&(i<limit||!!tight&&error<1e-5||!!mesh.ring&&error<1e-3&&drift<1e-4)};
    if(done)break;
   }
  }
@@ -269,11 +296,13 @@ function followEdge({mesh,r,u,v,p,gamma:g},{band,from},outside){
  }
  return y;
 }
-// Has a shock moved out of the passage against a supersonic inlet stream, or a normal shock out of the end of its duct?
-function pushedOut({mesh,n,r,u,p,gamma,patchOf},{patches:{inlet},centred}){
+// Has a shock moved out of the passage against a supersonic inlet stream, or a normal shock out of the end of its duct? Some
+// schemes hold it in the first cells behind the inlet; `deep` looks for it in a column further inside.
+function pushedOut({mesh,n,r,u,p,gamma,patchOf},{patches:{inlet},centred},deep=0){
  if(centred&&u[n-1]**2>gamma*p[n-1]/r[n-1])return true;
  if(inlet?.type!=='fixed'||inlet.state[1]<=1)return false;
- let sum=0,count=0;for(let e=0;e<mesh.edges;e++)if(patchOf(e)==='inlet'){sum+=p[mesh.ec[e]];count++;}
+ const inside=c=>{const part=deep&&!mesh.sections&&mesh.parts.find(q=>q.from===0&&c>=q.start[0]&&c<q.start[0]+q.nj);return part?c-part.start[0]+part.start[deep]:c;};
+ let sum=0,count=0;for(let e=0;e<mesh.edges;e++)if(patchOf(e)==='inlet'){sum+=p[inside(mesh.ec[e])];count++;}
  return sum>1.6*count*inlet.state[3];
 }
 // The gas starts as a stream that follows the lines of the mesh, so that it passes along every wall.

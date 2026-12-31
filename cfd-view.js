@@ -4,9 +4,9 @@
 import {cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261113-rainbow-physical';
 import {regionNumber} from './region-labels.js?v=20261120-region-numbers';
 import {formatFigure} from './display-precision.js?v=20261212-display-precision';
-import {physical} from './cfd-results.js?v=20261231-cfd';
-import {between,clamp} from './cfd-shapes.js?v=20261231-cfd';
-import {tubeField,tubeFronts,tubeStates} from './cfd-tube.js?v=20261231-cfd';
+import {physical} from './cfd-results.js?v=20261231-method';
+import {between,clamp} from './cfd-shapes.js?v=20261231-method';
+import {tubeField,tubeFronts,tubeStates} from './cfd-tube.js?v=20261231-method';
 
 // label, unit, name of the value and the factor of its unit
 export const cfdQuantities={mach:['Mach number','','M',1],pressure:['Static pressure','kPa','p',1000],temperature:['Static temperature','K','T',1],density:['Density','kg/m³','rho',1],speed:['Flow speed','m/s','u',1],total:['Stagnation pressure','kPa','p0',1000]};
@@ -63,7 +63,7 @@ function paint({mesh,values,box:[x0,y0,x1,y1],gas,solids,double,regions=[],waves
  const [label,units]=quantityOf(quantity),W=640,shell=8,slab=18,scale=Math.min((W-40)/(x1-x0),360/(y1-y0)),w=(x1-x0)*scale,h=(y1-y0)*scale;
  const room=side=>Math.max(0,...solids.map(s=>s.side===side?s.thick==='slab'?slab:shell+2:0)),left=(W-w)/2,top=10+room('above'),low=top+h,H=low+room('below')+30;
  const X=x=>left+(x-x0)*scale,Y=y=>top+(y1-y)*scale,V=([x,y])=>[X(x),Y(y)],twice=points=>double?[points,points.map(([x,y])=>[x,-y])]:[points];
- let every=1,out=`<rect width="${W}" height="${f(H)}" fill="none"/><polygon data-cfd-gas="true" points="${list(gas.map(V))}" fill="${calmGas}" stroke="none"/>`,view={},tone=()=>calmGas;
+ let every=[1,1],out=`<rect width="${W}" height="${f(H)}" fill="none"/><polygon data-cfd-gas="true" points="${list(gas.map(V))}" fill="${calmGas}" stroke="none"/>`,view={},tone=()=>calmGas;
  if(values){
   const [min,max]=range??spread(values,whole||mesh.parts[0].nj===1?0:.002),pw=Math.round(w*sharp),half=Math.round(h*sharp/(double?2:1)),ph=double?2*half:half,colour=v=>cornerContourColor(clamp((v-min)/(max-min||1),0,1));
   let points=raster(mesh,values,[x0,double?0:y0,x1,y1],pw,half);
@@ -76,11 +76,12 @@ function paint({mesh,values,box:[x0,y0,x1,y1],gas,solids,double,regions=[],waves
  }
  const line=(points,look)=>`<path d="M${points.map(V).map(at).join('L')}" fill="none" ${look}/>`;
  if(lines||!values){
-  let d='';const row=mesh.parts[0].nj===1?mesh.parts.reduce((s,p)=>s+p.to-p.from,0):0;every=Math.max(1,Math.ceil(row/110)); // the many cells of a single row
+  // of the many cells of a single row, and of very fine meshes, only some lines are drawn
+  let d='';const sum=of=>mesh.parts.reduce((s,p)=>s+of(p),0);every=mesh.parts[0].nj===1?[Math.max(1,Math.ceil(sum(p=>p.to-p.from)/110)),1]:[mesh.ni/w,sum(p=>p.nj)*(double?2:1)/h].map(n=>n<1.2?1:Math.ceil(2*n));
   for(const part of mesh.parts){
    const n=part.nj+1,node=k=>[part.X[k],part.Y[k]],add=points=>{for(const l of twice(points))d+='M'+l.map(V).map(at).join('L');};
-   for(let i=part.from;i<=part.to;i++)if(i%every===0||i===part.to)add(mesh.ring||n<3?[node(i*n),node(i*n+part.nj)]:straight(Array.from({length:n},(_,j)=>node(i*n+j))));
-   for(let j=0;j<n;j++)add(straight(Array.from({length:part.to-part.from+1},(_,i)=>node((part.from+i)*n+j))));
+   for(let i=part.from;i<=part.to;i++)if(i%every[0]===0||i===part.to)add(mesh.ring||n<3?[node(i*n),node(i*n+part.nj)]:straight(Array.from({length:n},(_,j)=>node(i*n+j))));
+   for(let j=0;j<n;j++)if(j%every[1]===0||j===part.nj)add(straight(Array.from({length:part.to-part.from+1},(_,i)=>node((part.from+i)*n+j))));
   }
   const window=mesh.ring?` clip-path="url(#cfdMeshWindow)"`:'';if(window)out+=`<clipPath id="cfdMeshWindow"><rect x="${f(left)}" y="${f(top)}" width="${f(w)}" height="${f(h)}"/></clipPath>`;
   out+=`<path data-cfd-mesh="true" d="${d}" fill="none" stroke="#0f1a24" stroke-width="${values?.4:.5}" stroke-opacity="${values?.5:.65}"${window}/>`;
@@ -104,7 +105,7 @@ function paint({mesh,values,box:[x0,y0,x1,y1],gas,solids,double,regions=[],waves
  if(values)for(const wave of long)for(const points of twice(wave.path??cropped([wave.from,wave.to],[x0,y0,x1,y1])??[]))if(points.length)out+=many&&wave.kind==='fan'?line(points,'data-analytical-wave="fan" stroke="#ffffff" stroke-width=".8" stroke-opacity=".8" stroke-dasharray="4 3"'):line(points,'stroke="#ffffff" stroke-width="3" stroke-opacity=".65"')+line(points,`data-analytical-wave="${wave.kind}" stroke="#111820" stroke-width="${wave.kind==='shock'?1.4:1.1}" stroke-dasharray="${{shock:'7 4',fan:'3 3'}[wave.kind]??'1.5 4'}"`);
  for(const {at:point,text} of dots){const [x,y]=V(point);out+=`<circle cx="${f(x)}" cy="${f(y)}" r="4.5" fill="#ffffff" stroke="#111820" stroke-width="1.6"/><text x="${f(x+9)}" y="${f(y-8)}" font-size="14" fill="${ink}">${text}</text>`;}
  if(values)for(const {name,points} of regions){const p=V(points.reduce((s,q)=>[s[0]+q[0]/points.length,s[1]+q[1]/points.length],[0,0]));out+=`<polygon data-cfd-region="${name}" points="${list(points.map(V))}" fill="none" stroke="none"/>`+regionNumber(p.map(f),name,tone(p));}
- if(every>1)head={...head,text:head.text+`, 1 of ${every} mesh lines shown`};
+ if(every[0]*every[1]>1)head={...head,text:head.text+(mesh.parts[0].nj===1?`, 1 of ${every[0]} mesh lines shown`:', not all mesh lines shown')};
  const y=f(H-10),wide=x1-x0,size=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50].findLast(s=>s<wide*.3)??wide*.3,from=f(left+(head?.arrow?42:0)+(head?7.4*head.text.length+34:0)),to=f(from+size*scale);
  out+=`<g data-cfd-legend="true">${head?.arrow?`<path d="M${f(left)} ${y-4}L${f(left+34)} ${y-4}M${f(left+26)} ${y-8}L${f(left+34)} ${y-4}L${f(left+26)} ${y}" fill="none" stroke="${ink}" stroke-width="1.6"/>`:''}${head?`<text x="${f(left+(head.arrow?42:0))}" y="${y+1}" font-size="14" fill="${ink}">${head.text}</text>`:''}`
   +(free?`<text x="${from}" y="${y+1}" font-size="14" fill="${ink}">Not to scale</text>`:`<path d="M${from} ${y-6}L${from} ${y}L${to} ${y}L${to} ${y-6}" fill="none" stroke="${ink}" stroke-width="1.4"/><text x="${f(to+8)}" y="${y+1}" font-size="14" fill="${ink}">${formatFigure(size)} ${length}</text>`)+'</g>';
@@ -184,7 +185,7 @@ export function tubePicture(problem,frame,counts,{quantity='mach',waves=true,sol
  const parts=zones.map((_,z)=>{const X=new Float64Array(2*n+2).fill(NaN),Y=X.slice();for(let i=ends[z];i<=ends[z+1];i++){X[2*i]=X[2*i+1]=frame.x[i];Y[2*i]=-half;Y[2*i+1]=half;}return {nj:1,X,Y,from:ends[z],to:ends[z+1],start:Int32Array.from({length:n},(_,i)=>i),joined:new Uint8Array(n)};});
  const wall=[[x0,half],[x1,half]],on=tubeFronts(problem).filter(w=>t>w.from[1]&&t<=w.to[1]).map(w=>{const x=w.from[0]+(w.to[0]-w.from[0])*(t-w.from[1])/(w.to[1]-w.from[1]);return {kind:w.kind,from:[x,-half],to:[x,half]};});
  const view=paint({mesh:{ni:n,parts},values:solved?Float64Array.from(tubeField(problem,frame,counts,name),v=>v/by):null,box:[x0,-half,x1,half],gas:rectangle([frame.x[0],-half,x1,half]),solids:[{line:wall,side:'above',thick:'shell'},{line:down(wall),side:'below',thick:'shell'}],
-  caps:[...left.type==='wall'?[[x0,-1]]:[],...right.type==='wall'?[[x1,1]]:[]],cuts:left.type==='piston'?[frame.x[0]]:[],...zones.length>1&&{joint:zones[1].from,contact:frame.x[ends[1]]},
+  caps:[...left.type==='wall'?[[x0,-1]]:[],...right.type==='wall'?[[x1,1]]:[]],cuts:left.type==='piston'?[frame.x[0]]:[],...zones.length>1?{joint:zones[1].from,contact:frame.x[ends[1]]}:zones[0].layers&&{joint:zones[0].layers[1].from},
   waves:waves?on:[],regions:tubeStates(problem,t,frame.x[0],x1).map(({name,from,to})=>({name,points:rectangle([from,-.4*half,to,.4*half])})),head:{text:time},length:'m'},{quantity:cfdQuantities[quantity]?quantity:'mach',title:solved?`CFD solution at ${time}: ${label}`:'CFD mesh',...more}),{probe}=view;
  return probe?{...view,probe:(px,py)=>{const s=probe(px,py);return s&&{value:s.value,x:s.x};}}:view;
 }

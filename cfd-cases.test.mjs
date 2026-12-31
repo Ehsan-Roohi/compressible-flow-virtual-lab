@@ -76,13 +76,13 @@ test('after a short run pictures, charts and tables of every case hold numbers o
   const key=quantities[i++%quantities.length];
   if(problem.unsteady){
    const frames=[];let last;for(last of tubeRun(problem,0))frames.push(last.frame);const range=tubeRange(problem,frames,last.counts,key);
-   {const view=tubePicture(problem,frames[60],last.counts,{quantity:key,range});clean(view.svg,name);solidToo(view,name);}assert.ok(tubeCharts(problem,frames,last.counts,60,key,range).length>1,name);assert.doesNotMatch(JSON.stringify([tubeTable(problem,frames[60],last.counts),factsOf(problem,300,last)]),/null|NaN/,name);continue;
+   {const view=tubePicture(problem,frames[60],last.counts,{quantity:key,range});clean(view.svg,name);solidToo(view,name);}assert.ok(tubeCharts(problem,frames,last.counts,60,key,range).length>1,name);assert.doesNotMatch(JSON.stringify([tubeTable(problem,frames[60],last.counts),factsOf(problem,{cells:300,level:1},last)]),/null|NaN/,name);continue;
   }
   let last,steps=0;for(last of (problem.search?criticalRun:cfdRun)(problem,0,{every:10}))if(++steps>12&&!problem.search)break;
   const {mesh,r,u,v,p,wallPressure}=last.solver,field={mesh,r,u,v,p,wallPressure,balance:last.balance},view=cfdPicture(problem,field,{quantity:key,lines:true,speed:last.search?.mach,dots:last.search&&searchDots(problem,{field,search:last.search})}),{svg,probe,field:colours}=view;
   clean(svg,name);solidToo(view,name);assert.ok(colours.max>colours.min&&Number.isFinite(colours.max),name);assert.equal(typeof probe,'function',name);
   const charts=steadyCharts(problem,{field,history:last.history,search:last.search,done:true},key);assert.ok(charts.length>1&&charts[0].data.series.every(s=>s.points.length>1),`${name}: a curve beside the convergence`);
-  const text=JSON.stringify([steadyTable(problem,field,last.search),charts,factsOf(problem,mesh.cells,{balance:last.balance,search:last.search})]);assert.doesNotMatch(text,/NaN|Infinity/,name);
+  const text=JSON.stringify([steadyTable(problem,field,last.search),charts,factsOf(problem,{cells:mesh.cells,level:0},{balance:last.balance,search:last.search})]);assert.doesNotMatch(text,/NaN|Infinity/,name);
  }
 });
 

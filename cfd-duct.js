@@ -3,7 +3,7 @@
 // and heat are given as sources; the flow itself comes from the equations of mass, momentum and energy alone.
 import {areaMach,machFromArea,normalShock,state} from './physics.js';
 import {ductHeatingModes,ductHeatInputs} from './heated-friction-duct.js?v=20261216-cone-boundary';
-import {scaled,values} from './cfd-shapes.js?v=20261231-cfd';
+import {scaled,values} from './cfd-shapes.js?v=20261231-method';
 
 const section='Every cell is one section of the duct: mean values, as in the analytical solution',nowhere='With these inputs there is no flow through the duct to calculate. The analytical view says why.';
 const total=(s,ref)=>({type:'total',p0:s.p0/(ref.gamma*ref.p),r0:s.p0/(ref.R*s.T0)/ref.rho}),pressure=(p,ref)=>({type:'pressure',p:p/(ref.gamma*ref.p)});

@@ -1,10 +1,12 @@
 // What the CFD view shows beside its picture: curves, tables and facts about the run, with the analytical values where there
 // are any. Plain data in SI units, without the page.
 import {isentropic} from './physics.js';
-import {cfdQuantities,inMs,spread} from './cfd-view.js?v=20261231-cfd';
-import {comparison,forcesOn,sectionProfile,wallProfile} from './cfd-results.js?v=20261231-cfd';
-import {tubeComparison,tubeExact,tubeField,tubeFronts} from './cfd-tube.js?v=20261231-cfd';
-import {surfaceOf} from './cfd-naca.js?v=20261231-cfd';
+import {cfdQuantities,inMs,spread} from './cfd-view.js?v=20261231-method';
+import {comparison,forcesOn,sectionProfile,wallProfile} from './cfd-results.js?v=20261231-method';
+import {tubeComparison,tubeExact,tubeField,tubeFronts} from './cfd-tube.js?v=20261231-method';
+import {surfaceOf} from './cfd-naca.js?v=20261231-method';
+import {countsOf} from './cfd-mesh.js?v=20261231-method';
+import {methodFacts} from './cfd-settings.js?v=20261231-method';
 
 const colours=['#0f5ba8','#c2410c','#2f7d5b','#7b4fa3'],exactLook={color:'#111820',dash:'7 4',width:1.5};
 const short={mach:'M',pressure:'p',temperature:'T',density:'ρ',speed:'u',total:'p₀'},axis=key=>{const [,unit]=cfdQuantities[key];return unit?`${short[key]} (${unit})`:short[key];};
@@ -27,16 +29,18 @@ const progress=history=>{const list=thin(history.slice(Math.max(0,history.findIn
 const atSpeed=(problem,M)=>({...problem,ref:{...problem.ref,M}});
 
 // Curves of a steady result {field,history,search}: [{place,data,note}]
-export function steadyCharts(problem,{field,history,search,done},key){
+// has a finished run found no steady flow? Its last steps still change the result, or the cells do not keep their mass
+export const restless=({settled,stopped,drift,error})=>!settled&&!stopped&&!(drift<=1e-3&&error<=.3);
+export function steadyCharts(problem,{field,history,search,done,stopped,settled,drift},key){
  const out=[];
  if(problem.search&&search){
   const {points,least}=surfaceOf(field,problem.gamma,search.mach),side=upper=>points.filter(p=>p.upper===upper).sort((a,b)=>a.x-b.x).map(p=>[Math.max(0,p.x),p.cp]),runs=[...search.runs,...done?[]:[[search.mach,search.highest]]].sort((a,b)=>a[0]-b[0]);
   const sonic=2/(problem.gamma*search.mach**2)*(isentropic(search.mach,problem.gamma).p0p/isentropic(1,problem.gamma).p0p-1);
   out.push({place:'first',data:{title:'Pressure on the surface',xlabel:'x/c',ylabel:'Pressure coefficient Cp',zeroBaseline:false,invertYAxis:true,series:[{name:'Upper side',points:side(true),color:colours[0]},{name:'Lower side',points:side(false),color:colours[1]},{name:'Cp of the speed of sound',points:[[0,sonic],[1,sonic]],...exactLook}]}});
-  if(runs.length>1)out.push({place:'second',data:{title:'Search for the critical Mach number',xlabel:'Mach number of the stream M∞',ylabel:'Highest local Mach number',zeroBaseline:false,series:[{name:'CFD runs',points:runs,color:colours[0],vertexRadius:3.5},{name:'Speed of sound',points:[[runs[0][0],1],[runs.at(-1)[0],1]],...exactLook}]},note:'Every point is a run of its own, first on the coarse mesh and then on the finer ones. The critical Mach number is where the curve reaches 1.'});
+  if(runs.length>1)out.push({place:'second',data:{title:'Search for the critical Mach number',xlabel:'Mach number of the stream M∞',ylabel:'Highest local Mach number',zeroBaseline:false,series:[{name:'CFD runs',points:runs,color:colours[0],vertexRadius:3.5},{name:'Speed of sound',points:[[runs[0][0],1],[runs.at(-1)[0],1]],...exactLook}]},note:'Every point is a run of its own. The critical Mach number is where the curve reaches 1.'});
  }else if(done&&problem.section)out.push({place:'first',data:sectionChart(problem,field,key)});
  else if(done&&problem.walls?.length)out.push({place:'first',data:wallChart(problem,field)});
- if(history.length)out.push({place:'progress',data:progress(history),note:'Sum of the mass imbalances of all cells over the mass flow. Each jump is the change to the next finer mesh'+(problem.search?' or to another speed of the stream.':'.')});
+ if(history.length)out.push({place:'progress',data:progress(history),note:'Sum of the mass imbalances of all cells over the mass flow. A jump is a change to the next finer mesh'+(problem.search?' or to another speed of the stream.':'.')+(done&&drift!==undefined&&restless({settled,stopped,drift,error:history.at(-1)[1]})?' The run has not come to rest: a smaller Courant number, another scheme or more steps can help.':'')});
  return out;
 }
 
@@ -81,8 +85,9 @@ export function differenceOf({cfd,exact,unit}){
 
 // ---- facts about the run: [name, text]
 const count=n=>String(n).replace(/\B(?=(\d{3})+$)/g,' ');
-export function factsOf(problem,cells,result){
- const sections=problem.mesh?.sections,flow=problem.unsteady?'Unsteady Euler in one direction':`Steady Euler${problem.mesh.axisymmetric?', axisymmetric':sections?', mean values of the sections':', plane'}`,out=[['Equations',`${flow}, ideal gas${problem.source?', with friction and heat as sources':', no viscosity'}`],['Scheme',`Finite volumes, second order${problem.unsteady?' in space and time':''}, HLLC`],['Mesh',`${count(cells)} cells${problem.unsteady?', moving':problem.mesh.free?', follows the edge of the jet':''}`]];
+export function factsOf(problem,{cells,level},result){
+ const sections=problem.mesh?.sections,{along,across}=problem.unsteady?{}:countsOf(problem.mesh,level),sum=list=>list.reduce((a,b)=>a+b,0),shape=along&&!sections&&sum(along)*sum(across)===cells?` (${count(sum(along))} × ${count(sum(across))})`:'',still=problem.unsteady&&problem.tube.zones[0].layers;
+ const flow=problem.unsteady?'Unsteady Euler in one direction':`Steady Euler${problem.mesh.axisymmetric?', axisymmetric':sections?', mean values of the sections':', plane'}`,out=[['Equations',`${flow}, ideal gas${problem.source?', with friction and heat as sources':', no viscosity'}`],...methodFacts(problem),['Mesh',`${count(cells)} cells${shape}${still?', fixed':problem.unsteady?', moving':problem.mesh.free?', follows the edge of the jet':''}`]];
  if(problem.unsteady&&result?.steps)out.push(['Time steps',count(result.steps)],['Mass, end / start',result.checks.mass.toFixed(6)],['Energy, end / start',result.checks.energy.toFixed(6)]);
  else if(result?.search)out.push(['Runs',String(result.search.runs.length)]);
  else if(result?.balance)out.push(['Mass in / mass out',(result.balance.in/result.balance.out).toFixed(5)]);

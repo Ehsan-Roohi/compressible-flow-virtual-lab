@@ -1,8 +1,8 @@
 // CFD of the nozzle lab: the nozzle as an axisymmetric flow, and the jet behind it. A run with one cell per section
 // comes first and gives the start of the axisymmetric one.
 import {normalShock,shockLimit,state,rad,deg} from './physics.js';
-import {sectionMesh} from './cfd-duct.js?v=20261231-cfd';
-import {clamp,growth,scaled,values} from './cfd-shapes.js?v=20261231-cfd';
+import {sectionMesh} from './cfd-duct.js?v=20261231-method';
+import {clamp,growth,scaled,values} from './cfd-shapes.js?v=20261231-method';
 
 const throatAt=.28,widest=Math.tan(rad(15));
 // the area law of the lab: area over the smallest one at x/L, in pieces that are smooth
@@ -36,7 +36,7 @@ function planeJet(ref,q,back){
   mesh:{columns:[{cells:76,grade:clamp(growth(far,76,strip/4),8,45)}],bands:[{cells:24,grade:clamp(1/growth(1,24,strip/8),.009,.12),lower:line(0),upper:line(1),below:['symmetry'],above:['edge']}],free:{band:0,from:0,patch:'edge'}},
   walls:[{title:'Axis',line:0,...free&&{exact:[0,exact?hit(e.status==='shock'?-e.beta:e.head):far].map(x=>[x,ref.p])}}], // up to the first crossing
   start:scaled(ref,ref),limit:2400,around:back,again:'nozzle',regions,waves, // `again`: a shock that runs into the exit needs the nozzle
-  setup:['Inlet: the uniform stream of the nozzle exit, from the analytical solution','Surroundings: the back pressure','Only the upper half is calculated; H is half of the exit height'],notes:[goesOn,...discs,...strip<.012?['The surroundings are nearly empty. All gas between the fan and the edge of the jet comes from less than about 1 % of the exit height beside the lip, and the mesh has only a few cells there. Pressure and density behind the fan can be wrong by tens of percent.']:[]]};
+  setup:['Inlet: the uniform stream of the nozzle exit, from the analytical solution','Surroundings: the back pressure','Only the upper half is calculated; H is half of the exit height'],notes:[goesOn,...discs,...strip<.012?['The surroundings are nearly empty. All gas between the fan and the edge of the jet comes from less than about 1 % of the exit height beside the lip, and the mesh has only a few cells there. Pressure and density behind the fan can be wrong by tens of percent; more cells make this smaller.']:[]]};
 }
 
 export function nozzleCase(x,data,option){

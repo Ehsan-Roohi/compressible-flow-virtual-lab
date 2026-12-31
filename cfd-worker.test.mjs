@@ -4,6 +4,7 @@ import {Worker} from 'node:worker_threads';
 import {calculate,defaults} from './labs.js';
 import {cfdCase} from './cfd-cases.js';
 import {chokedText} from './cfd-solver.js';
+import {prepare} from './cfd-settings.js';
 
 // The module worker of the page, in a thread that has the names of a browser worker. Node would answer a channel that writes
 // to itself again and again before it looks at other messages; a browser takes them in turn, and so does this channel.
@@ -29,5 +30,10 @@ test('the worker runs a case, stops it, takes the newest one and reports a refus
   // a passage that is choked, and waves in a tube
   worker.postMessage({start:{run:5,problem:problemOf('wall',{wallShape:'Ramjet inlet — Regular shock reflection',M1:2,theta:25}),level:0}});assert.equal((await until(m=>m.run===5&&m.failed)).failed,chokedText);
   worker.postMessage({start:{run:6,problem:problemOf('tube'),level:0}});const last=await until(m=>m.run===6&&m.done);assert.equal(got.filter(m=>m.run===6&&m.frame).length,last.frames+1);
+  // a very fine tube tells how far it is between two frames, and can be stopped there
+  const fine=prepare(problemOf('tube'),{cells:'3000',rebuild:'dg2'});worker.postMessage({start:{run:7,problem:fine.problem,level:fine.level}});const sign=await until(m=>m.run===7&&!m.frame);assert.ok(!sign.done&&sign.steps>0&&sign.cells>=3000&&sign.checks);
+  worker.postMessage({stop:true});assert.ok((await until(m=>m.run===7&&m.done)).stopped);
+  // the method of the user: the scheme that is steepest at contacts does not come to rest completely, and the worker says so
+  const own=prepare(ramp,{along:'60',across:'40',rebuild:'teno5'});worker.postMessage({start:{run:8,problem:own.problem,level:own.level}});const swings=await until(m=>m.run===8&&m.done);assert.equal(swings.cells,2400);assert.ok(swings.settled||swings.stalled&&swings.drift<1e-3);
  }finally{await worker.terminate();}
 });

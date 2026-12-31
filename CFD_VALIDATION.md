@@ -1,11 +1,14 @@
 # CFD view: method, checks and limits
 
 The CFD view solves the case of an experiment on a mesh, in the browser, and shows the result beside the analytical
-solution. This page describes the method and lists how far its results are from the analytical ones. The numbers come from
-204 cases that cover all laboratories with a flow field, each calculated on the coarse, the medium and the fine mesh
-on 31 December 2026.
+solution. The user chooses the numbers of cells and the numerical method; the form begins with a suggestion for both. This
+page describes the methods and lists how far the results are from the analytical ones.
 
-## Equations and scheme
+The numbers come from 204 cases that cover all laboratories with a flow field, each calculated with the suggested method
+on three meshes on 31 December 2026. *Medium* has the suggested numbers of cells, *coarse* half of them and *fine* twice
+as many, along and across the flow. The section [Other schemes](#other-schemes) compares the other methods.
+
+## Equations and suggested method
 
 Steady cases (`cfd-solver.js`): the Euler equations of a calorically perfect gas, plane or axisymmetric, in conservation
 form. There is no viscosity and no turbulence.
@@ -18,8 +21,8 @@ form. There is no viscosity and no turbulence.
 - Wall pressure from the exact Riemann problem between the gas and the wall.
 - Steps towards the steady state: implicit, with a local time step in every cell and two sweeps through the mesh (LU–SGS
   [5]). The CFL number grows up to 50 (150 around the NACA sections). If the error grows again it is limited to 5.
-- The run begins on the coarse mesh. Its result is the start on the medium mesh, and so on. Each mesh has cells of half
-  the size of the one before.
+- The run begins on a coarser mesh. Its result is the start on the next one, and so on up to the chosen mesh. Each mesh has
+  cells of half the size of the one before.
 - Free edges of jets are followed by the mesh.
 
 Ducts with friction or heat, and the normal shock, use the same solver with one cell per section, because the analytical
@@ -28,6 +31,121 @@ heat from the wall follows from the friction (Reynolds analogy), as in the analy
 
 Tubes (`cfd-tube.js`): the unsteady equations in one direction, second order in space and time, on a mesh that moves with
 the pistons and with the surface between the two gases of a shock tube. The fastest wave limits the time step.
+
+## Own numbers of cells
+
+The page asks for the numbers of cells along and across the flow (around and away from an airfoil, along a duct or a tube).
+They are met exactly. The suggested mesh has denser and wider parts, for example beside corners; own cells are shared out
+over these parts in the same proportions. Up to 150 000 cells are possible in plane and axisymmetric flows, 2000 along a
+duct and 5000 along a tube.
+
+## Other schemes
+
+The schemes are those of the [CFD-II shock tube project](https://github.com/Ehsan-Roohi/Ehsan-Roohi/tree/main/courses/cfd-2/modern-python/shock-tube)
+of Ehsan Roohi, written again in JavaScript for one face at a time (`cfd-flux.js`, `cfd-rebuild.js`) and carried over to
+steady plane and axisymmetric flows (`cfd-scheme.js`) and to tubes with moving meshes (`cfd-tube-run.js`):
+
+- **Numerical flux:** Godunov with the exact Riemann solver, Roe [7] with and without entropy fix, HLLC [1], HLL [2] with
+  the simple bounds of the wave speeds, Rusanov, global Lax–Friedrichs, an entropy conserving flux [8] with Lax–Friedrichs
+  damping, the flux splittings of van Leer [9] and of Steger and Warming [10], AUSM [11], AUSM⁺ [12], AUSM⁺-up [13],
+  AUSM⁺-up2 and SLAU2 [14], and the central scheme of Jameson, Schmidt and Turkel (JST) [15].
+- **Reconstruction:** first order; MUSCL [3] with the limiters minmod, van Leer, van Albada, monotonized central and
+  superbee; MUSCL with THINC by the BVD principle [16]; ENO2; WENO3 and WENO5 with the weights of Jiang and Shu [17] and
+  with Z weights [18], WENO7-JS; CWENO3 and CWENO5 [19], also in characteristic variables; TENO3, TENO5, TENO6 and TENO7
+  [20]. For tubes also the discontinuous Galerkin method P0, P1 and P2 [21].
+- **Time steps:** implicit (LU–SGS), or explicit with SSPRK3 [22], Heun or Euler steps. Explicit steps towards a steady
+  state are local ones too.
+
+`cfd-schemes.test.mjs` compares every flux and every reconstruction with recorded runs of that project (shock tube of Sod,
+80 or 100 cells): the densities agree within 10⁻⁶.
+
+All 604 recorded runs of the project (four shock tube problems on 40 to 160 cells) were repeated with its settings: 564
+agree in density, speed and pressure of every cell within 10⁻⁶, another 31 within 5·10⁻³. Nine differ more. Three of
+them, double rarefactions with the two Roe fluxes and with WENO7-JS, stopped early in the project. The other six are the
+double rarefaction with an almost empty middle, calculated with WENO5, CWENO5 or TENO7, and a contact at rest with
+TENO6; there a rounding error at the start alone changes the results of the project itself by a similar amount.
+
+What is different in steady flow:
+
+- On curved or stretched meshes the values at the middle of a face stand for the whole face. The results are therefore of
+  second order at most, also with WENO, CWENO and TENO. Their higher order shows in the smooth waves of a tube.
+- *At strong shocks* the setting *Damped with HLL and lower order* mixes the HLL flux into every scheme beside strong shocks
+  and weakens the reconstruction inside them, as in the suggested method. With *The chosen scheme alone* nothing is added;
+  some schemes then show wiggles, a crooked shock or no steady end.
+- The reconstruction with waves uses the directions of the mesh lines. In ducts there is one direction only.
+- The low-speed terms of AUSM⁺-up and AUSM⁺-up2 (reference Mach number 0.1) need shorter time steps in slow flow; the
+  solver takes care of that.
+- JST takes its usual coefficients for steady flow, κ₂ = 1/2 and κ₄ = 1/32, and the largest pressure sensor of the four
+  cells around a face. In tubes it keeps those of the project, κ₄ = 1/50 and two cells. With the latter the oblique shocks
+  of ramps at Mach 3 to 6 and 15° to 20° swing for ever when the steps are explicit. The setting *Artificial viscosity*
+  offers both.
+
+The table shows the largest difference from the analytical states of all regions, on the suggested mesh and with all other
+settings as suggested: for the ramp of Example 6–1 (Mach 2.5, 25°), for the shock of a 10° ramp at Mach 3.6 with its
+reflection at a second wall, and for the cone at the start of its laboratory. The last column is the mean error of the
+density in the shock tube at the start of its laboratory with 400 equal, fixed cells and SSPRK3, in percent of the density
+jump at the diaphragm.
+
+| Scheme | Ramp | Reflected shock | Cone | Shock tube, density |
+|---|---:|---:|---:|---:|
+| **Numerical flux, with MUSCL and van Albada in steady flow, van Leer in the tube** | | | | |
+| HLLC | 0.23 % | 0.39 % | 0.08 % | 0.16 % |
+| Godunov (exact Riemann solver) | 0.22 % | 0.29 % | 0.08 % | 0.13 % |
+| Roe, with entropy fix | 0.27 % | 0.31 % | 0.08 % | 0.13 % |
+| Roe, without entropy fix | 0.27 % | 0.31 % | 0.08 % | 0.13 % |
+| HLL (HLLE) | 0.29 % | 0.33 % | 0.08 % | 0.16 % |
+| Rusanov (local Lax–Friedrichs) | 0.21 % | 0.51 % | 0.08 % | 0.21 % |
+| Global Lax–Friedrichs | 0.23 % | 0.53 % | 0.08 % | 0.24 % |
+| Van Leer flux splitting | 0.34 % | 0.34 % | 0.08 % | 0.13 % |
+| Steger–Warming flux splitting | 0.31 % | 0.37 % | 0.08 % | 0.17 % |
+| AUSM | 0.41 % | 0.43 % | 0.08 % | 0.12 % |
+| AUSM⁺ | 0.33 % | 0.26 % | 0.08 % | 0.13 % |
+| AUSM⁺-up | 0.32 % | 0.42 % | 0.08 % | 0.24 % |
+| AUSM⁺-up2 | 0.38 % | 0.56 % | 0.08 % | 0.23 % |
+| SLAU2 | 0.41 % | 0.60 % | 0.08 % | 0.15 % |
+| Entropy conserving + Lax–Friedrichs | 0.21 % | 0.49 % | 0.08 % | 0.21 % |
+| JST (central, artificial viscosity) | 0.14 % | 0.55 % | 0.07 % | 0.33 % |
+| **Reconstruction, with HLLC** | | | | |
+| First order (no reconstruction) | 0.56 % | 2.13 % | 0.72 % | 0.97 % |
+| MUSCL, minmod | 0.24 % | 0.42 % | 0.09 % | 0.24 % |
+| MUSCL, van Leer | 0.19 % | 0.31 % | 0.08 % | 0.16 % |
+| MUSCL, van Albada | 0.23 % | 0.39 % | 0.08 % | 0.18 % |
+| MUSCL, monotonized central | 0.21 %∗ | 0.23 % | 0.08 % | 0.14 % |
+| MUSCL, superbee | 0.17 %∗ | 0.23 %∗ | 0.12 % | 0.10 % |
+| MUSCL + THINC (BVD) | 0.20 %∗ | 0.32 %∗ | 0.07 %∗ | 0.13 % |
+| ENO2 | 0.23 % | 0.42 % | 0.09 % | 0.24 % |
+| WENO3-JS | 0.23 % | 0.30 % | 0.07 % | 0.22 % |
+| WENO3-Z | 0.23 % | 0.24 % | 0.07 % | 0.19 % |
+| WENO5-JS | 0.18 % | 0.21 % | 0.07 % | 0.14 % |
+| WENO5-Z | 0.22 % | 0.23 % | 0.07 % | 0.12 % |
+| WENO7-JS | 0.20 %∗ | 0.23 %∗ | 0.07 % | 0.11 % |
+| CWENO3 | 0.23 % | 0.39 % | 0.07 % | 0.20 % |
+| CWENO3, characteristic variables | 0.23 % | 0.40 % | 0.07 % | 0.21 % |
+| CWENO5 | 0.19 %∗ | 0.42 % | 0.07 % | 0.13 % |
+| CWENO5, characteristic variables | 0.20 %∗ | 0.27 %∗ | 0.07 % | 0.13 % |
+| TENO3 | 0.17 %∗ | 0.12 %∗ | 0.07 % | 0.17 % |
+| TENO5 | 0.28 %∗ | 0.23 %∗ | 0.07 % | 0.11 % |
+| TENO6 | 0.34 %∗ | 0.91 %∗ | 1.95 %∗ | 0.10 % |
+| TENO7 | 0.23 %∗ | 0.27 %∗ | 0.07 % | 0.10 % |
+| DG P0 | – | – | – | 0.97 % |
+| DG P1 | – | – | – | 0.10 % |
+| DG P2 | – | – | – | 0.10 % |
+| **Time steps, with HLLC and MUSCL** | | | | |
+| Implicit (LU-SGS) | 0.23 % | 0.39 % | 0.08 % | – |
+| Explicit, SSPRK3 (three stages) | 0.23 % | 0.39 % | 0.08 % | 0.16 % |
+| Explicit, Heun (two stages) | 0.23 % | 0.39 % | 0.08 % | 0.16 % |
+| Explicit, Euler (one stage) | 0.23 % | 0.39 % | 0.08 % | 0.19 % |
+
+A marked value (∗) belongs to a run that kept swinging by less than 0.1 % instead of coming to rest.
+
+Apart from first order and TENO6 the differences between the schemes are small in these flows: the regions between the
+waves are uniform, and there the schemes find the same states. They differ in the width of shocks and contacts, in wiggles
+beside them, in their losses in slow flow and in the time they need. First order needs a much finer mesh for the same
+accuracy, and shocks in ducts with friction or heat then stand at another place. TENO6 has hardly any damping where the
+flow is smooth and keeps swinging in steady flow. Euler steps are, as theory says, not stable together with superbee or a
+reconstruction of high order, the sooner the larger the Courant number.
+
+## What comes from the analytical solution
 
 The solver knows nothing of the analytical solution. That solution supplies the values for the comparison and helps to
 choose the size of the calculated region. In a few cases it also gives an outlet pressure or the start of the run; the *CFD
@@ -54,7 +172,10 @@ The mass error is the sum of the mass imbalances of all cells over the mass flow
 the outflow and the pressure force on the walls have come to rest: they change by less than 2e-4 in 200 steps at a mass
 error below 1e-3, or, where the mass error itself no longer falls, by less than 1e-3 at a mass error below 3e-3. Around the
 NACA sections the lift and the lowest pressure are watched instead. The page then says *Converged*. If the limit of steps
-comes first (1500 on the last mesh in most cases), the page says so and names the change that is left.
+comes first (1500 on the last mesh in most cases, and a setting of the page), the page says so and names the change that is
+left. Some of the other schemes keep swinging around their result for ever; when mass flow and wall pressure change by less
+than 0.1 % in 200 steps and the mass error no longer falls, the run ends with *No further convergence*, or with *No steady
+result* if the mass error is still above 0.3. A run that grows without bound ends with a sentence that says so.
 
 A stream that cannot pass a narrow passage pushes a shock out of the inlet. The page notices this and repeats the run with
 a passage that ends earlier and goes on level; the setup says so. If the passage is too narrow for every length, a sentence
@@ -182,16 +303,17 @@ compares pressure and stagnation pressure behind it with the normal-shock relati
 The drag of a subsonic airfoil must be 0 in this flow. The calculation gives drag coefficients of about 0.009, 0.0014 and
 0.0001 on the three meshes (NACA 0012 at 0°), and up to 0.016, 0.004 and 0.0014 for the sections with lift.
 
-**Normal shocks.** From M₁ = 1.0001 to 50 and γ = 1.01 to 2 the states behind the shock are right within 1 % on the medium
-mesh, with one exception: very strong shocks in a gas with γ close to 1 (from about M₁ = 5 at γ = 1.01, 15 at γ = 1.05 and 25
-at γ = 1.1) leave the duct during the run. The page then says that the shock is too strong for these meshes.
+**Normal shocks.** From M₁ = 1.0001 to 50 and γ = 1.01 to 2 the states behind the shock are right within 1 % on the
+medium mesh, with one exception: very strong shocks in a gas with γ close to 1 (from about M₁ = 5 at γ = 1.01, 15 at γ =
+1.05 and 25 at γ = 1.1) leave the duct during the run. The page then says that the shock is too strong for these meshes.
 
 ## Limits
 
 - No boundary layers, no separation, no turbulence, no heat conduction. Wall friction exists only in the duct laboratories,
   where it is given.
 - A shock is spread over two to four cells. Values are compared away from it.
-- Behind a sharp corner where the gas expands, a thin layer at the wall keeps a small error of the entropy.
+- In the first cells behind a corner with an oblique shock the wall pressure swings around its value by up to 10 %, with
+  every scheme. Behind a sharp corner where the gas expands, a thin layer at the wall keeps a small error of the entropy.
 - Where the flow behind an attached shock is slower than sound, the end of the calculated region acts on the whole flow.
   The setup says so.
 - Ducts with a friction length of thousands and a wall that is much hotter than the gas do not always reach a steady
@@ -200,9 +322,15 @@ at γ = 1.1) leave the duct during the run. The page then says that the shock is
 
 ## Time
 
-Median and longest time of a run in Node.js on one core of a busy server (Intel Xeon Gold 5118 of 2017, 2.3 GHz):
-1.0 s and 8.8 s on the coarse mesh, 4.0 s and 55 s on the medium mesh, 18 s and 233 s on the fine mesh. In Chromium on the same machines the usual cases took 0.2 to 12 s on the medium mesh, irregular passages up to
-18 s. Phones and tablets have not been measured.
+With the suggested method: median and longest time of a run in Node.js on one core of a busy server (Intel Xeon Gold
+5118 of 2017, 2.3 GHz): 1.0 s and 8.8 s on the coarse mesh, 4.0 s and 55 s on the medium mesh, 18 s and 233 s on the
+fine mesh. In Chromium on the same machines the usual cases took 0.2 to 12 s on the medium mesh, irregular passages up
+to 18 s. Phones and tablets have not been measured.
+
+WENO, CWENO and TENO need two to three times as long for a step, the exact Riemann solver up to four times. Explicit steps
+towards a steady state took four to twelve times as long for a run in the cases of the table above. In harder cases, such
+as detached and reflected shocks, a run on the suggested mesh took 30 to 90 s with them, and with WENO5-Z more than two
+minutes. The page says so when the chosen settings can take several minutes.
 
 ## Checks in the repository
 
@@ -210,6 +338,8 @@ Median and longest time of a run in Node.js on one core of a busy server (Intel 
   shock, choked passages, sequence of meshes.
 - `cfd-tube.test.mjs`: shock tube, pistons, valve and open ends against the exact waves; mass and energy.
 - `cfd-accuracy.test.mjs`: sixteen cases of all laboratories against the analytical solution with a limit for each.
+- `cfd-schemes.test.mjs`: every flux and reconstruction against recorded runs of the shock tube project, consistency and
+  symmetry of each, every choice on the ramp, exact numbers of cells, wrong entries, fixed cells in a tube.
 - `cfd-beyond.test.mjs`: detached shocks, merged shocks, Mach reflection, choked ducts and passages, strong normal shocks.
 - `cfd-cases.test.mjs`, `cfd-worker.test.mjs`: every laboratory has a case, no value is missing, start, stop and messages of
   the worker.
@@ -222,3 +352,19 @@ Median and longest time of a run in Node.js on one core of a busy server (Intel 
 4. G. D. van Albada, B. van Leer, W. W. Roberts, A comparative study of computational methods in cosmic gas dynamics, *Astronomy and Astrophysics* 108, 76–84 (1982).
 5. S. Yoon, A. Jameson, Lower-upper symmetric-Gauss-Seidel method for the Euler and Navier–Stokes equations, *AIAA Journal* 26, 1025–1026 (1988).
 6. W. E. Moeckel, Approximate method for predicting form and location of detached shock waves ahead of plane or axially symmetric bodies, NACA TN 1921 (1949).
+7. P. L. Roe, Approximate Riemann solvers, parameter vectors, and difference schemes, *Journal of Computational Physics* 43, 357–372 (1981).
+8. P. Chandrashekar, Kinetic energy preserving and entropy stable finite volume schemes for compressible Euler and Navier–Stokes equations, *Communications in Computational Physics* 14, 1252–1286 (2013).
+9. B. van Leer, Flux-vector splitting for the Euler equations, *Eighth International Conference on Numerical Methods in Fluid Dynamics*, Lecture Notes in Physics 170, 507–512 (1982).
+10. J. L. Steger, R. F. Warming, Flux vector splitting of the inviscid gasdynamic equations with application to finite-difference methods, *Journal of Computational Physics* 40, 263–293 (1981).
+11. M.-S. Liou, C. J. Steffen, A new flux splitting scheme, *Journal of Computational Physics* 107, 23–39 (1993).
+12. M.-S. Liou, A sequel to AUSM: AUSM⁺, *Journal of Computational Physics* 129, 364–382 (1996).
+13. M.-S. Liou, A sequel to AUSM, Part II: AUSM⁺-up for all speeds, *Journal of Computational Physics* 214, 137–170 (2006).
+14. K. Kitamura, E. Shima, Towards shock-stable and accurate hypersonic heating computations: a new pressure flux for AUSM-family schemes, *Journal of Computational Physics* 245, 62–83 (2013).
+15. A. Jameson, W. Schmidt, E. Turkel, Numerical solution of the Euler equations by finite volume methods using Runge–Kutta time stepping schemes, AIAA Paper 81-1259 (1981).
+16. Z. Sun, S. Inaba, F. Xiao, Boundary variation diminishing (BVD) reconstruction: a new approach to improve Godunov schemes, *Journal of Computational Physics* 322, 309–325 (2016).
+17. G.-S. Jiang, C.-W. Shu, Efficient implementation of weighted ENO schemes, *Journal of Computational Physics* 126, 202–228 (1996).
+18. R. Borges, M. Carmona, B. Costa, W. S. Don, An improved weighted essentially non-oscillatory scheme for hyperbolic conservation laws, *Journal of Computational Physics* 227, 3191–3211 (2008).
+19. D. Levy, G. Puppo, G. Russo, Compact central WENO schemes for multidimensional conservation laws, *SIAM Journal on Scientific Computing* 22, 656–672 (2000); I. Cravero, G. Puppo, M. Semplice, G. Visconti, CWENO: uniformly accurate reconstructions for balance laws, *Mathematics of Computation* 87, 1689–1719 (2018).
+20. L. Fu, X. Y. Hu, N. A. Adams, A family of high-order targeted ENO schemes for compressible-fluid simulations, *Journal of Computational Physics* 305, 333–359 (2016).
+21. B. Cockburn, C.-W. Shu, Runge–Kutta discontinuous Galerkin methods for convection-dominated problems, *Journal of Scientific Computing* 16, 173–261 (2001).
+22. S. Gottlieb, C.-W. Shu, E. Tadmor, Strong stability-preserving high-order time discretization methods, *SIAM Review* 43, 89–112 (2001).
