@@ -1,10 +1,11 @@
-import {cornerContourColor,cornerPalette} from './corner-graphics.js?v=20261118-wave-density';
-import {fittedMocDrawing} from './channel-moc-shocks-graphics.js?v=20261120-wall-methods';
+import {cornerContourColor,cornerPalette} from './corner-graphics.js?v=20261231-measures';
+import {fittedMocDrawing} from './channel-moc-shocks-graphics.js?v=20261231-measures';
 import {channelOrdinate} from './wave-channel.js';
+import {evenly,throughSections,streamlinesSVG} from './streamlines.js?v=20261231-streams';
 const palette=['#2536c7','#0879f5','#00c8dc','#16bf59','#efe51b','#ff9718','#ee2727'];
 const shade=t=>{const v=Math.max(0,Math.min(1,t))*6,i=Math.min(5,Math.floor(v)),f=v-i,rgb=c=>c.match(/[a-f0-9]{2}/gi).map(v=>parseInt(v,16)),a=rgb(palette[i]),b=rgb(palette[i+1]);return '#'+a.map((v,k)=>Math.round(v+(b[k]-v)*f).toString(16).padStart(2,'0')).join('');};
-export function mocDrawing(s,{txt,line,poly,fmt,range=null,quantity='mach',showCharacteristics=true}){
- if(s.moc.fitted)return fittedMocDrawing(s,{txt,line,poly,fmt,quantity,showCharacteristics,range});
+export function mocDrawing(s,{txt,line,poly,fmt,range=null,quantity='mach',showCharacteristics=true,streamlines}){
+ if(s.moc.fitted)return fittedMocDrawing(s,{txt,line,poly,fmt,quantity,showCharacteristics,range,streamlines});
  const rows=s.moc.rows,g=s.geometry,last=rows.at(-1),end=g.end,start=-.12*end;
  const samples=[0,end,...g.lower.points.map(p=>p.x),...g.upper.points.map(p=>p.x)].filter(x=>x<=end+1e-9),ys=samples.flatMap(x=>[channelOrdinate(g.lower,x),channelOrdinate(g.upper,x)]),lo=Math.min(...ys),hi=Math.max(...ys),scale=Math.min(560/(end-start),170/Math.max(hi-lo,.1*end)),X=x=>320+(x-(start+end)/2)*scale,Y=y=>145+((lo+hi)/2-y)*scale;
  const options=['mach','pressure','temperature','density','speed'],key=options.includes(quantity)?quantity:'mach',label={mach:'Mach number',pressure:'Static pressure',temperature:'Static temperature',density:'Density',speed:'Flow speed'}[key],unit={mach:'M',pressure:'kPa',temperature:'K',density:'kg/m³',speed:'m/s'}[key];
@@ -29,10 +30,13 @@ export function mocDrawing(s,{txt,line,poly,fmt,range=null,quantity='mach',showC
    if(path.length>1)inner+=`<polyline data-characteristic="${family===1?'C+':'C−'}" points="${path.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${family===1?'#172f4b':'#ffffff'}" stroke-opacity=".55" stroke-width=".75"/>`;
   }
  }
- for(const f of [.2,.5,.8]){const row=rows.reduce((a,b)=>Math.abs(a.x-last.x*f)<Math.abs(b.x-last.x*f)?a:b);for(const eta of [.2,.5,.8]){const y=row.lower+(row.upper-row.lower)*eta,z=at(row,y),cx=X(row.x),cy=Y(y),dx=Math.cos(z.theta),dy=-Math.sin(z.theta),t=(value(z.M)-min)/(max-min||1),c=t<.18||t>.85?'#fff':'#263c4d';inner+=line(cx-9*dx,cy-9*dy,cx+9*dx,cy+9*dy,c,1)+poly([[cx+9*dx,cy+9*dy],[cx+4*dx-2*dy,cy+4*dy+2*dx],[cx+4*dx+2*dy,cy+4*dy-2*dx]],c);}}
+ const flux=(M,theta)=>M*(1+(s.gamma-1)*M*M/2)**(-(s.gamma+1)/(2*(s.gamma-1)))*Math.cos(theta),shares=evenly(0,1,Math.max(4,Math.min(9,Math.round((rows[0].upper-rows[0].lower)*scale/21))));
+ const lines=streamlines===undefined?null:throughSections(rows.map(r=>({x:r.x,y:r.M.map((_,j)=>r.lower+(r.upper-r.lower)*j/(N-1)),flux:r.M.map((M,j)=>flux(M,r.theta[j]))})),shares).map((path,i)=>[[start,rows[0].lower+(rows[0].upper-rows[0].lower)*shares[i]],...path].map(([x,y])=>[X(x),Y(y)]));
+ if(lines&&streamlines)inner+=streamlinesSVG(lines);
+ else for(const f of [.2,.5,.8]){const row=rows.reduce((a,b)=>Math.abs(a.x-last.x*f)<Math.abs(b.x-last.x*f)?a:b);for(const eta of [.2,.5,.8]){const y=row.lower+(row.upper-row.lower)*eta,z=at(row,y),cx=X(row.x),cy=Y(y),dx=Math.cos(z.theta),dy=-Math.sin(z.theta),t=(value(z.M)-min)/(max-min||1),c=t<.18||t>.85?'#fff':'#263c4d';inner+=line(cx-9*dx,cy-9*dy,cx+9*dx,cy+9*dy,c,1)+poly([[cx+9*dx,cy+9*dy],[cx+4*dx-2*dy,cy+4*dy+2*dx],[cx+4*dx+2*dy,cy+4*dy-2*dx]],c);}}
  inner+='</g>';
  for(const wall of [lower,upper])for(let i=0;i<wall.length-1;i++)inner+=line(X(wall[i].x),Y(wall[i].y),X(wall[i+1].x),Y(wall[i+1].y),'#000',1.4);
  if(last.x<end-1e-8)inner+=line(X(last.x),43,X(last.x),246,'#8e6d42',1,'4 4');
- inner+=txt(24,269,'Numerical field · refine resolution to assess accuracy','#53616b',12)+txt(616,292,showCharacteristics?'Dark: C+ · light: C− · arrows: flow':'Arrows: local flow direction','#53616b',12,'end');
- return {inner,densityCells,label:'Isentropic characteristic field inside the channel',meta:'MOC with interpolation · no shock fitting or viscous effects',field:{quantity:key,options,label,min,max,units:unit,note:'Computed 2D field · numerical MOC',palette:cornerPalette}};
+ inner+=txt(24,269,'Numerical field · refine resolution to assess accuracy','#53616b',12)+txt(616,292,showCharacteristics?`Dark: C+ · light: C− · ${lines&&streamlines?'with arrows: streamlines':'arrows: flow'}`:lines&&streamlines?'Lines with arrows: streamlines':'Arrows: local flow direction','#53616b',12,'end');
+ return {inner,densityCells,streamlines:lines?.length,label:'Isentropic characteristic field inside the channel',meta:'MOC with interpolation · no shock fitting or viscous effects',field:{quantity:key,options,label,min,max,units:unit,note:'Computed 2D field · numerical MOC',palette:cornerPalette}};
 }

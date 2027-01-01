@@ -3,7 +3,7 @@
 // {curve:[points]} if it is bent. A stack is {bands:[{lower,upper,below,above,cells}],plates:[{below,from,to}]}; `below` and
 // `above` name what is outside a band, either one name or a list of [x from which it holds, name]; 'wall' if left out.
 import {areaMach,deg,normalShock,turnAngle} from './physics.js';
-import {chokedText} from './cfd-solver.js?v=20261231-compare';
+import {chokedText} from './cfd-solver.js?v=20261231-measures';
 
 export const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 // a stream in the scales of the solver: density and sound speed of the reference stream are 1
@@ -19,10 +19,15 @@ const down=([x,y])=>[x,-y],turned=line=>line.curve?{curve:line.curve.map(down)}:
 const mirrorBands=turn=>({bands,plates=[],...more})=>({...more,bands:bands.map(({lower,upper,below,above,grade,...band})=>({...band,lower:turn(upper),upper:turn(lower),below:above,above:below,...grade&&{grade:1/grade}})).reverse(),plates:plates.map(p=>({...p,below:bands.length-2-p.below}))});
 export const mirrorStack=mirrorBands(turned),mirrorMesh=mirrorBands(lines=>lines.map(line=>line&&line.map(down)));
 export const joinStacks=(low,high)=>({bands:[...low.bands,...high.bands],plates:[...low.plates??[],...(high.plates??[]).map(p=>({...p,below:p.below+low.bands.length}))]});
+// an analytical solution turned upside down, and moved up
+export function flipped(solution,lift=0){
+ const turn=([x,y])=>[x,lift-y];
+ return {states:solution.states.map(s=>({...s,angle:-s.angle})),areas:solution.areas.map(a=>({...a,points:a.points.map(turn)})),fans:solution.fans.map(f=>({at:turn(f.at),rays:f.rays.map(([angle,s])=>[-angle,s]),points:f.points.map(turn)}))};
+}
 // a whole case turned upside down
-export function mirrored({stack,mesh,regions=[],waves=[],walls=[],zones=[],angle=0,...more}){
+export function mirrored({stack,mesh,regions=[],waves=[],walls=[],zones=[],angle=0,solution,marks,...more}){
  const n=(stack??mesh).bands.length;
- return {...more,angle:-angle,...stack?{stack:mirrorStack(stack)}:{mesh:mirrorMesh(mesh)},...more.outlets&&{outlets:[...more.outlets].reverse()},regions:regions.map(r=>({...r,points:r.points.map(down),exact:r.exact&&{...r.exact,angle:-r.exact.angle}})),
+ return {...more,...marks&&{marks:{...marks,...marks.slip&&{slip:{above:marks.slip.below.map(down),below:marks.slip.above.map(down),exact:-marks.slip.exact}},...marks.hits&&{hits:marks.hits.map(h=>({...h,line:2*n-1-h.line}))}}},...solution&&{solution:flipped(solution)},angle:-angle,...stack?{stack:mirrorStack(stack)}:{mesh:mirrorMesh(mesh)},...more.outlets&&{outlets:[...more.outlets].reverse()},...more.window&&{window:[more.window[0],-more.window[3],more.window[2],-more.window[1]]},regions:regions.map(r=>({...r,points:r.points.map(down),...r.drawn&&{drawn:r.drawn.map(down)},exact:r.exact&&{...r.exact,angle:-r.exact.angle}})),
   waves:waves.map(w=>({...w,from:down(w.from),to:down(w.to),exact:w.absolute?w.exact:-w.exact})),walls:walls.map(w=>({...w,line:2*n-1-w.line})),
   zones:zones.map(({band,state:[r,u,v,p],...z})=>({...z,band:n-1-band,state:[r,u,-v,p]}))};
 }
@@ -74,6 +79,27 @@ export function regionsOf(cells,room,most=6){
  for(const c of cells){const size=Math.abs(twice(c.poly))/2;if(size>(best.get(c.name)?.size??0))best.set(c.name,{...c,size});}
  return [...best.values()].filter(c=>{c.at=centre(c.poly);return inside(c.at,c.poly)&&toEdge(c.at,c.poly)>room;}).sort((a,b)=>b.size-a.size).slice(0,most).sort((a,b)=>String(a.name).localeCompare(String(b.name),undefined,{numeric:true}))
   .map(({name,state,poly,at:[x,y]})=>({name:String(name),title:`Region ${name}`,points:poly.map(p=>[x+.6*(p[0]-x),y+.6*(p[1]-y)]),exact:values(state)}));
+}
+// What is looked for in the field beside its regions, as `marks` of a problem: {slip:{above,below (areas on both sides of a slip
+// line), exact (its angle)}, hits:[{line (the wall), levels (the pressures there before and behind), exact, title}] for shocks
+// that meet a wall, recovery:[{region, title}] for the stagnation pressure that is left}.
+// The areas with an edge on the slip line that begins at `origin`, drawn in from their edges like the regions:
+export function besideSlip(cells,origin,angle,room=0){
+ const xs=cells.flatMap(c=>c.poly.map(p=>p[0])),size=Math.max(...xs)-Math.min(...xs),m=Math.tan(angle*Math.PI/180),off=([x,y])=>y-origin[1]-m*(x-origin[0]),on=cells.filter(({poly})=>{const x=poly.filter(p=>Math.abs(off(p))<1e-6*size&&p[0]>origin[0]-1e-6*size).map(p=>p[0]);return Math.max(...x)-Math.min(...x)>1e-3*size;});
+ const side=sign=>regionsOf(on.filter(c=>sign*off(centre(c.poly))>0).map(c=>({...c,name:'side'})),room,1)[0]?.points,above=side(1),below=side(-1);
+ return above&&below?{marks:{slip:{above,below,exact:angle}},main:[['slip.angle','Angle of the slip line'],['slip.p','Pressure difference across the slip line']]}:{};
+}
+// The places where shocks of a channel are reflected from its walls [[line, points]…]; `waves` have their two ends and the
+// pressures on both sides, and the reflected shock begins where the other one ends.
+export function reflections(waves,walls){
+ const shocks=waves.filter(w=>w.kind==='shock'&&w.levels),size=walls[0][1].at(-1)[0]-walls[0][1][0][0],same=(p,q)=>Math.hypot(p[0]-q[0],p[1]-q[1])<1e-6*size;
+ const hits=shocks.flatMap(w=>{const on=walls.find(([,points])=>Math.abs(heightAt(points,w.to[0])-w.to[1])<1e-6*size),back=on&&shocks.find(q=>q!==w&&same(q.from,w.to));return back?[{line:on[0],levels:[w.levels[0],back.levels[1]],exact:w.to[0]}]:[];}).sort((a,b)=>a.exact-b.exact).slice(0,3);
+ return hits.map((h,i)=>({...h,title:`${hits.length>1?`Reflection ${i+1}, place on`:'Place where the shock meets'} the ${h.line?'upper':'lower'} wall`}));
+}
+// the state behind everything, for cases without another quantity that stands for them; nothing where only the stream is known
+export function lastState(regions=[]){
+ const x=({points})=>points.reduce((s,p)=>s+p[0],0)/points.length,last=regions.reduce((a,b)=>!a||x(b)>x(a)?b:a,null);
+ return last&&last.name!=='1'?[[`${last.name}.M`,`Mach number, region ${last.name}`],[`${last.name}.p`,`Static pressure, region ${last.name}`]]:[];
 }
 // analytical pressure along a wall from the cells of a field; `side` is 1 for gas above the wall, −1 below it
 export function wallPressure(cells,points,side){

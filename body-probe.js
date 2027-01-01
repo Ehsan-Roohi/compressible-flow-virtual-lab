@@ -1,5 +1,5 @@
 import {probeCone} from './cone-probe.js?v=20261110-cone-conditions';
-import {wedgeGeometry,wedgeBaseGeometry} from './wedge-graphics.js?v=20261205-complete-wedge-view';
+import {wedgeGeometry,wedgeBaseGeometry} from './wedge-graphics.js?v=20261231-streams';
 import {expansion,deg} from './physics.js';
 function probeWedgeBase(w,x,y){
  const g=wedgeBaseGeometry(w),base=w.baseExpansion,side=y<=g.y?1:-1,z=Math.abs(y-g.y),dx=x-g.x;

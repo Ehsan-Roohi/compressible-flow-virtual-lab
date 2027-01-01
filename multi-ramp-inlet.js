@@ -1,11 +1,12 @@
 import {formatFigure} from './display-precision.js?v=20261212-display-precision';
-import {solveSupercriticalSpike, spikeInletMode, supercriticalSpikeDrawing} from './spike-inlet.js?v=20261207-supercritical-spike';
+import {solveSupercriticalSpike, spikeInletMode, supercriticalSpikeDrawing} from './spike-inlet.js?v=20261231-measures';
 import {solveInletReflections} from './multi-ramp-reflection.js?v=20261207-inlet-dimensional-inputs';
-import {state,normalShock,obliqueShock,expansion,shockLimit,rad,deg} from './physics.js';
+import {state,normalShock,obliqueShock,regularReflectedShock,expansion,shockLimit,rad,deg} from './physics.js';
 import {requireValue} from './numerics.js';
 import {clipPolygon} from './wave-interaction.js';
-import {cornerContourColor,cornerPalette} from './corner-graphics.js';
+import {cornerContourColor,cornerPalette} from './corner-graphics.js?v=20261231-measures';
 import {regionLabelPosition,regionNumber} from './region-labels.js?v=20261120-region-numbers';
+import {evenly,throughAreas,streamlinesSVG} from './streamlines.js?v=20261231-streams';
 export const multiRampMode='Ramjet inlet · multiple ramps';
 export const inletGeometryModes=['Automatic','Manual'];
 export const canSizeInletGeometry=x=>['Normal shock','Compression only'].includes(x.inletTerminal);
@@ -140,6 +141,7 @@ function inletFrame(parts){
  const scaleX=730/Math.max(right-left,1e-9),height=Math.max(280,Math.min(620,80+(high-low)*scaleX)),scaleY=(height-80)/Math.max(high-low,1e-9);
  return {scaleX,scaleY,ox:35-left*scaleX,oy:40+high*scaleY,height,fitted:Math.abs(scaleX/scaleY-1)>.02};
 }
+const streamlineEnds='Streamlines end at the terminal shock and where the wave reflected by the opposite wall would arrive.';
 function inletDisplayNote(r,fitted){
  const scale=fitted?'Display axes fitted independently; labelled angles are physical values.':'';
  const shock=r.normal?'Terminal shock is shown vertical in the schematic.':'';
@@ -148,20 +150,36 @@ function inletDisplayNote(r,fitted){
 function inletUncomputedBackdrop(frame,id){
  return `<defs><pattern id="${id}inletUncomputed" width="12" height="12" patternUnits="userSpaceOnUse"><rect width="12" height="12" fill="#eef1f2"/><path d="M-3,3L3,-3M0,12L12,0M9,15L15,9" stroke="#d3dadd" stroke-width=".7"/></pattern></defs><rect data-uncomputed-background="true" x="35" y="40" width="730" height="${frame.height-80}" fill="url(#${id}inletUncomputed)"/>`;
 }
+// The estimate without wall reflections leaves out the wave that the upper wall sends back, from where the first wave of the
+// ramps meets it, or from its lip when the gas does not arrive there along the wall. Behind that wave the state is not known.
+function behindWall(r,g){
+ const mach=z=>z.theta-Math.asin(1/z.M),shock=z=>z.theta-regularReflectedShock(z.M,z.theta,r.gamma).beta,back=z=>z.theta>0?shock(z):mach(z);
+ let lip=r.s1,first=null;
+ for(const w of r.waves){
+  if(!w.rays.length)continue;
+  const m=Math.tan(w.rays[0]),x=m>0?w.origin[0]+(g.H-w.origin[1])/m:Infinity;
+  if(x<=g.upperWall.a[0])lip=w.after;else if(Number.isFinite(x)&&!(first?.x<=x))first={x,angle:()=>w.kind==='Expansion fan'?Math.min(mach(w.before),mach(w.after)):back(w.after)};
+ }
+ if(Math.abs(lip.theta)>1e-9)first={x:g.upperWall.a[0],angle:()=>back(lip)};
+ if(!first||first.x>=g.end)return [];
+ let angle=-Math.PI/2;try{angle=first.angle();}catch{} // without an attached reflection the whole height behind the wave is open
+ const down=2*(g.hi-g.lo),foot=angle>-Math.PI/2+1e-3?first.x+down/Math.tan(-angle):first.x,far=Math.max(foot,g.end)+down;
+ return [{poly:[[first.x,g.H+down],[first.x,g.H],[foot,g.H-down],[far,g.H-down],[far,g.H+down]],theta:null}];
+}
 export function multiRampDrawing(r,x,quantity='pressure',frame=null){
- if(r.spikeInlet)return supercriticalSpikeDrawing(r,quantity);
+ if(r.spikeInlet)return supercriticalSpikeDrawing(r,quantity,x.showStreamlines);
  if(r.inletSides)return inletSidesDrawing(r,x,quantity);
  const q={pressure:['Static pressure','kPa',s=>s.p/1000],mach:['Mach number','M',s=>s.M],temperature:['Static temperature','K',s=>s.T],density:['Density','kg/m³',s=>s.rho],speed:['Flow speed','m/s',s=>s.u]},key=q[quantity]?quantity:'pressure',[label,units,read]=q[key],vals=Object.values(r.regions).map(read),min=frame?.min??Math.min(...vals),max=frame?.max??Math.max(...vals),g=inletDisplayGeometry(r),f=frame??inletFrame([{display:g,sign:1}]),V=p=>[f.ox+p[0]*f.scaleX,f.oy+(f.mirror?1:-1)*p[1]*f.scaleY],color=s=>cornerContourColor((read(s)-min)/(max-min||1));
  const path=p=>p.length<3?'':`M${p.map(V).map(p=>p.map(v=>+v.toFixed(6)).join(',')).join('L')}Z`,poly=(p,fill)=>`<path d="${path(p)}" fill="${fill}"/>`,line=(a,b,c='#101820',width=2)=>`<path d="M${V(a).join(',')} L${V(b).join(',')}" fill="none" stroke="${c}" stroke-width="${width}"/>`,text=(p,t)=>`<text x="${V(p)[0]}" y="${V(p)[1]}" fill="white" font-size="18" font-weight="600" text-anchor="middle">${t}</text>`;
  const half=(p,w,a)=>p[1]-w.origin[1]-Math.tan(a)*(p[0]-w.origin[0]);
  const densityCells=[],mask=g.domain.map(V);
  const record=(points,z)=>{if(key==='density')densityCells.push({points:points.map(V),rho:z.rho,mask});};
- const paint=(points,z)=>{record(points,z);return poly(points,color(z));};
+ const areas=[],paint=(points,z)=>{areas.push({poly:points,theta:z.theta});record(points,z);return poly(points,color(z));};
  let content='',cells=[{poly:g.domain,state:r.s1,region:1}];
  if(r.wallReflections){
   cells=[{poly:[[g.start,0],[0,0],[0,g.H],[g.start,g.H]],state:r.s1,region:'1'},...r.reflectionField.cells];
   // Batch adjacent cells in one path per colour, avoiding hairline background seams.
-  const paths=new Map();for(const c of cells){record(c.poly,c.state);const fill=color(c.state);paths.set(fill,(paths.get(fill)??'')+path(c.poly));}
+  const paths=new Map();for(const c of cells){areas.push({poly:c.poly,theta:c.state.theta});record(c.poly,c.state);const fill=color(c.state);paths.set(fill,(paths.get(fill)??'')+path(c.poly));}
   for(const [fill,d] of paths)content+=`<path d="${d}" fill="${fill}" shape-rendering="crispEdges"/>`;
  }else{
   content=paint(g.domain,r.s1);
@@ -185,6 +203,10 @@ export function multiRampDrawing(r,x,quantity='pressure',frame=null){
   for(const w of r.waves)for(const a of w.rays)content+=line(w.origin,[limit,w.origin[1]+Math.tan(a)*(limit-w.origin[0])],w.kind==='Oblique shock'?'black':'#a5d4e8',w.kind==='Oblique shock'?2:.65);
  }
  if(r.normal)content+='<g data-terminal-normal-shock="true">'+line([g.cowl,g.H],[g.cowl,g.tip[1]],'black',3)+'</g>';
+ // Streamlines start at equal heights across the inlet and end at a terminal shock: the passage behind it is not calculated.
+ const known=r.normal?[{poly:[[g.cowl,g.lo-g.hi],[2*g.end,g.lo-g.hi],[2*g.end,2*g.hi],[g.cowl,2*g.hi]],theta:null}]:[],tall=Math.abs(V([0,g.H])[1]-V([0,0])[1]);
+ const lines=x.showStreamlines===undefined?null:throughAreas([...areas,...known,...r.wallReflections?[]:behindWall(r,g)],evenly(0,g.H,Math.max(4,Math.min(9,Math.round(tall/21)))).map(y=>[g.start,y])).map(path=>path.map(V));
+ if(lines&&x.showStreamlines)content+=streamlinesSVG(lines);
  // Number and wave labels stay inside the clipped, computed field.
  for(const w of r.waves)if(w.beta&&w.origin[0]<g.end){const xx=Math.min(g.end-.04*(g.end-g.start),w.origin[0]+.20*g.wedgeLength),yy=w.origin[1]+Math.tan(w.rays[0])*(xx-w.origin[0]);if(xx>w.origin[0])content+=text([xx,Math.min(g.H-.04*(g.hi-g.lo),yy+.03*(g.hi-g.lo))],`β = ${formatFigure(deg(w.beta))}°`);}
  // Label a bounded number of substantial regions. Searching the union of every
@@ -202,8 +224,8 @@ export function multiRampDrawing(r,x,quantity='pressure',frame=null){
  const extent=r.automaticGeometry?'Illustrative geometry':`Computed field: x ≤ ${formatFigure(g.end)} m`;
  const fitNote=inletDisplayNote(r,f.fitted);
  const svg=`<svg xmlns="http://www.w3.org/2000/svg" data-custom-wall="inlet" viewBox="0 0 800 ${f.height}" data-display-end="${g.end}" data-scale-x="${f.scaleX}" data-scale-y="${f.scaleY}" role="img" aria-label="Custom multi-ramp ramjet inlet">${frame?'':inletUncomputedBackdrop(f,clip)}<defs><clipPath id="${clip}multiInletGas">${poly(g.domain,'white')}</clipPath></defs><g clip-path="url(#${clip}multiInletGas)">${content}</g>${walls}${frame?'':`<text x="35" y="24" fill="#24313c" font-size="16">M₁ = ${formatFigure(x.M1)} · ${extent}</text><text x="35" y="${f.height-10}" fill="#24313c" font-size="14">${fitNote}</text>`}</svg>`;
- const note=[r.wallReflections?r.note:'Sequential compression estimate; wall interactions and diffuser evolution are not included.',r.reflectionField?.partial?'The view ends at the last accepted station; no downstream state is invented.':'',fitNote].filter(Boolean).join(' ')+' Hatched areas are outside the computed flow (including an unmatched trailing-edge wake); they have no reported contour value.';
- return {svg,densityCells,label:r.wallReflections?'Computed inlet wall-wave field':'Multi-ramp inlet · sequential wave states',meta:r.wallReflections?'Computed regular reflections and supported wave interactions':'Independent wall waves; schematic spatial field',field:{quantity:key,label,min,max,units,options:Object.keys(q),palette:cornerPalette,note},display:{...g,...f}};
+ const note=[r.wallReflections?r.note:'Sequential compression estimate; wall interactions and diffuser evolution are not included.',lines&&x.showStreamlines&&!r.wallReflections?streamlineEnds:'',r.reflectionField?.partial?'The view ends at the last accepted station; no downstream state is invented.':'',fitNote].filter(Boolean).join(' ')+' Hatched areas are outside the computed flow (including an unmatched trailing-edge wake); they have no reported contour value.';
+ return {svg,streamlines:lines?.length,densityCells,label:r.wallReflections?'Computed inlet wall-wave field':'Multi-ramp inlet · sequential wave states',meta:r.wallReflections?'Computed regular reflections and supported wave interactions':'Independent wall waves; schematic spatial field',field:{quantity:key,label,min,max,units,options:Object.keys(q),palette:cornerPalette,note},display:{...g,...f}};
 }
 
 export const inletFlowSides=['Flow above wedge','Flow below wedge','Both sides'];
@@ -230,7 +252,7 @@ function solveInletSides(x){
 function inletSidesDrawing(r,x,quantity){
  const parts=Object.values(r.sides).map(p=>({...p,display:inletDisplayGeometry(p.canonical)})),both=parts.length===2,frame=inletFrame(parts);
  const read={pressure:s=>s.p/1000,mach:s=>s.M,temperature:s=>s.T,density:s=>s.rho,speed:s=>s.u},key=read[quantity]?quantity:'pressure',values=Object.values(r.regions).map(read[key]),min=Math.min(...values),max=Math.max(...values);
- const views=parts.map(p=>multiRampDrawing(p.canonical,p.inputs,key,{...frame,mirror:p.sign<0,prefix:p.prefix,min,max}));
+ const views=parts.map(p=>multiRampDrawing(p.canonical,{...p.inputs,showStreamlines:x.showStreamlines},key,{...frame,mirror:p.sign<0,prefix:p.prefix,min,max}));
  const inner=views.map(v=>v.svg.replace(/^<svg[^>]*>/,'').replace(/<\/svg>$/,'' )).join(''),fitNote=inletDisplayNote(r,frame.fitted);
- return {...views[0],densityCells:views.flatMap(v=>v.densityCells),svg:`<svg xmlns="http://www.w3.org/2000/svg" data-custom-wall="inlet" viewBox="0 0 800 ${frame.height}" data-scale-x="${frame.scaleX}" data-scale-y="${frame.scaleY}" role="img" aria-label="${both?'Both wedge sides':'Flow below wedge'} · multi-ramp ramjet inlet">${inletUncomputedBackdrop(frame,'shared')}${inner}<text x="35" y="24" fill="#24313c" font-size="17">${both?'Upper (U) and lower (L) flow':'Lower flow (L)'} · M₁ = ${formatFigure(x.M1)}${r.automaticGeometry?' · Illustrative geometry':''}</text><text x="35" y="${frame.height-10}" fill="#24313c" font-size="14">${fitNote}</text></svg>`,field:{...views[0].field,min,max,note:r.note+' '+fitNote+' Each side ends at its last computed station; downstream fields are not extrapolated. Hatched areas, including the unmatched wake, are outside the computed flow and carry no contour value.'},display:frame};
+ return {...views[0],streamlines:views[0].streamlines===undefined?undefined:views.reduce((n,v)=>n+v.streamlines,0),densityCells:views.flatMap(v=>v.densityCells),svg:`<svg xmlns="http://www.w3.org/2000/svg" data-custom-wall="inlet" viewBox="0 0 800 ${frame.height}" data-scale-x="${frame.scaleX}" data-scale-y="${frame.scaleY}" role="img" aria-label="${both?'Both wedge sides':'Flow below wedge'} · multi-ramp ramjet inlet">${inletUncomputedBackdrop(frame,'shared')}${inner}<text x="35" y="24" fill="#24313c" font-size="17">${both?'Upper (U) and lower (L) flow':'Lower flow (L)'} · M₁ = ${formatFigure(x.M1)}${r.automaticGeometry?' · Illustrative geometry':''}</text><text x="35" y="${frame.height-10}" fill="#24313c" font-size="14">${fitNote}</text></svg>`,field:{...views[0].field,min,max,note:r.note+' '+(x.showStreamlines&&parts.some(p=>!p.canonical.wallReflections)?streamlineEnds+' ':'')+fitNote+' Each side ends at its last computed station; downstream fields are not extrapolated. Hatched areas, including the unmatched wake, are outside the computed flow and carry no contour value.'},display:frame};
 }

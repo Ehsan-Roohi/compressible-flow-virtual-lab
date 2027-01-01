@@ -82,8 +82,8 @@ What is different in steady flow:
 
 The table shows the largest difference from the analytical states of all regions, on the suggested mesh and with all other
 settings as suggested: for the ramp of Example 6–1 (Mach 2.5, 25°), for the shock of a 10° ramp at Mach 3.6 with its
-reflection at a second wall, and for the cone at the start of its laboratory. The last column is the mean error of the
-density in the shock tube at the start of its laboratory with 400 equal, fixed cells and SSPRK3, in percent of the density
+reflection at a second wall, and for a cone with a half angle of 10° at M = 2. The last column is the mean error of the density
+in a shock tube (air, 200 kPa against 5 kPa) with 400 equal, fixed cells and SSPRK3, in percent of the density
 jump at the diaphragm.
 
 | Scheme | Ramp | Reflected shock | Cone | Shock tube, density |
@@ -145,11 +145,37 @@ accuracy, and shocks in ducts with friction or heat then stand at another place.
 flow is smooth and keeps swinging in steady flow. Euler steps are, as theory says, not stable together with superbee or a
 reconstruction of high order, the sooner the larger the Courant number.
 
-The page makes such a comparison for every case (*Comparison of schemes*, *Run several schemes*): the runs stand in one list
-and their curves in the same charts. The number in the list is the one of this table: in steady flow the largest difference
+The page makes such a comparison for every case (*Compare schemes*): the runs stand in one list, their main results in one
+table and their curves in the same charts. The number in the list is the one of this table: in steady flow the largest difference
 of a state, in a tube the mean error of the chosen variable at the time shown, in percent of its range in the analytical
 solution. For nozzles the analytical solution knows mean values of the sections only, so there the number does not rank the
 schemes; the page says so.
+
+## Place and width of a shock
+
+A calculated shock is not a jump but a steep rise over a few cells. The page gives it a place and a width. The place is where
+the pressure passes the middle between the states on both sides, and the width is the way from 10 to 90 % of the jump, both
+with straight lines between the cells. Of the surface between two gases the density is measured in the same way, and of a fan
+the pressure; there the analytical wave has a width too. The width of a shock comes from the mesh and the scheme only: in a
+gas without viscosity it is zero.
+
+Width in cells, from 10 to 90 %: on the suggested mesh for a normal shock at M₁ = 2 and for the shock in a nozzle with
+Aₑ/Aₜ = 2 and a back pressure of 0.8 p₀ (on its axis), and in a shock tube (air, 200 kPa against 5 kPa) with 400 equal, fixed
+cells at t = 6.5 ms:
+
+| Scheme | Normal shock | Shock in a nozzle | Shock in a tube | Surface between the gases |
+|---|---:|---:|---:|---:|
+| HLLC, MUSCL | 1.2 | 1.3 | 2.5 | 7.3 |
+| Roe with entropy fix, MUSCL | 1.5 | 1.3 | 2.4 | 7.0 |
+| Rusanov, MUSCL | 2.9 | 2.8 | 2.5 | 8.4 |
+| HLLC, MUSCL with superbee | 1.6 | 1.5 | 1.9 | 2.9 |
+| HLLC, WENO5-Z | 1.6 | 1.5 | 2.3 | 5.0 |
+| HLLC, first order | 2.2 | 2.4 | 6.3 | 30 |
+
+A shock presses itself together and keeps its number of cells, so on a mesh with cells of half the size it is half as wide.
+Nothing does that for the surface between the gases: it grows with time, and with most schemes a finer mesh makes it narrower
+but spreads it over more cells (first order: 22 cells with 200, 30 with 400). In a nozzle the shock is bent. In the mean of the sections it
+looks wider than in one row of cells, so the page gives the width on the axis as well.
 
 ## What comes from the analytical solution
 
@@ -182,6 +208,12 @@ comes first (1500 on the last mesh in most cases, and a setting of the page), th
 left. Some of the other schemes keep swinging around their result for ever; when mass flow and wall pressure change by less
 than 0.1 % in 200 steps and the mass error no longer falls, the run ends with *No further convergence*, or with *No steady
 result* if the mass error is still above 0.3. A run that grows without bound ends with a sentence that says so.
+
+The setting *End of a run* can ask for a mass error below 10⁻⁴, 10⁻⁵ or 10⁻⁶ as well; then the run goes on until both hold.
+This is meant for comparisons of meshes, where all runs should end by the same rule. In 181 steady cases a limit of 10⁻⁵
+changes the Mach numbers, pressures and temperatures of the tables by less than 0.02 % in 159 and by less than 0.1 % in 172.
+The largest change is 1.8 %, in a nozzle whose throat is just sonic. Some cases come to the limit of steps first, and the page
+says so.
 
 A stream that cannot pass a narrow passage pushes a shock out of the inlet. The page notices this and repeats the run with
 a passage that ends earlier and goes on level; the setup says so. If the passage is too narrow for every length, a sentence
@@ -233,13 +265,71 @@ Not every difference is an error of the calculation:
   thickness the calculated lift is about 3 % higher, the drag about 3 % higher and the moment about 25 % smaller than its
   values, in agreement with the shock–expansion method.
 - **Shock and expansion fan.** The analytical model treats the crossing with straight waves.
-- **Regions behind strong expansions.** The stagnation pressure reacts strongly to small errors of the Mach number. At
-  Mach numbers above 9 the temperature does too, because nearly all energy is energy of motion. In a jet into a near vacuum
-  all gas between the fan and the edge of the jet comes from a strip beside the lip that is thinner than 1 % of the exit;
-  its pressure is 25 % off on the medium mesh and 5 % on the fine one. The page adds a remark above Mach 9 and for such
-  jets.
+- **Jets into a near vacuum.** All gas between the fan and the edge of the jet comes from a strip beside the lip that is
+  thinner than 1 % of the exit; its pressure is 25 % off on the medium mesh and 5 % on the fine one. The setup of the page
+  says so.
 - **Flow behind a shock that is slower than sound** is not uniform, although the analytical solution gives one value for the
   whole region. The setup of the page says so.
+
+**Behind strong expansions** the calculation is less accurate. The gas between the fan and the wall is a thin layer with few
+cells in it, and at the corner it loses some stagnation pressure. Where nearly all energy is energy of motion, this makes the
+Mach number too low and the temperature too high. Error of the Mach number behind a single corner in air:
+
+| M₁ | Angle of the corner | M₂, analytical | Suggested mesh | Twice the cells in both directions |
+|---:|---:|---:|---:|---:|
+| 2 | 58.6° | 6 | −1.7 % | −0.2 % |
+| 2 | 69.2° | 8 | −9.6 % | −3.6 % |
+| 3 | 49.6° | 9 | −10.5 % | −4.3 % |
+| 5 | 25.4° | 10 | −14.9 % | −7.4 % |
+| 7 | 15.9° | 12 | −10.5 % | −4.1 % |
+| 10 | 9.2° | 15 | −3.6 % | −0.8 % |
+
+Where the Mach number behind a fan comes out more than 3 % too low, the page says so above its table of results and names the
+region. The setup also warns of every region above Mach 9.
+
+## Two designs of a nozzle, and one effect of two
+
+**Minimum-length nozzles.** The walls of both design methods are calculated with the same inlet, outlet, numbers of cells and
+scheme. The table gives the difference of the Mach number from the design, as the mean of its size over the height of the exit,
+and the largest angle between the flow and the axis there, on the coarse, medium and fine mesh.
+
+| Nozzle, design Mach number, fan rays | Method | Mach number, mean difference | Largest flow angle | Angle of the wall at its end |
+|---|---|---:|---:|---:|
+| Example of the laboratory, 1.8, 20 rays | Point-to-Point | 0.45 / 0.37 / 0.36 % | 0.30 / 0.35 / 0.36° | 0.30° |
+|  | Region-to-Region | 0.23 / 0.15 / 0.11 % | 0.61 / 0.61 / 0.61° | 0.61° |
+| Anderson, 2.4, 30 rays | Point-to-Point | 0.37 / 0.29 / 0.28 % | 0.31 / 0.31 / 0.35° | 0.31° |
+|  | Region-to-Region | 0.16 / 0.12 / 0.09 % | 0.61 / 0.61 / 0.61° | 0.61° |
+| Supersonic start at 1.5, 2.4, 30 rays | Point-to-Point | 0.58 / 0.40 / 0.37 % | 0.30 / 0.24 / 0.25° | 0.21° |
+|  | Region-to-Region | 0.31 / 0.11 / 0.04 % | 0.42 / 0.41 / 0.41° | 0.41° |
+| NASA TM X-1502, 4.05, 330 rays | Point-to-Point | 0.42 / 0.13 / 0.04 % | 0.30 / 0.15 / 0.08° | 0.05° |
+|  | Region-to-Region | 0.43 / 0.12 / 0.05 % | 0.35 / 0.21 / 0.14° | 0.11° |
+
+With the Point-to-Point method and few rays the difference hardly becomes smaller on a finer mesh: it belongs to the design, not to
+the calculation. Between 70 and 90 % of the height of the exit this wall lets the stream open by 0.2 to 0.3°, and the Mach number
+is 0.3 to 0.6 % below the design there. The Region-to-Region wall keeps it within about 0.1 % over most of the exit (0.3 % at
+half the height of the first nozzle); its last straight piece is steeper, and the stream turns only right beside it. With many
+rays both walls are nearly the same, and what is left is the error of the calculation, which falls with the mesh. That nozzle is
+64 half heights of its start long and has long cells at its end, so the angle in the last cell is the mean of a longer piece of
+the wall.
+
+**Heat only, friction only.** For a duct with heat and friction the page can leave one of the two out and keep the inlet. The
+analytical solution then is that of Rayleigh flow with the same stagnation temperature along the duct, or of Fanno flow with
+the same friction parameter. In seven ducts with heating and cooling, subsonic and supersonic, `cfd-versions.test.mjs` checks
+these curves with a step-by-step integration of the balances of mass, momentum and energy (Mach numbers agree within 2·10⁻⁶).
+In three of them it also runs the calculation: with 60 cells Mach number, pressure and temperature at both ends differ from
+the curves by less than 0.03 %.
+
+## Values along a line
+
+A line that the user draws across a field runs through a row of cells. The chart has one point for every one of them, in the
+middle of the way through the cell. Inside a cell the values are linear in eight triangles around its center: the center has
+the value of the cell, the middle of a side and a corner have the mean of the cells that meet there. So the curve does not
+make a shock or a wiggle smoother than it is in the calculation. The analytical curve follows from the waves of the solution
+at the same places, with both values at a jump.
+
+In 132 plane and axisymmetric cases, with up to 16 lines each through arbitrary places, the pressure on the medium mesh differed
+from the analytical curve by 0.57 % of its range on average (median of the cases; less than 1.3 % in nine cases of ten). The
+largest differences belong to jets and to the models that are listed above.
 
 ## Flows without an analytical solution in the lab
 
@@ -346,6 +436,8 @@ minutes. The page says so when the chosen settings can take several minutes.
 - `cfd-accuracy.test.mjs`: sixteen cases of all laboratories against the analytical solution with a limit for each.
 - `cfd-schemes.test.mjs`: every flux and reconstruction against recorded runs of the shock tube project, consistency and
   symmetry of each, every choice on the ramp, exact numbers of cells, wrong entries, fixed cells in a tube.
+- `cfd-line.test.mjs`: values and places along a line against exact fields on slanted, round and mirrored meshes, and the
+  analytical curve on it.
 - `cfd-compare.test.mjs`: names, colours and order of the runs that are compared, and their differences against this text.
 - `cfd-beyond.test.mjs`: detached shocks, merged shocks, Mach reflection, choked ducts and passages, strong normal shocks.
 - `cfd-cases.test.mjs`, `cfd-worker.test.mjs`: every laboratory has a case, no value is missing, start, stop and messages of

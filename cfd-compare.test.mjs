@@ -19,7 +19,7 @@ test('every scheme has a short name of its own, which no other format of numbers
  const us=createUnitView('US');
  for(const problem of [ramp,tube,duct])for(const key of ['flux','rebuild','time']){
   const runs=options(problem,key).map(([value])=>made(problem,{[key]:value})),names=namesOf(runs);assert.ok(runs.length>2&&new Set(names).size===names.length,names.join(', '));
-  for(const name of [...names,...namesOf(runs,{always:['flux','rebuild'],never:['mesh','grid']})]){
+  for(const name of [...names,...namesOf(runs,{always:['flux','rebuild']})]){
    assert.ok(name.length>2&&name.length<64&&!/undefined|NaN/.test(name),name);assert.equal(us.text(name,4),name);assert.equal(formatNumericText(name,v=>String(Number(v.toPrecision(4)))),name);
   }
  }

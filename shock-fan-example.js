@@ -2,10 +2,11 @@ import {formatFigure} from './display-precision.js?v=20261212-display-precision'
 import {regionLabelPosition,regionNumber} from './region-labels.js?v=20261120-region-numbers';
 import {state,obliqueShock,expansion,rad,deg} from './physics.js';
 import {centeredFanRays,clipPolygon,interactionPair} from './wave-interaction.js?v=20261120-shock-fan-contours';
-import {cornerContourColor,cornerPalette} from './corner-graphics.js?v=20261120-compression-regions';
+import {cornerContourColor,cornerPalette} from './corner-graphics.js?v=20261231-measures';
 import {readableInk} from './scene-labels.js';
 import {gasInfo} from './gas-properties.js';
 import {requireValue} from './numerics.js';
+import {evenly,throughAreas,streamlinesSVG} from './streamlines.js?v=20261231-streams';
 export const shockFanMode='Shock–expansion interaction';
 export const shockFanPreset={fluid:'Air',gamma:1.4,R:287,wallShape:shockFanMode,M1:1.95,p1:482.65,inletPressureType:'Stagnation pressure',T1:300,temperatureInput:'Static temperature',fanShockAngle:10,fanExpansionAngle:10,bookExample:'6–7'};
 export function solveShockFan(x){
@@ -57,7 +58,15 @@ function between(poly,origin,lo,hi){
  return clipPolygon(clipPolygon(poly,offset(origin,lo)),p=>-upper(p));
 }
 
-export function shockFanDrawing(s,quantity='pressure'){
+// Streamlines in the drawn geometry. Each region flows along its drawn wall or along the slip line, and a fan turns the flow
+// from one of these directions to the other as it does in the solution.
+function shockFanStreamlines(s,{start,end,lowerCorner,upperCorner,slipSlope,bottom,top,fan,lower,upper},regions,above,downstream,meet){
+ const r=s.regions,slip=Math.atan(slipSlope),way=[0,0,Math.atan(bottom(lowerCorner[0]+1)),Math.atan(top(1)-1),slip,slip];
+ const bands=(poly,origin,rays,a,b)=>rays.slice(1).map((ray,i)=>{const f=((rays[i].state.theta+ray.state.theta)/2-r[a].theta)/(r[b].theta-r[a].theta);return {poly:between(poly,origin,rays[i].m,ray.m),theta:way[a]+f*(way[b]-way[a])};});
+ const areas=[...regions.flatMap((polys,i)=>polys.map(poly=>({poly,theta:way[i+1]}))),...bands(above,upperCorner,fan,1,3),...bands(downstream,meet,lower,2,4),...bands(downstream,meet,upper,3,5)];
+ return throughAreas(areas,evenly(0,1,Math.max(4,Math.min(9,Math.round(226/top(end)/21)))).map(y=>[start,y]));
+}
+export function shockFanDrawing(s,quantity='pressure',streamlines){
  const r=s.regions,options=['pressure','mach','temperature','density','speed'];
  const key=options.includes(quantity)?quantity:'pressure';
  const properties={pressure:['Static pressure','kPa',z=>z.p/1000],mach:['Mach number','M',z=>z.M],
@@ -123,6 +132,8 @@ export function shockFanDrawing(s,quantity='pressure'){
  svg+=drawWave('2-4',outgoing[0],meet,lower,m=>at(meet,m,end));
  svg+=drawWave('3-5',outgoing[1],meet,upper,m=>at(meet,m,end));
  svg+=line(meet,at(meet,slipSlope,end),'stroke="#17212b" stroke-width="1.3" stroke-dasharray="5 4" data-shock-fan-slip="true"');
+ const lines=streamlines===undefined?null:shockFanStreamlines(s,geometry,regions,above,downstream,meet).map(path=>path.map(screen));
+ if(lines&&streamlines)svg+=streamlinesSVG(lines);
  svg+=regions.map((polys,i)=>{
   const position=regionLabelPosition(polys.filter(poly=>poly.length>=3).map(poly=>poly.map(screen)));
   return position?regionNumber(position.point,i+1,color(get(r[i+1]))):'';
@@ -132,6 +143,6 @@ export function shockFanDrawing(s,quantity='pressure'){
   text(X(0)+12,Y(1)-10,`θᵤ = ${formatFigure(deg(r[3].theta))}°`)+
   text(X(lowerCorner[0])+12,Y(0)+16,`θₗ = ${formatFigure(deg(r[2].theta))}°`);
  svg+=text(35,294,`φ = ${formatFigure(s.slipAngle)}° to horizontal · schematic`)+'</svg>';
- return {svg,densityCells,label:'Shock–expansion matching',meta:'Solid: shock · fine rays: expansion fan · dashed: slip line',
+ return {svg,densityCells,streamlines:lines?.length,label:'Shock–expansion matching',meta:'Solid: shock · fine rays: expansion fan · dashed: slip line',
   field:{quantity:key,options,label,min,max,units,palette:cornerPalette,note:'Uniform regions and isentropic fan states · schematic'}};
 }

@@ -2,14 +2,17 @@
 // at the angle of attack, as in the drawings of the lab. The gas below and above a body are two bands of cells that part at
 // its tip and meet again behind it.
 import {clipPolygon} from './wave-interaction.js';
-import {state,isentropic,rad,deg,shockLimit} from './physics.js';
+import {state,isentropic,normalShock,rad,deg,shockLimit} from './physics.js';
 import {airfoilRegionLabel} from './airfoil-region-labels.js?v=20261115-plate-regions';
-import {bends,clamp,heightAt,levelled,reach,regionsOf,roomFor,shockLine,slowed,streamProblem,values} from './cfd-shapes.js?v=20261231-compare';
+import {over,overWalls,solutionOf,waveAt} from './cfd-solution.js?v=20261231-measures';
+import {bends,clamp,heightAt,levelled,reach,regionsOf,roomFor,shockLine,slowed,streamProblem,values} from './cfd-shapes.js?v=20261231-measures';
 
 const stream='Inlet and outer sides: the given supersonic stream',slip='Body: no friction, no heat',away='Outlet: open, the gas leaves freely';
 const far='The shock stands off the body here, so its place depends on the size of the body.',bare='The forces are those of the two faces, without the base.',face='The drag is that of the cone face, without the base, over the area of the base.';
 // half the height of a body across the stream, and how far its widest places lie behind the tip at least
 const across=(points,alpha)=>{const p=points.map(([x,y])=>[x*Math.cos(alpha)+y*Math.sin(alpha),y*Math.cos(alpha)-x*Math.sin(alpha)]).sort((a,b)=>a[1]-b[1]);return [(p.at(-1)[1]-p[0][1])/2,Math.max(0,Math.min(p[0][0],p.at(-1)[0]))];};
+// what matters most: of a body with an attached shock its angle, otherwise how far the shock stands off
+const standing=[['distance','Distance of the shock in front of the tip'],['CD']],attachedShock=(...angles)=>[...angles,['CD']];
 const mach=M=>Math.asin(1/M),up=(h,...points)=>points.map(([x,y])=>[x,h*y]);
 // Gas beside a wall: along the wall from the corner `at`, and up to the wave that leaves this corner at the angle `open` to
 // the wall. `side` is 1 for gas above the wall and −1 below it.
@@ -51,13 +54,14 @@ function wedge(x,ref,q,margin){
  const attached=w?.faces.every(f=>f.status==='ok');
  if(!attached){
   const {front,height,grade}=roomFor(ref,...across([[0,0],[1,h],[1,-h]],alpha)),top=Math.max(h+1,height);
-  return streamProblem(ref,{...name,title:'Wedge with a detached shock',angle:alpha,total:3400,limit:4000,detached:'tip',stack:around({start:-front,end:2,top,bottom:-top,grade,lower:[[0,0],[1,-h],[2,-h]],upper:[[0,0],[1,h],[2,h]]}),
+  return streamProblem(ref,{...name,title:'Wedge with a detached shock',angle:alpha,total:3400,limit:4000,detached:'tip',main:standing,stack:around({start:-front,end:2,top,bottom:-top,grade,lower:[[0,0],[1,-h],[2,-h]],upper:[[0,0],[1,h],[2,h]]}),
    walls:[{title:'Upper side',line:2},...alpha?[{title:'Lower side',line:1}]:[]],forces:{lines:[1,2],to:1,area:1,angle:alpha},notes:[far+' The wedge has the length L and goes on with its full thickness.',bare]});
  }
  const base=w.baseExpansion?.status==='ok'?w.baseExpansion:null,sink=base?Math.tan(base.separation):0,end=base?1+Math.min(.9,sink?.85*h/sink:.9):1,rear=base?[[end,h-sink*(end-1)]]:[];
  const faces=w.faces.map(f=>({f,side:f.sign,w:{kind:f.kind,beta:f.beta,before:free,after:real(f.surface)}})),height=({side,w})=>clamp(1.1*end*Math.tan(first(side,w)),h+.3,2.6),box={end,top:height(faces[0]),bottom:-height(faces[1])};
- const behind=base&&real(base.after);
- return streamProblem(ref,{...name,title:base?'Wedge with corner expansions':'Wedge',angle:alpha,total:2400,...base&&{still:1},stack:around({start:-.3,...box,sharp:faces.some(f=>f.w.kind==='Expansion fan')?[0]:[],lower:up(-1,[0,0],[1,h],...rear),upper:[[0,0],[1,h],...rear]}),
+ const behind=base&&real(base.after),solution=solutionOf(faces.flatMap(({side,w})=>overWalls({side,front:free,gas:ref,floor:[[-.3,0],[0,0],[1,side*h],...rear.map(([a,b])=>[a,side*b])],roof:[-.3,end].map(a=>[a,side>0?box.top:box.bottom]),
+  waves:[...waveAt([0,0],side,w),...base?waveAt([1,side*h],side,{kind:'Expansion fan',before:{...faces[0].w.after,theta:side*rad(x.thetaCone)},after:{...behind,theta:side*behind.theta}}):[]]})));
+ return streamProblem(ref,{...name,solution,title:base?'Wedge with corner expansions':'Wedge',angle:alpha,main:attachedShock(...alpha?[['shock.0'],['shock.1']]:[['shock.0','Shock angle β']]),total:2400,...base&&{still:1},stack:around({start:-.3,...box,sharp:faces.some(f=>f.w.kind==='Expansion fan')?[0]:[],lower:up(-1,[0,0],[1,h],...rear),upper:[[0,0],[1,h],...rear]}),
   regions:[{name:'1',title:'Region 1',points:[[-.26,-.22],[-.05,-.22],[-.05,.22],[-.26,.22]],exact:values(free)},...faces.map(({f,side,w})=>({name:String(f.region),title:`Region ${f.region}, ${f.side.toLowerCase()} side`,points:strip([0,0],f.wall,opening(side,w),side,1/Math.cos(f.wall)),exact:values(w.after)})).filter((r,i)=>!base||!i),
    ...base?[{name:'3',title:'Region 3, behind the base corner',points:strip([1,h],behind.theta,mach(behind.M),1,(end-1)/Math.cos(behind.theta),[.45,.9]),exact:values(behind)}]:[]],
   waves:faces.flatMap(({f,side,w})=>meet([lines([0,0],side,w,box,`Shock on the ${f.side.toLowerCase()} side, to the horizontal`),...base?[lines([1,side*h],side,{kind:'Expansion fan',before:{...faces[0].w.after,theta:side*rad(x.thetaCone)},after:{...behind,theta:side*behind.theta}},box)]:[]])),
@@ -73,13 +77,15 @@ function wedgeAndWall(x,ref,q,{h,alpha,real,free,margin}){
  // With an angle of attack the stream would already turn at the front end of the walls. They begin where the shock arrives.
  const from=alpha?Math.max(.1*H,(r?.hit??H/Math.tan(guess))-.04*H):start,side=wall=>wall?alpha?[[start,'free'],[from,'wall']]:'wall':'free',stack=around({start,end,top,bottom,lower:under,upper:under.map(([a,b])=>[a,-b])});
  stack.bands[0].below=side(below);stack.bands[1].above=side(above);for(const band of stack.bands)delete band.grade;
- const cells=r?r.cells.map(c=>({name:c.n,state:{...real({...r.regions[c.n],theta:r.regions[c.n].theta})},poly:clipPolygon(c.poly.map(([a,b])=>[a,r.mirror?-b:b]),p=>stop-p[0])})).filter(c=>c.poly.length>2):[],box={end,top,bottom},waves=[];
+ const cells=r?r.cells.map(c=>({name:c.n,state:{...real({...r.regions[c.n],theta:r.regions[c.n].theta})},poly:clipPolygon(c.poly.map(([a,b])=>[a,r.mirror?-b:b]),p=>stop-p[0])})).filter(c=>c.poly.length>2):[],box={end,top,bottom},waves=[],hits=[];
  if(r)for(const [reflection,s] of r.both?[[r,-1],[r.upperReflection,1]]:[[r,r.mirror?1:-1]]){
   const {face,shock,hit,mr,regions:z}=reflection,foot=[hit,s*H],to=Math.min(end,hit+(H-end*h)/(mr+1e-9)),two=real(face.surface),three=real(z[3]),name=s<0?'below':'above';
+  if(hit<stop)hits.push({line:s<0?0:3,levels:[free.p,three.p],exact:hit,title:`Place where the shock meets the ${s<0?'lower':'upper'} wall`});
   waves.push(shockLine([0,0],foot,free,two,`Shock ${name}, to the horizontal`),shockLine(foot,[to,s*(H-mr*(to-hit))],two,three,`Reflected shock ${name}, to the horizontal`));
   if(!r.both)waves.push(...lines([0,0],-s,{kind:'Oblique shock',beta:reflection.other.beta,before:free,after:real(reflection.other.surface)},box,`Shock ${s<0?'above':'below'}, to the horizontal`));
  }
- return streamProblem(ref,{title:above&&below?'Wedge between two walls':'Wedge near a wall',length:'m',angle:alpha,total:2600,...margin<1.65&&{again:margin+.15},...!r&&{limit:4000},stack,setup:[stream,slip,away],regions:regionsOf(cells,.05*H),waves:level?waves.filter(w=>w.to[0]<=stop+1e-9):waves,
+ if(!r)hits.push(...[below&&0,above&&3].filter(Number.isInteger).map(line=>({line,levels:[ref.p,ref.p*normalShock(ref.M,ref.gamma).p],title:`Place where the strong shock stands on the ${line?'upper':'lower'} wall`})));
+ return streamProblem(ref,{title:above&&below?'Wedge between two walls':'Wedge near a wall',...r&&{solution:solutionOf([...start<r.start?[{state:free,poly:[[start,bottom],[r.start,bottom],[r.start,top],[start,top]]}]:[],...cells])},length:'m',angle:alpha,marks:{hits},main:hits.length?hits.map((_,i)=>[`hit.${i}`]):[['shock.0']],total:2600,...margin<1.65&&{again:margin+.15},...!r&&{limit:4000},stack,setup:[stream,slip,away],regions:regionsOf(cells,.05*H),waves:level?waves.filter(w=>w.to[0]<=stop+1e-9):waves,
   walls:[{title:'Wedge, lower side',line:1},{title:'Wedge, upper side',line:2},...below?[{title:'Lower wall',line:0}]:[],...above?[{title:'Upper wall',line:3}]:[]],
   notes:[...r?[]:['The analytical model has no solution for these inputs. The CFD solution does not need one.'],...level?['The wedge comes too close to the wall for this stream to pass. It ends before the passage would choke, and goes on level there.']:[],...alpha?['The walls begin just before the shock reaches them. Farther ahead the inclined stream would turn at their front edge.']:[]]});
 }
@@ -94,10 +100,11 @@ function cone(x,ref,q){
  const stack=(start,end,top,more=[],grade=2.5)=>({bands:[{lower:[[start,0],[0,0],[1,h],...more],upper:[[start,top],[end,top]],below:[[-99,'symmetry'],[0,'wall']],above:'free',grade}]}),drag={lines:[0],to:1,area:h*h/2,angle:0};
  if(q?.status!=='ok'){
   const {front,height,grade}=roomFor(ref,h,1,{round:true});
-  return streamProblem(ref,{...name,title:'Cone with a detached shock',total:2600,limit:4000,detached:'tip',stack:stack(-front,2,Math.max(h+1,height),[[2,h]],grade),walls:[{title:'Cone surface',line:0}],forces:drag,notes:[far+' The cone has the length L and goes on as a cylinder.',face]});
+  return streamProblem(ref,{...name,title:'Cone with a detached shock',total:2600,limit:4000,detached:'tip',main:standing,stack:stack(-front,2,Math.max(h+1,height),[[2,h]],grade),walls:[{title:'Cone surface',line:0}],forces:drag,notes:[far+' The cone has the length L and goes on as a cylinder.',face]});
  }
  const top=clamp(1.15*Math.tan(q.beta),h+.25,2.2),gap=q.beta-c,wedge=(from,to)=>[[.55,from],[.95,from],[.95,to],[.55,to]].map(([s,f])=>[s,s*Math.tan(c+f*gap)]),surface=ray(q,ref,c),behind=ray(q,ref,q.beta),free={...ref,theta:0};
- return streamProblem(ref,{...name,total:1700,stack:stack(-.3*top,1,top),
+ const box=[[-.3*top,0],[0,0],[1,h],[1,top],[-.3*top,top]],rays=Array.from({length:33},(_,i)=>{const a=q.beta-gap*i/32;return [a,ray(q,ref,a)];}); // the state is the same along every ray from the tip
+ return streamProblem(ref,{...name,main:attachedShock(['shock.0']),total:1700,stack:stack(-.3*top,1,top),solution:solutionOf([{state:free,poly:over(box,[0,0],q.beta)},{at:[0,0],rays,poly:over(box,[0,0],q.beta,-1)}]),
   regions:[{name:'1',title:'Region 1',points:[[-.25*top,.05*top],[-.05*top,.05*top],[-.05*top,.6*top],[-.25*top,.6*top]],exact:values(free)},{name:'c',title:'Region c, near the cone surface',points:wedge(.04,.24),exact:values(ray(q,ref,c+.14*gap))},{name:'2',title:'Region 2, outer half of the shock layer',points:wedge(.55,.8),exact:values(ray(q,ref,c+.68*gap))}],
   waves:[shockLine([0,0],[Math.min(1,top/Math.tan(q.beta)),Math.min(top,Math.tan(q.beta))],free,behind,'Shock angle β',{absolute:true})],
   walls:[{title:'Cone surface',line:0,exact:[[0,surface.p],[1,surface.p]]}],forces:{...drag,exact:{CD:2*(surface.p/ref.p-1)/(ref.gamma*ref.M**2)}},
@@ -114,8 +121,14 @@ export function airfoilCase(x,ref,q){
   thin:ok?Math.min(...n.waves.map(w=>[w,n.panels.find(p=>p.id===w.id)]).filter(([w,p])=>p?.length>.08&&w.kind==='Expansion fan').map(([w,p])=>.6*p.length*Math.tan(mach(w.after.M)))):Infinity}),lineOf=side=>side==='Upper'?2:1;
  const q0=q.q,of=(p,i)=>exact?p.p:free.p+q0*linear.panels[i].Cp,list=ok?n.panels:panels;
  const walls=['Upper','Lower'].map(side=>({title:side+' surface',line:lineOf(side),...(exact||q.models.includes('linear'))&&{exact:panels.flatMap((p,i)=>p.side===side?[[p.a.x,of(list[i],i)],[p.b.x,of(list[i],i)]]:[])}}));
- const force=exact?n:q.models.includes('linear')?linear:null,forces={lines:[1,2],to:tail.x,area:1,angle:alpha,moment:.25,...force&&{exact:{CL:force.CL,CD:force.CD,CM:force.CM}}};
- const regions=[],waves=[],rays={1:[],[-1]:[]};
+ const asked=name=>q.models.includes(name),coefficients=({CL,CD,CM})=>({CL,CD,CM}),force=exact?n:asked('linear')?linear:null,forces={lines:[1,2],to:tail.x,area:1,angle:alpha,moment:.25,...force&&{exact:coefficients(force)},...exact&&asked('linear')&&{others:[{title:'Forces beside the linearized theory',exact:coefficients(linear),more:' linear'}]}};
+ // which analytical solution the table and the curves compare with: it is chosen in the inputs and has no effect on the calculation
+ const theory=exact?{name:'shock–expansion theory',text:`Analytical: shock–expansion theory${asked('linear')?'; the forces also beside the linearized theory. Both are':','} chosen as the solution method in the inputs. The CFD solution is the same with every method.`}
+  :asked('linear')?{name:'linearized theory',text:`Analytical: linearized theory, ${asked('nonlinear')?'because the shock–expansion theory has no solution here':'chosen as the solution method in the inputs'}. The CFD solution is the same with every method.`}:{text:'The shock–expansion theory that is chosen in the inputs has no solution here, so there are no analytical values.'};
+ const corners=[['Upper',upper],['Lower',lower]].flatMap(([side,p])=>p.slice(1,-1).filter((b,i)=>Math.abs(Math.atan2(p[i+2].y-b.y,p[i+2].x-b.x)-Math.atan2(b.y-p[i].y,b.x-p[i].x))>1e-6).map(b=>({x:b.x,side})));
+ const regions=[],waves=[],rays={1:[],[-1]:[]},edge=t?.status==='ok'?t.waves:[],right=t?.status==='ok'?box.end:tail.x; // without waves at the trailing edge nothing is known behind it
+ const solution=exact&&solutionOf([1,-1].flatMap(side=>overWalls({side,front:free,gas:ref,floor:[[box.start,0],...line(side>0?upper:lower),...right>tail.x?[[right,tail.y+Math.tan(t.phi)*(right-tail.x)]]:[]],roof:[box.start,right].map(a=>[a,side>0?box.top:box.bottom]),
+  waves:[...n.waves,...edge].filter(w=>w.side===(side>0?'Upper':'Lower')).flatMap(w=>waveAt([w.origin.x,w.origin.y],side,w))})));
  if(exact){
   regions.push({name:'1',title:'Region 1, the stream',points:[[-.26,-.25],[-.05,-.25],[-.05,.25],[-.26,.25]],exact:values(free)});
   for(const w of [...n.waves,...t?.status==='ok'?t.waves:[]]){
@@ -127,6 +140,6 @@ export function airfoilCase(x,ref,q){
   waves.push(...meet(rays[1]),...meet(rays[-1]));
   if(t?.status==='ok')waves.push({kind:'slip',from:[tail.x,tail.y],to:[box.end,tail.y+Math.tan(t.phi)*(box.end-tail.x)]});
  }
- return streamProblem(ref,{...name,title:ok?name.title:'Airfoil with a detached shock or subsonic regions',total:ok?2600:3600,...!ok&&{limit:4000,detached:'tip'},stack,regions,waves,walls,forces,
+ return streamProblem(ref,{...name,...solution&&{solution},theory,main:[...ok?[]:standing.slice(0,1),['CL'],['CD']],coefficient:{p:free.p,q:q0},corners,title:ok?name.title:'Airfoil with a detached shock or subsonic regions',total:ok?2600:3600,...!ok&&{limit:4000,detached:'tip'},stack,regions,waves,walls,forces,
   notes:[...exact?[]:ok?['The analytical values are those of the linearized theory that is chosen in the inputs: surface pressure and forces.']:['The shock–expansion method has no solution here: '+String(n.reason??'').replace(/^\w+: /,'')+' The CFD solution does not need it.'],...ok&&t?.status!=='ok'?['No attached shock can bring the streams above and below together at the trailing edge. The shock there stands in front of the edge and changes the pressure on the last panels, which the analytical values do not contain.']:[],'Forces are per unit span; the moment is taken about the quarter chord, nose up positive.']});
 }

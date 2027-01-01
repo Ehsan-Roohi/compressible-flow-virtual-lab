@@ -3,26 +3,27 @@ import {formatFigure as fmt,formatSvgLabels,formatNumericText} from './display-p
 import {schlierenOutline} from './schlieren.js?v=20261118-schlieren-outline';
 import {finiteTubeDrawing,tubeSampleMark} from './finite-tube.js?v=20261212-display-precision';
 import {contourColor as rasterColor,contourRamp as ramp,contourRasterURL} from './contour-raster.js?v=20261212-tube-field-probe';
-import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=20261212-display-precision';
+import {nozzleMocDrawing,compareNozzleMocDrawing} from './nozzle-moc-graphics.js?v=20261231-streams';
 import {valveClosureDrawing} from './valve-closure.js?v=20261128-wave-direction';
 import {pistonShocksDrawing} from './piston-shocks.js?v=20261212-display-precision';
-import {multiRampDrawing} from './multi-ramp-inlet.js?v=20261212-display-precision';
-import {shockFanDrawing} from './shock-fan-example.js?v=20261212-display-precision';
-import {wedgeWallDrawing} from './wedge-wall.js?v=20261212-display-precision';
-import {ramjetInletDrawing} from './ramjet-inlet-graphics.js?v=20261212-display-precision';
-import {fannoSystemDrawing} from './fanno-system-graphics.js?v=20261207-fanno-shock-table';
-import {ductContourDrawing} from './duct-contours.js?v=20261215-ai-shared-graphics';
+import {multiRampDrawing} from './multi-ramp-inlet.js?v=20261231-measures';
+import {shockFanDrawing} from './shock-fan-example.js?v=20261231-measures';
+import {wedgeWallDrawing} from './wedge-wall.js?v=20261231-measures';
+import {ramjetInletDrawing} from './ramjet-inlet-graphics.js?v=20261231-measures';
+import {fannoSystemDrawing} from './fanno-system-graphics.js?v=20261231-measures';
+import {ductContourDrawing} from './duct-contours.js?v=20261231-measures';
 import {uniformDiagramText,backPressureHTML,coefficientHTML} from './diagram-typography.js?v=20261212-darcy-subscript';
 import {ductSystemSVG,rayleighBoundarySVG} from './duct-system-graphics.js?v=20261212-display-precision';
 import {coneAnnotations} from './cone-annotations.js?v=20261119-cone-clean-diagram';
-import {wedgeDrawing} from './wedge-graphics.js?v=20261205-complete-wedge-view';
-import {trackingDrawing} from './wave-tracker-graphics.js?v=20261210-reflection-schematic';
-import {wallDrawing} from './wave-wall-graphics.js?v=20261120-wall-methods';
-import {airfoilDrawing} from './airfoil-graphics.js?v=20261121-airfoil-local-field';
+import {wedgeDrawing} from './wedge-graphics.js?v=20261231-streams';
+import {trackingDrawing} from './wave-tracker-graphics.js?v=20261231-measures';
+import {wallDrawing} from './wave-wall-graphics.js?v=20261231-measures';
+import {airfoilDrawing} from './airfoil-graphics.js?v=20261231-streams';
+import {evenly,throughAreas,throughDuct,throughField,framed,streamlinesSVG,rimmedLabels} from './streamlines.js?v=20261231-streams';
 import {flowArrow,axialFlowArrow} from './flow-arrows.js';
 import {coneGeometry} from './cone-probe.js?v=20261110-cone-conditions';
 import {diagramFontFamily,diagramFontStyle} from './diagram-font.js?v=20261109-wedge-cone';
-import {cornerDrawing,cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261215-expansion-neural';
+import {cornerDrawing,cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261231-measures';
 import {regionLabelPosition,calloutSlot} from './region-labels.js?v=20261109-wedge-cone';
 import {readableSceneLabels} from './scene-labels.js?v=20261112-diagram-labels';
 import {rad,deg,linspace,prandtlMeyer} from './physics.js?v=20261110-rayleigh-audit';
@@ -45,6 +46,14 @@ function jetFieldValue(jet,read,dx,dy){
  if(angle>=jet.tail)return read(jet.outlet);
  const i=jet.samples.findIndex(state=>jetFanAngle(state)>angle);
  return i>0?(read(jet.samples[i-1])+read(jet.samples[i]))/2:read(jet.outlet);
+}
+// The direction of a jet above its axis; dx and dy lead from the lip to the point, dy away from the axis.
+function jetDirection(jet,dx,dy){
+ const angle=Math.atan2(dy,dx);
+ if(dx<=0||jet.status==='matched'||angle<=(jet.status==='shock'?jet.tail:jet.head))return 0;
+ if(jet.status==='shock'||angle>=jet.tail)return jet.theta;
+ const i=Math.max(1,jet.samples.findIndex(z=>jetFanAngle(z)>angle)),[a,b]=[jet.samples[i-1],jet.samples[i]],f=(angle-jetFanAngle(a))/(jetFanAngle(b)-jetFanAngle(a));
+ return a.theta+f*(b.theta-a.theta);
 }
 function jetFlowArrow({theta,tail},[x,y],side,width,top,bottom){
  const boundarySlope=Math.tan(theta),waveSlope=Math.tan(tail);
@@ -126,7 +135,7 @@ function nozzleAxialSchlieren(top,bottom,points){
 function renderSceneSVG(s,inputs,time=.001,quantity='pressure',showSchlieren=false){if((s.kind==='ductSystem'&&s.process==='rayleigh'||s.kind==='duct'&&s.process==='rayleigh'&&inputs.bookExample==='4–5')&&s.system?.stations[0]?.x!==-.2){const view=rayleighBoundarySVG(s,inputs);if(view)return view;}if(s.kind==='ductSystem')return ductSystemSVG(s);if(s.kind==='bodyCompare'){
  const states=[{kind:'wedge',wedge:s.wedge},s.cone?.status==='ok'?{kind:'cone',...s.cone}:null],views=states.map(z=>z?sceneSVG(z,inputs,time,quantity):null),fields=views.map(v=>v?.field).filter(Boolean),range={min:Math.min(...fields.map(f=>f.min)),max:Math.max(...fields.map(f=>f.max))};
  const cards=states.map((z,i)=>{const view=z?sceneSVG(z,{...inputs,bodyRange:range},time,quantity):null;let svg=view?.svg??`<svg viewBox="0 0 640 300">${txt(28,145,'Cone: no accepted attached field')}</svg>`;svg=svg.replace('<svg ','<svg width="640" height="300" ').replaceAll(/id="([^"]+)"/g,(_,id)=>`id="body${i}-${id}"`).replaceAll(/url\(#([^)]*)\)/g,(_,id)=>`url(#body${i}-${id})`);return `<g transform="translate(${i*640},30)">${txt(320,-9,i?'Cone · α = 0°':`Wedge · α = ${fmt(deg(s.wedge.alpha))}°`,undefined,16,'middle')}${svg}</g>`;}).join('');
- return {label:'Wedge and cone · matched Mach, gas and half-angle',meta:'Shared freestream ratios and color range · cone incidence is always zero',field:{...fields[0],...range,note:'Common range · each ratio references the same freestream'},svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 330" role="img" aria-label="Wedge and cone comparison">${diagramFontStyle}${cards}</svg>`};
+ return {streamlines:views.reduce((n,v)=>n+(v?.streamlines??0),0),label:'Wedge and cone · matched Mach, gas and half-angle',meta:'Shared freestream ratios and color range · cone incidence is always zero',field:{...fields[0],...range,note:'Common range · each ratio references the same freestream'},svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 330" role="img" aria-label="Wedge and cone comparison">${diagramFontStyle}${cards}</svg>`};
  }
  if(s.kind==='wedge'){
  const view=wedgeDrawing(s,{txt,line,poly,fmt,quantity,color:cornerContourColor,range:inputs.bodyRange,arrow:directedArrow,inputs,incidence:(x,y,a,l)=>incidenceGlyph(a,x,y,l)});
@@ -149,8 +158,8 @@ if(s.comparison){
    return {...c,points:translate(c.points),mask:masks.get(c.mask)};
   });
  });
- return {densityCells,label:'Shock–Expansion vs method of characteristics',meta:'Same geometry and color scale · quantitative comparison uses only the common accepted domain',field:fields.length?{...fields[0],...range,note:'Shared range across both accepted fields'}:null,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 330" role="img" aria-label="Two methods on the same geometry">${diagramFontStyle}${cards}</svg>`};
- }let inner='',label='Schematic geometry · analytical states',meta='Ideal gas · no CFD',field=null,nozzleAxial=null,densityCells=null,probe;
+ return {densityCells,streamlines:views.reduce((n,v)=>n+(v?.streamlines??0),0),label:'Shock–Expansion vs method of characteristics',meta:'Same geometry and color scale · quantitative comparison uses only the common accepted domain',field:fields.length?{...fields[0],...range,note:'Shared range across both accepted fields'}:null,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 330" role="img" aria-label="Two methods on the same geometry">${diagramFontStyle}${cards}</svg>`};
+ }let inner='',label='Schematic geometry · analytical states',meta='Ideal gas · no CFD',field=null,nozzleAxial=null,densityCells=null,probe,streamlines;
  const f=regionalField(s,inputs,quantity);quantity=f.key;const vals=f.values.filter(Number.isFinite),lo=Math.min(...vals),hi=Math.max(...vals),shade=v=>(['oblique','expansion','collision'].includes(s.kind)?cornerContourColor:contourColor)(hi-lo<1e-14?.5:(v-lo)/(hi-lo));if(vals.length)field={quantity,options:f.options,label:f.label??(quantity==='cp'?'Surface pressure coefficient':quantity),units:f.units,min:lo,max:hi,note:f.note};
  const W=640;let H=300;
  if(s.kind==='balance'){
@@ -187,7 +196,7 @@ if(s.comparison){
  }
  else if(s.kind==='duct'){inner+=poly([[40,85],[600,85],[600,215],[40,215]],'#e5efe2');if(s.s2){inner+=poly([[40,86],[320,86],[320,214],[40,214]],['rayleigh','fanno'].includes(s.process)?'#d8e8e6':shade(f.values[0]))+poly([[320,86],[600,86],[600,214],[320,214]],['rayleigh','fanno'].includes(s.process)?'#eddfca':shade(f.values[1]));inner+=txt(68,130,'INLET',undefined,9)+txt(68,158,`M₁ = ${fmt(s.s1.M)}`,undefined,19)+txt(398,130,'OUTLET',undefined,9)+txt(398,158,`M₂ = ${fmt(s.s2.M)}`,undefined,19);for(let x=90;x<590;x+=80)inner+=arrow(x,187,35)+dot(x+10,187,x);if(s.process==='rayleigh'){for(let x=220;x<420;x+=42)inner+=line(x,44,x,77,'#cb9b60',1.4)+((s.q??inputs.q)>=0?poly([[x,79],[x-3,73],[x+3,73]],'#cb9b60'):poly([[x,42],[x-3,48],[x+3,48]],'#cb9b60'));inner+=txt(320,33,`${(s.q??inputs.q)>=0?'HEATING':'COOLING'}  q = ${fmt(s.q??inputs.q)} kJ/kg`,'#a77944',10,'middle');}else inner+=txt(320,50,`WALL FRICTION · fᴅL/D = ${fmt(inputs.lambda)}`,'#8a7862',10,'middle');label='Illustration of endpoint states · shading is schematic';}else inner+=txt(320,152,'NO STEADY OUTLET FOR THIS INLET','#a3784c',14,'middle');inner+=line(40,85,600,85,'#819a85',3)+line(40,215,600,215,'#819a85',3);}
  else if(s.kind==='oblique'||s.kind==='expansion'){
-  const view=cornerDrawing(s,{...inputs,_cornerQuantity:quantity,_cornerUp:f.values[0],_cornerDown:f.values.at(-1)},{txt,line,poly,shade,fmt});if(view.densityCells.length){
+  const view=cornerDrawing(s,{...inputs,_cornerQuantity:quantity,_cornerUp:f.values[0],_cornerDown:f.values.at(-1)},{txt,line,poly,shade,fmt});streamlines=view.streamlines;if(view.densityCells.length){
    const mirror=points=>points.map(([x,y])=>[x,300-y]);
    const mask=view.densityCells[0].mask;
    densityCells=s.mirrorCorner?view.densityCells.map(c=>({...c,points:mirror(c.points),mask:null})):view.densityCells;
@@ -206,7 +215,9 @@ if(s.comparison){
   inner+=`<polyline points="${top.map(z=>z.join(',')).join(' ')}" fill="none" stroke="#657d68" stroke-width="3"/><polyline points="${bottom.map(z=>z.join(',')).join(' ')}" fill="none" stroke="#657d68" stroke-width="3"/>`;
   if(s.shockX!==null){const x=35+570*s.shockX,h=.12*Math.sqrt(s.AsAt)*scale;inner+=line(x,150-h,x,150+h,'#000000',3)+txt(x,258,s.shock?.upstreamMach===1?'SONIC LIMIT':'NORMAL SHOCK','#b47d39',9,x>520?'end':'middle');}
   if(s.choked){const x=s.nozzleType==='converging'?605:s.nozzleType==='diverging'?35:35+570*.28,h=.12*scale;inner+=`<line x1="${x}" x2="${x}" y1="${150-h}" y2="${150+h}" stroke="#137d73" stroke-width="1.5" stroke-dasharray="4 3"/>`+txt(x,s.nozzleType==='cd'||s.shockX===0?244:258,s.nozzleType==='converging'?'SONIC EXIT':s.nozzleType==='diverging'?'SONIC INLET':'SONIC THROAT','#137d73',9,s.nozzleType==='converging'?'end':s.nozzleType==='diverging'?'start':'middle');}
-  if(s.massFlow>0)for(let x=55;x<610;x+=75)inner+=arrow(x,150,25)+dot(x+9,150,x);
+  // The averaged flow follows the walls: a streamline keeps its share of the radius.
+  if(inputs.showStreamlines!==undefined&&s.massFlow>0){const lines=throughDuct(top.map(([x,y])=>({x,h:150-y})),4).flat().flatMap(p=>[-1,1].map(side=>p.map(([x,h])=>[x,150+side*h])));streamlines=lines.length;if(inputs.showStreamlines)inner+=streamlinesSVG(lines);}
+  if(s.massFlow>0&&!inputs.showStreamlines)for(let x=55;x<610;x+=75)inner+=arrow(x,150,25)+dot(x+9,150,x);
   inner+=txt(320,280,s.regime,undefined,11,'middle');
   const inletLabel=s.nozzleType==='diverging'||s.inletMachLimit!==undefined?`INLET M = ${fmt(s.points[0].M)}`:'RESERVOIR';
   const pressureLabel=s.backRatio===null?'CHOKING LIMIT':s.outletCondition==='Matched isentropic'?'MATCHED OUTLET':'BACK PRESSURE';
@@ -255,9 +266,9 @@ if(s.comparison){
      for(let i=0;i<s.samples.length-1;i++){const u=s.samples[i],v=s.samples[i+1],c=color((f.read(u)+f.read(v))/2);inner+=poly([o,ray(jetFanAngle(u)),ray(jetFanAngle(v))],c,c,.3);}
      for(let i=0;i<s.samples.length;i+=8){const z=s.samples[i];inner+=line(...o,...ray(z.theta-Math.asin(1/z.M)),'#4a8d7d',.7);}
     }else if(s.status==='shock')inner+=line(...o,...ray(-s.beta),'#000000',2);
-    if(wave)inner+=jetFlowArrow(s,o,sign,L,65,235);
+    if(wave&&!inputs.showStreamlines)inner+=jetFlowArrow(s,o,sign,L,65,235);
    }
-   if(!wave)inner+=axialFlowArrow(xe,end,cy,s.outlet.u);
+   if(!wave&&!inputs.showStreamlines)inner+=axialFlowArrow(xe,end,cy,s.outlet.u);
    inner+='</g>';
    for(const sign of [-1,1])inner+=line(xe,cy+sign*he,end,cy+sign*(he+bend),'#57858a',1.4,'4 3');
   }
@@ -268,7 +279,13 @@ if(s.comparison){
    for(const sign of [-1,1]){const o=[xe,cy+sign*he];for(let i=0;i<s.samples.length;i+=8){let z=s.samples[i],phi=z.theta-Math.asin(1/z.M);inner+=line(...o,xe+42*Math.cos(phi),o[1]+sign*42*Math.sin(phi),'#438a80',.8);}inner+=line(...o,xe+55*Math.cos(s.theta),o[1]+sign*55*Math.sin(s.theta),'#57858a',1.3,'4 3');}
    inner+=txt(475,132,'SONIC-LIP FANS · SCHEMATIC','#7c8c79',9,'middle')+txt(475,153,'INTERACTING JET NOT SOLVED','#7c8c79',9,'middle');
   }else if(!resolved)inner+=txt(445,148,s.status==='no-flow'?'NO FLOW · pᵦ = p₀':'EXTERNAL MODEL LIMIT','#a77944',11,'middle');
-  if(s.inlet.M>0)for(const x of [48,130,212])inner+=arrow(x,cy,27);
+  // Through the nozzle at a constant share of its height, behind the exit through the waves of the lip.
+  if(inputs.showStreamlines!==undefined&&s.inlet.M>0){
+   const behind=resolved&&!sonic?throughField((x,h)=>x<end?jetDirection(s,x-xe,h-he):null,evenly(0,he,3).map(h=>[xe,h]),1.5):[];
+   const half=throughDuct(a.map((z,k)=>({x:top[k][0],h:z.A*scale})),3).flatMap((parts,i)=>{const last=parts.at(-1);if(!behind[i])return parts;return last?.at(-1)[0]>xe-1e-6?[...parts.slice(0,-1),[...last,...behind[i].slice(1)]]:[...parts,behind[i]];}),lines=framed([-1,1].flatMap(sign=>half.map(path=>path.map(([x,h])=>[x,cy+sign*h]))),[x0,58,610,242]);
+   streamlines=lines.length;if(inputs.showStreamlines)inner+=streamlinesSVG(lines);
+  }
+  if(s.inlet.M>0&&!inputs.showStreamlines)for(const x of [48,130,212])inner+=arrow(x,cy,27);
   inner+='</g>';
   inner+=txt(30,22,'COMPLETE NOZZLE · PLANAR SCHEMATIC',undefined,10)+txt(30,43,`p₀ = ${fmt(n.p0/1000)} kPa`,undefined,10)+txt(610,43,`pₐ = ${fmt(s.inlet.p*s.ratio/1000)} kPa`,undefined,10,'end');
   inner+=txt(x0,257,'INLET',undefined,9,'middle')+txt(xe,257,'EXIT',undefined,9,'middle');
@@ -299,8 +316,12 @@ if(s.comparison){
   if(resolved)inner+=line(...o,...boundary,'#5b8082',1.7,'5 4');
   if(s.status==='shock')inner+=line(...o,...ray(-s.beta),'#000000',2.5);
   if(s.status==='expansion'){inner+=line(...o,...ray(s.head),'#387f71',1.2)+line(...o,...ray(s.tail),'#387f71',1.2);}
-  if(resolved)inner+=s.status==='matched'?axialFlowArrow(120,615,190,s.outlet.u):jetFlowArrow(s,o,-1,515,86,236);
-  if(s.inlet.M>0)inner+=arrow(34,195,43);
+  if(inputs.showStreamlines!==undefined&&s.inlet.M>0){ // from the exit upwards; the first ones come from below the picture
+   const lines=framed(throughField((x,y)=>x>620||y>80||!resolved&&x>=0?null:jetDirection(s,x,y),evenly(0,-600,25).map(y=>[25-o[0],y]),1.5).map(path=>path.map(([x,y])=>[o[0]+x,o[1]-y])),[25,80,615,242]);
+   streamlines=lines.length;if(inputs.showStreamlines)inner+=streamlinesSVG(lines);
+  }
+  if(resolved&&!inputs.showStreamlines)inner+=s.status==='matched'?axialFlowArrow(120,615,190,s.outlet.u):jetFlowArrow(s,o,-1,515,86,236);
+  if(s.inlet.M>0&&!inputs.showStreamlines)inner+=arrow(34,195,43);
   inner+='</g>';
   inner+=txt(28,22,'LOCAL UPPER LIP · PLANAR JET',undefined,10)+txt(28,45,`EXIT  M = ${fmt(s.inlet.M)} · p = ${fmt(s.inlet.p/1000)} kPa`,undefined,10)+txt(610,67,`pₐ = ${fmt(s.inlet.p*s.ratio/1000)} kPa`,'#4b5563',9,'end');
   inner+=txt(100,122,'LIP',undefined,9,'middle');
@@ -336,11 +357,11 @@ if(s.comparison){
  else if(s.kind==='wall'){
   const view=(s.tracking?trackingDrawing:wallDrawing)(s,{txt,line,poly,fmt,quantity,range:inputs.comparisonRange,
    showLocalSchematic:!inputs.comparisonRange,showOutgoingWaves:/^6[-–](?:[1-9]|1[0-5]|P1[ab])$/.test(inputs.bookExample??''),
-   showCharacteristics:inputs.mocLines!=='Hidden'});
-  inner+=view.inner;label=view.label;meta=view.meta;field=view.field;densityCells=view.densityCells;
+   showCharacteristics:inputs.mocLines!=='Hidden',streamlines:inputs.showStreamlines});
+  inner+=view.inner;({label,meta,field,densityCells,streamlines}=view);
   if(s.tracking)H=view.height;
  }
- else if(s.kind==='airfoil'){const view=airfoilDrawing(s,{txt,line,poly,fmt,incidenceGlyph,quantity,showInletRegion:/^6[-–]/.test(inputs.bookExample??'')});inner+=view.inner;label=view.label;meta=view.meta;field=view.field;}
+ else if(s.kind==='airfoil'){const view=airfoilDrawing(s,{txt,line,poly,fmt,incidenceGlyph,quantity,showInletRegion:/^6[-–]/.test(inputs.bookExample??''),streamlines:inputs.showStreamlines});inner+=view.inner;({label,meta,field,streamlines}=view);}
  else if(s.kind==='linear'){let t=inputs.thickness*440/2,x=90,y=150;inner+=poly([[x,y],[x+220,y-t],[x+440,y],[x+220,y+t]],'#b4c7ad','#66806a',2);for(const [a,b,v] of [[[x,y],[x+220,y-t],s.CpUF],[[x+220,y-t],[x+440,y],s.CpUR],[[x,y],[x+220,y+t],s.CpLF],[[x+220,y+t],[x+440,y],s.CpLR]])inner+=line(...a,...b,shade(v),9);inner+=incidenceGlyph(rad(inputs.alpha??0),20,150,60)+txt(320,65,`UPPER  Cₚ,f ${fmt(s.CpUF)}   Cₚ,r ${fmt(s.CpUR)}`,undefined,11,'middle')+txt(320,234,`LOWER  Cₚ,f ${fmt(s.CpLF)}   Cₚ,r ${fmt(s.CpLR)}`,undefined,11,'middle')+txt(320,267,`α = ${inputs.alpha}° · t/c = ${inputs.thickness}`,undefined,10,'middle');label='Linearized surface Cp · specified angle of attack';meta='Body-fixed chord · incident arrows at α · linearized theory';}
  else if(s.kind==='collision'){
   const z=s.geometry,points=z.domain,x0=z.startX,x1=z.endX,y0=Math.min(...points.map(p=>p[1])),y1=Math.max(...points.map(p=>p[1])),scale=Math.min(500/(x1-x0),190/(y1-y0));
@@ -351,6 +372,11 @@ if(s.comparison){
   for(const w of z.incident)inner+=line(...V(w.origin),...V(w.end),'#000000',2.2);
   for(const w of z.outgoing)if(w.kind!=='No wave')inner+=line(...V(w.origin),...V(w.end),w.kind==='Oblique shock'?'#000000':'#52616c',w.kind==='Oblique shock'?2.2:.65);
   if(z.slip)inner+=`<g data-slip-line="true">${line(...V(z.slip.origin),...V(z.slip.end),'#000000',1.8,'6 4')}</g>`;
+  if(inputs.showStreamlines!==undefined){
+   const inlet=points.filter(p=>p[0]-x0<1e-9*(x1-x0)).map(p=>p[1]),low=Math.min(...inlet),high=Math.max(...inlet),n=Math.max(4,Math.min(9,Math.round((high-low)*scale/21)));
+   const lines=throughAreas(z.fields.map(c=>({poly:c.poly,theta:c.state.theta})),evenly(low,high,n).map(y=>[x0,y])).map(path=>path.map(V));
+   streamlines=lines.length;if(inputs.showStreamlines)inner+=streamlinesSVG(lines);
+  }
   const callouts=[];
   for(const [n,state] of Object.entries(s.regions)){
    const polygons=z.fields.filter(c=>c.state===state).map(c=>c.poly.map(V));
@@ -367,7 +393,7 @@ if(s.comparison){
    const ly=downstream?(n==='5'?110:200):45;
    inner+=line(lx-(downstream?12:0),ly+(downstream?-6:4),xx,yy,'#263c4d',1.3)+`<circle cx="${xx}" cy="${yy}" r="2.4" fill="#263c4d"/>`+`<g data-region-callout="${n}" data-flow-region-number="${s.regionLabels?.[n]??n}" data-target-x="${xx}" data-target-y="${yy}">${txt(lx,ly,s.regionLabels?.[n]??n,'#17212b',20,'middle')}</g>`;
   }
-  const [gx,gy]=V([z.startX+.04*z.H,(s.mirroredWall?-1:1)*z.H*.6]);inner+=directedArrow(gx,gy,55,0,'#263c4d');
+  if(!inputs.showStreamlines){const [gx,gy]=V([z.startX+.04*z.H,(s.mirroredWall?-1:1)*z.H*.6]);inner+=directedArrow(gx,gy,55,0,'#263c4d');}
   const [bx,by]=V(z.B);if(s.interaction&&z.slip){inner+=incidenceGlyph(s.delta,520,156,62,'#263c4d').replaceAll('α =','φ =');}inner+=`<circle cx="${bx}" cy="${by}" r="3" fill="#000000"/>`;
   if(!s.interaction)inner+=txt(616,24,`φ = ${fmt(s.slipAngle,6)}°`,undefined,17,'end');
   inner+=txt(24,273,`B: x = ${fmt(z.B[0],5)}, y = ${fmt(z.B[1],5)} ${s.geometryMode==='Custom geometry'?'m':'(normalized)'}`,undefined,14)+txt(616,273,s.a.kind,undefined,14,'end');
@@ -377,7 +403,7 @@ if(s.comparison){
  if(s.kind!=='airfoil'&&(s.kind!=='expansion'||inputs.cornerView==='Textbook schematic'))inner=readableSceneLabels(inner);
  if(s.kind==='cone')inner+='<circle id="fieldProbePoint" r="3.5" fill="#17212b" stroke="white" stroke-width="1.5" visibility="hidden" pointer-events="none"/>';
  if(field){if(['oblique','expansion','collision'].includes(s.kind))field.palette=cornerPalette;field.options??=f.options;field.note??='Range scaled to this solution';}
- return {label,meta,field,nozzleAxial,densityCells,probe,svg:`<svg xmlns="http://www.w3.org/2000/svg" ${s.tracking?'data-custom-wall="true"':''} viewBox="${s.kind==='state'?'0 65 640 170':s.kind==='normal'?'0 27 640 228':`0 0 ${W} ${H}`}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${diagramFontStyle}<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="#e4ece1" stroke-width=".5"/></pattern></defs><rect width="640" height="${H}" fill="#f8fbf6"/><rect width="640" height="${H}" fill="url(#grid)"/>${inner}</svg>`};
+ return {label,meta,field,nozzleAxial,densityCells,probe,streamlines,svg:`<svg xmlns="http://www.w3.org/2000/svg" ${s.tracking?'data-custom-wall="true"':''} viewBox="${s.kind==='state'?'0 65 640 170':s.kind==='normal'?'0 27 640 228':`0 0 ${W} ${H}`}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${diagramFontStyle}<defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M 24 0 L 0 0 0 24" fill="none" stroke="#e4ece1" stroke-width=".5"/></pattern></defs><rect width="640" height="${H}" fill="#f8fbf6"/><rect width="640" height="${H}" fill="url(#grid)"/>${inner}</svg>`};
 }
 function chartHeatmap(map,X,Y){
  if(!map)return '';
@@ -436,6 +462,13 @@ function renderChartSVG(c){
  inner+=`<g ${label?"data-chart-axis-reference":"data-slip-angle-axis"}="true">`+line(px,Y(y),px,axis,color,1,'4 3')+
   line(px,axis,px,axis+6,color,1.4)+txt(labelX,axis+38,label??`φ = ${fmt(x)}°`,color,14,'middle')+'</g>';
  }
+ // places along the axis: a dotted line with a name, or with a triangle at the upper or the lower edge
+ for(const {x,label,edge} of c.verticals??[]){
+  const px=X(x),left=Math.min(X(xmin),X(xmax)),right=Math.max(X(xmin),X(xmax));if(px<left-.5||px>right+.5)continue;
+  const near=px>right-90,y=edge==='bottom'?H-B:T,way=edge==='bottom'?-1:1;
+  inner+=`<g data-chart-vertical="${esc(label??edge)}">`+line(px,T,px,H-B,'#7d8b98',1,'2 3')+(edge?`<path d="M${px-5} ${y+way*8.5}L${px+5} ${y+way*8.5}L${px} ${y+way*.5}Z" fill="#45535f"/>`:'')+
+   (label?`<text x="${px+(near?-6:6)}" y="${T+14}" text-anchor="${near?'end':'start'}" fill="#17212b" font-size="14" style="stroke:#ffffff;stroke-width:4px;paint-order:stroke">${esc(label)}</text>`:'')+'</g>';
+ }
  c.series.forEach((s,i)=>{
   const points=s.points.filter(p=>p.every(Number.isFinite));
   const color=s.color??colors[i%colors.length];
@@ -477,13 +510,15 @@ export function sceneSVG(scene,inputs,time=.001,quantity='pressure',rasterScale)
  const supportsSchlieren=['ramjetInlet','multiRampInlet','wedge','cone','bodyCompare'].includes(scene.kind);
  const schlieren=supportsSchlieren&&quantity==='schlieren';
  if(quantity==='schlieren')quantity='pressure';
+ // Such a picture shows waves only; a cone keeps its four lines, unless they are switched off.
+ if(schlieren)inputs={...inputs,showStreamlines:inputs.showStreamlines===false&&['cone','bodyCompare'].includes(scene.kind)?false:undefined};
  let view;
- if(scene.kind==='nozzleMoc')view=nozzleMocDrawing(scene,inputs.gamma,quantity,inputs.showNozzleCharacteristics!==false,{rasterScale});
- else if(scene.kind==='nozzleMocComparison')view=compareNozzleMocDrawing(scene,inputs.gamma,quantity,inputs.showNozzleCharacteristics!==false,rasterScale);
+ if(scene.kind==='nozzleMoc')view=nozzleMocDrawing(scene,inputs.gamma,quantity,inputs.showNozzleCharacteristics!==false,{rasterScale,streamlines:inputs.showStreamlines});
+ else if(scene.kind==='nozzleMocComparison')view=compareNozzleMocDrawing(scene,inputs.gamma,quantity,inputs.showNozzleCharacteristics!==false,rasterScale,inputs.showStreamlines);
  else if(scene.kind==='valveClosure')view=valveClosureDrawing();
  else if(scene.kind==='pistonShocks')view=pistonShocksDrawing(scene);
  else if(scene.kind==='multiRampInlet')view=multiRampDrawing(scene,inputs,quantity);
- else if(scene.kind==='shockFanReference')view=shockFanDrawing(scene,quantity);
+ else if(scene.kind==='shockFanReference')view=shockFanDrawing(scene,quantity,inputs.showStreamlines);
  else if(scene.wallReflection)view=wedgeWallDrawing(scene,inputs,quantity);
  else if(scene.kind==='ramjetInlet')view=ramjetInletDrawing(scene,inputs,quantity);
  else if(scene.kind==='fannoSystem')view=fannoSystemDrawing(scene,inputs,quantity);
@@ -492,8 +527,12 @@ export function sceneSVG(scene,inputs,time=.001,quantity='pressure',rasterScale)
   view.field={...view.field,options:[...new Set([...view.field.options,'schlieren'])]};
   if(schlieren)view=schlierenOutline(view)??view;
  }
- if(scene.kind==='cone')view.svg=view.svg.replace('</svg>',coneStreamlinesSVG(scene)+'</svg>');
- return {...view,svg:uniformDiagramText(formatSvgLabels(view.svg))};
+ if(scene.kind==='cone'){
+  const lines=coneStreamlinesSVG(scene);if(lines)view.streamlines=4;
+  if(inputs.showStreamlines!==false)view.svg=view.svg.replace('</svg>',lines+'</svg>');
+ }
+ const svg=uniformDiagramText(formatSvgLabels(view.svg));
+ return {...view,svg:inputs.showStreamlines&&!scene.comparison&&scene.kind!=='bodyCompare'?rimmedLabels(svg):svg}; // two pictures side by side have theirs already
 }
 export function chartSVG(...args){const view=renderChartSVG(...args);return {...view,svg:uniformDiagramText(formatSvgLabels(view.svg)),legend:view.legend?.replace(/>([^<>]+)</g,(_,label)=>'>'+formatNumericText(label,fmt)+'<')??view.legend};}
 

@@ -41,7 +41,7 @@ function meeting(a,b){const s=outermost(a,1),w=outermost(b,-1),t=(b.x-a.x-w*b.t+
 export const follows='The surface between the gases is followed by the mesh; the gases do not mix',leaves='If the surface between the gases reaches an open end, the calculation ends there.'; // not with fixed cells
 const still='Walls of the tube: no friction, no heat',closed='closed end',room='open end; the gas outside keeps the pressure and temperature that this end had at the start';
 export function tubeCase(raw){
- const g={gamma:raw.gamma??1.4,R:raw.R??287},ms=(raw.finiteEndTime??30)/1000,ends=endSelection(raw),name={unsteady:true,length:'m',notes:[]};
+ const g={gamma:raw.gamma??1.4,R:raw.R??287},ms=(raw.finiteEndTime??30)/1000,ends=endSelection(raw),strong=[['speed.0','Speed of the shock'],['2.p','Static pressure behind the shock']],name={unsteady:true,length:'m',notes:[],main:strong};
  if(isShockTube(raw)){
   const {inputs:x,driverGas:d,result:q}=solveTube(raw),left=-(x.finiteDriverLength??4),right=x.finiteDrivenLength??6,u0=x.tubeInitialVelocity??0;
   const s4=given(x.p4*1000,x.T4,u0,d),s1=given(x.p1*1000,x.T1,u0,g),s3=gasState(q.rho3,q.u,q.p,d),s2=gasState(q.rho2,q.u,q.p,g);
@@ -51,7 +51,7 @@ export function tubeCase(raw){
   else{const e={...wallWave(s2,1,right,right/q.shockSpeed),names:[null,'5']};events.push(e);const t=(right-e.fronts[0].speed*e.t)/(q.contact-e.fronts[0].speed);until=t;}
   if(ends.left===openEnd||!u0)until=Math.min(until,q.head<0?left/q.head:Infinity);
   else{const e=wallWave(s4,-1,left,0);events.push(e);until=Math.min(until,meeting(e,main));}
-  return {...name,title:'Shock tube',end:ms,tube:{zones:[{...d,from:left,to:0,state:[s4.rho,u0,s4.p]},{...g,from:0,to:right,state:[s1.rho,u0,s1.p]}],left:{type:ends.left===openEnd?'open':'wall'},right:{type:ends.right===openEnd?'open':'wall'}},exact:{events,until},
+  return {...name,main:[...strong,['contact','Speed of the surface between the gases']],title:'Shock tube',end:ms,tube:{zones:[{...d,from:left,to:0,state:[s4.rho,u0,s4.p]},{...g,from:0,to:right,state:[s1.rho,u0,s1.p]}],left:{type:ends.left===openEnd?'open':'wall'},right:{type:ends.right===openEnd?'open':'wall'}},exact:{events,until},
    setup:['Start: both gases at rest or at the given speed, separated by the diaphragm at x = 0',`Left: ${ends.left===openEnd?room:closed}. Right: ${ends.right===openEnd?room:closed}`,still,follows],...(ends.left===openEnd||ends.right===openEnd)&&{notes:[leaves]}};
  }
  const s1=given(raw.p1*1000,raw.T1,0,g),length=raw.unsteadyExperiment===valveExperiment?raw.finiteValveLength??6:raw.pistonTubeLength??6,right={type:ends.right===openEnd?'open':'wall'},farther=`Right: ${ends.right===openEnd?room:closed}`;
@@ -71,7 +71,7 @@ export function tubeCase(raw){
  }
  if(raw.unsteadyExperiment===sinusoidalExperiment){
   const motion={amplitude:raw.pistonEpsilon*s1.a,omega:2*Math.PI*raw.pistonFrequency,duration:raw.pistonCycles/raw.pistonFrequency},wave=s1.a/raw.pistonFrequency;
-  const problem=pistonTube(motion,{title:'Oscillating piston',end:ms,exact:{sound:{base:s1,...motion},until:length/s1.a},wave,start:'Left: a piston that moves with a sine of its speed for the given number of cycles'});
+  const problem=pistonTube(motion,{main:[['high'],['u']],title:'Oscillating piston',end:ms,exact:{sound:{base:s1,...motion},until:length/s1.a},wave,start:'Left: a piston that moves with a sine of its speed for the given number of cycles'});
   if(length/wave>40)problem.notes.push('The tube holds many wavelengths. The suggested mesh has few cells for each of them and flattens the waves; more cells help.');
   return problem;
  }
@@ -130,19 +130,19 @@ export function tubeComparison(problem,f,counts){
  const cells=tubeCells(problem,f,counts),t=f.time,groups=[],left=f.x[0],right=f.x.at(-1);
  if(exact.sound){
   const s=exact.sound.base,top=cells.reduce((a,b)=>b.p>a.p?b:a),low=cells.reduce((a,b)=>b.p<a.p?b:a),xs=Array.from({length:600},(_,i)=>left+(right-left)*(i+.5)/600).map(x=>tubeExact(problem,x,t)),peak=Math.max(...xs.map(z=>z.p)),least=Math.min(...xs.map(z=>z.p));
-  groups.push({title:'Waves in the tube',rows:[{key:'high',label:'Highest pressure rise',unit:'kPa',cfd:(top.p-s.p)/1000,exact:(peak-s.p)/1000},...least<s.p-1e-9*s.p?[{key:'low',label:'Lowest pressure drop',unit:'kPa',cfd:(low.p-s.p)/1000,exact:(least-s.p)/1000}]:[],{key:'u',label:'Highest gas speed',unit:'m/s',cfd:Math.max(...cells.map(c=>c.u)),exact:Math.max(...xs.map(z=>z.u))}]});
+  groups.push({title:'Waves in the tube',rows:[{id:'high',key:'high',label:'Highest pressure rise',unit:'kPa',cfd:(top.p-s.p)/1000,exact:(peak-s.p)/1000},...least<s.p-1e-9*s.p?[{id:'low',key:'low',label:'Lowest pressure drop',unit:'kPa',cfd:(low.p-s.p)/1000,exact:(least-s.p)/1000}]:[],{id:'u',key:'u',label:'Highest gas speed',unit:'m/s',cfd:Math.max(...cells.map(c=>c.u)),exact:Math.max(...xs.map(z=>z.u))}]});
   return {time:t,groups};
  }
  for(const {name,state,from:a,to:b} of tubeStates(problem,t,left,right)){
   const inner=cells.filter(c=>c.x>a+.25*(b-a)&&c.x<b-.25*(b-a));if(inner.length<4)continue;
-  groups.push({title:`Region ${name}`,rows:properties.map(([key,label,unit,by=1])=>({key,label,unit,cfd:inner.reduce((s,c)=>s+c[key],0)/inner.length/by,exact:state[key]/by}))});
+  groups.push({title:`Region ${name}`,rows:properties.map(([key,label,unit,by=1])=>({id:`${name}.${key}`,key,label,unit,cfd:inner.reduce((s,c)=>s+c[key],0)/inner.length/by,exact:state[key]/by}))});
  }
  const shocks=[];
  for(const e of exact.events)e.fronts.forEach((w,j)=>{
   if(w.kind!=='shock'||Math.abs(w.speed)*(t-e.t)<.08*(right-left))return;const place=e.x+w.speed*(t-e.t),a=tubeExact(problem,place-1e-6*(right-left),t),b=tubeExact(problem,place+1e-6*(right-left),t);if(!a||!b||place<left||place>right)return;
   const level=(a.p+b.p)/2,near=.12*(right-left);let found=null;
   for(let i=1;i<cells.length;i++){const [c,d]=[cells[i-1],cells[i]];if(Math.abs(c.x-place)<near&&(c.p-level)*(d.p-level)<=0&&c.p!==d.p){const at=c.x+(level-c.p)/(d.p-c.p)*(d.x-c.x);if(found===null||Math.abs(at-place)<Math.abs(found-place))found=at;}}
-  if(found!==null)shocks.push({key:'speed',label:e===exact.events[0]&&exact.events[0].fronts.length>1?'Speed of the shock':`Speed of the ${e.x>left+1e-9&&w.speed<0?'reflected ':''}shock from x = ${+e.x.toPrecision(3)} m`,unit:'m/s',cfd:(found-e.x)/(t-e.t),exact:w.speed});
+  if(found!==null)shocks.push({id:`speed.${shocks.length}`,key:'speed',label:e===exact.events[0]&&exact.events[0].fronts.length>1?'Speed of the shock':`Speed of the ${e.x>left+1e-9&&w.speed<0?'reflected ':''}shock from x = ${+e.x.toPrecision(3)} m`,unit:'m/s',cfd:(found-e.x)/(t-e.t),exact:w.speed});
  });
  const first=exact.events[0],k=first.fronts.findIndex(w=>w.kind==='contact'),contact=first.fronts[k];
  if(contact){
@@ -151,7 +151,7 @@ export function tubeComparison(problem,f,counts){
    const [a,b]=[first.sides[k].rho,first.sides[k+1].rho],level=(a+b)/2,place=contact.speed*t;
    if(Math.abs(a-b)>.05*level)for(let i=1;i<cells.length;i++){const [c,d]=[cells[i-1],cells[i]];if(Math.abs(c.x-place)<.12*(right-left)&&(c.rho-level)*(d.rho-level)<=0&&c.rho!==d.rho&&(c.rho-d.rho)*(a-b)>0){const x=c.x+(level-c.rho)/(d.rho-c.rho)*(d.x-c.x);if(at===null||Math.abs(x-place)<Math.abs(at-place))at=x;}}
   }
-  if(at!==null)shocks.push({key:'contact',label:'Speed of the surface between the gases',unit:'m/s',cfd:at/t,exact:contact.speed});
+  if(at!==null)shocks.push({id:'contact',key:'contact',label:'Speed of the surface between the gases',unit:'m/s',cfd:at/t,exact:contact.speed});
  }
  if(shocks.length)groups.push({title:contact?'Waves':'Shocks',rows:shocks});
  return {time:t,groups};

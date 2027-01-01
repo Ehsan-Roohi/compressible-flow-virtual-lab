@@ -1,9 +1,9 @@
 import {deg,rad} from './physics.js';
 import {chapter6Example} from './regular-channel.js?v=20261109-wedge-cone';
 import {ramjetMode,ramjetPreset} from './ramjet-inlet.js?v=20261114-restored-inlet-text';
-import {shockFanMode,shockFanPreset} from './shock-fan-example.js?v=20261212-display-precision';
-import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=20261212-display-precision';
-import {spikeInletGeometry,spikeInletMode} from './spike-inlet.js?v=20261207-supercritical-spike';
+import {shockFanMode,shockFanPreset} from './shock-fan-example.js?v=20261231-measures';
+import {multiRampMode,multiRampProblemPreset} from './multi-ramp-inlet.js?v=20261231-measures';
+import {spikeInletGeometry,spikeInletMode} from './spike-inlet.js?v=20261231-measures';
 
 const air={fluid:'Air',gamma:1.4,R:287,p1:101.325,T1:300,inletPressureType:'Static pressure',temperatureInput:'Static temperature'};
 const compression={wallShape:'Compression ramp',boundaryMode:'Single wall',wallSide:'Gas above wall',branch:'weak'};

@@ -1,12 +1,15 @@
 // The picture of a CFD field: the coloured field as an image, the walls and bodies of its mesh, the mesh itself and the
 // analytical waves for comparison. Only drawing; the numbers come from the field. A sheet tells what is drawn, in the
 // lengths of the problem with x to the right and y up; `paint` puts it on the page and marks its parts for the 3-D view.
-import {cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261113-rainbow-physical';
+// Besides its svg a view has {field (the scale of the colours), probe (the value at a place of the drawing), place and spot (from
+// the drawing to the lengths of the problem and back), cut (the ends of a line that the user has drawn)}.
+import {cornerPalette,cornerContourColor} from './corner-graphics.js?v=20261231-measures';
 import {regionNumber} from './region-labels.js?v=20261120-region-numbers';
 import {formatFigure} from './display-precision.js?v=20261212-display-precision';
-import {physical} from './cfd-results.js?v=20261231-compare';
-import {between,clamp} from './cfd-shapes.js?v=20261231-compare';
-import {tubeField,tubeFronts,tubeStates} from './cfd-tube.js?v=20261231-compare';
+import {exitRatio,physical} from './cfd-results.js?v=20261231-measures';
+import {between,clamp} from './cfd-shapes.js?v=20261231-measures';
+import {clipPolygon} from './wave-interaction.js';
+import {tubeField,tubeFronts,tubeStates} from './cfd-tube.js?v=20261231-measures';
 
 // label, unit, name of the value and the factor of its unit
 export const cfdQuantities={mach:['Mach number','','M',1],pressure:['Static pressure','kPa','p',1000],temperature:['Static temperature','K','T',1],density:['Density','kg/m³','rho',1],speed:['Flow speed','m/s','u',1],total:['Stagnation pressure','kPa','p0',1000]};
@@ -55,13 +58,25 @@ export function spread(values,rough=0){
  return high-low<1e-6*Math.abs(high)?[low-.005*Math.abs(low||1),high+.005*Math.abs(high||1)]:[low,high];
 }
 
+// The line of a comparison from A to B, in the coordinates of the drawing; `unit` is the length of a pixel in them and
+// `open` the parts [from, to] of the way, between 0 and 1, that are in sight. In metal and behind it the line is dashed, like
+// the hidden lines of a drawing. The letters are drawn too, so that they keep their places in their circles.
+const letters=['M-3.4 4L0 -4.4L3.4 4M-2.2 1.2L2.2 1.2','M-2.6 4.2L-2.6 -4.2L.7 -4.2L2.2 -3.4L2.2 -1.1L.7 -.2L-2.6 -.2M.7 -.2L2.8 .9L2.8 3.3L1 4.2L-2.6 4.2'];
+export function cutLine(ends,{open=[[0,1]],unit=1.5}={}){
+ const [a,b]=ends,on=s=>at([a[0]+s*(b[0]-a[0]),a[1]+s*(b[1]-a[1])]),wide=v=>f(v*unit),ways=open.map(([from,to])=>`M${on(from)}L${on(to)}`).join('');
+ const way=(d,colour,width,more='')=>d&&`<path d="${d}" fill="none" stroke="${colour}" stroke-width="${wide(width)}"${more}/>`,letter=(d,[x,y])=>d.replace(/(-?[\d.]+) (-?[\d.]+)/g,(_,u,v)=>`${f(x+unit*u)} ${f(y+unit*v)}`);
+ return way(`M${on(0)}L${on(1)}`,'#111820',1.2,` stroke-dasharray="${wide(4)} ${wide(3)}"`)+way(ways,'#111820',3.8)+way(ways,'#ffffff',1.8)
+  +ends.map((p,i)=>`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="${wide(8.5)}" fill="#ffffff" stroke="#111820" stroke-width="${wide(1.5)}"/>${way(letter(letters[i],p),'#111820',1.6,' stroke-linejoin="round" stroke-linecap="round"')}`).join('');
+}
+
 // ---- the page
 // A sheet: {mesh, values, box:[x0,y0,x1,y1], gas:[points], solids, double (the lower half mirrors the upper one), regions,
-// waves, fills:[{points,value}], head (what the stream is), length, free (not to scale)}. Solids: {line,side:'above'|'below',
+// waves, fills:[{points,value}], head (what the stream is), length, free (not to scale), part (of the mesh only)}. Solids: {line,side:'above'|'below',
 // thick:'slab'|'shell'|'lip'} for walls, {body:[points],turned} for bodies in the gas, {still:[points]} for resting gas.
-function paint({mesh,values,box:[x0,y0,x1,y1],gas,solids,double,regions=[],waves=[],fills=[],dots=[],caps=[],cuts=[],joint,contact,head,length,free,around,whole},{quantity,range,lines=false,sharp=2,title}){
+const below=letter=>`<tspan baseline-shift="sub" font-size="75%">${letter}</tspan>`;
+function paint({mesh,values,box:[x0,y0,x1,y1],gas,solids,double,regions=[],waves=[],fills=[],dots=[],caps=[],cuts=[],joint,contact,head,length,free,around,ratio,whole,part},{quantity,range,lines=false,sharp=2,title}){
  const [label,units]=quantityOf(quantity),W=640,shell=8,slab=18,scale=Math.min((W-40)/(x1-x0),360/(y1-y0)),w=(x1-x0)*scale,h=(y1-y0)*scale;
- const room=side=>Math.max(0,...solids.map(s=>s.side===side?s.thick==='slab'?slab:shell+2:0)),left=(W-w)/2,top=10+room('above'),low=top+h,H=low+room('below')+30;
+ const room=side=>Math.max(0,...solids.map(s=>s.side===side?s.thick==='slab'?slab:shell+2:0)),left=(W-w)/2,top=10+room('above'),low=top+h,H=low+room('below')+(ratio>0?53:30);
  const X=x=>left+(x-x0)*scale,Y=y=>top+(y1-y)*scale,V=([x,y])=>[X(x),Y(y)],twice=points=>double?[points,points.map(([x,y])=>[x,-y])]:[points];
  let every=[1,1],out=`<rect width="${W}" height="${f(H)}" fill="none"/><polygon data-cfd-gas="true" points="${list(gas.map(V))}" fill="${calmGas}" stroke="none"/>`,view={},tone=()=>calmGas;
  if(values){
@@ -83,7 +98,7 @@ function paint({mesh,values,box:[x0,y0,x1,y1],gas,solids,double,regions=[],waves
    for(let i=part.from;i<=part.to;i++)if(i%every[0]===0||i===part.to)add(mesh.ring||n<3?[node(i*n),node(i*n+part.nj)]:straight(Array.from({length:n},(_,j)=>node(i*n+j))));
    for(let j=0;j<n;j++)if(j%every[1]===0||j===part.nj)add(straight(Array.from({length:part.to-part.from+1},(_,i)=>node((part.from+i)*n+j))));
   }
-  const window=mesh.ring?` clip-path="url(#cfdMeshWindow)"`:'';if(window)out+=`<clipPath id="cfdMeshWindow"><rect x="${f(left)}" y="${f(top)}" width="${f(w)}" height="${f(h)}"/></clipPath>`;
+  const window=part?` clip-path="url(#cfdMeshWindow)"`:'';if(window)out+=`<clipPath id="cfdMeshWindow"><rect x="${f(left)}" y="${f(top)}" width="${f(w)}" height="${f(h)}"/></clipPath>`;
   out+=`<path data-cfd-mesh="true" d="${d}" fill="none" stroke="#0f1a24" stroke-width="${values?.4:.5}" stroke-opacity="${values?.5:.65}"${window}/>`;
  }
  if(contact!==undefined)out+=line([[contact,y0],[contact,y1]],'data-cfd-contact="true" stroke="#ffffff" stroke-width="2.2"');
@@ -106,18 +121,23 @@ function paint({mesh,values,box:[x0,y0,x1,y1],gas,solids,double,regions=[],waves
  for(const {at:point,text} of dots){const [x,y]=V(point);out+=`<circle cx="${f(x)}" cy="${f(y)}" r="4.5" fill="#ffffff" stroke="#111820" stroke-width="1.6"/><text x="${f(x+9)}" y="${f(y-8)}" font-size="14" fill="${ink}">${text}</text>`;}
  if(values)for(const {name,points} of regions){const p=V(points.reduce((s,q)=>[s[0]+q[0]/points.length,s[1]+q[1]/points.length],[0,0]));out+=`<polygon data-cfd-region="${name}" points="${list(points.map(V))}" fill="none" stroke="none"/>`+regionNumber(p.map(f),name,tone(p));}
  if(every[0]*every[1]>1)head={...head,text:head.text+(mesh.parts[0].nj===1?`, 1 of ${every[0]} mesh lines shown`:', not all mesh lines shown')};
- const y=f(H-10),wide=x1-x0,size=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50].findLast(s=>s<wide*.3)??wide*.3,from=f(left+(head?.arrow?42:0)+(head?7.4*head.text.length+34:0)),to=f(from+size*scale);
+ const y=f(H-(ratio>0?33:10)),wide=x1-x0,size=[.01,.02,.05,.1,.2,.5,1,2,5,10,20,50].findLast(s=>s<wide*.3)??wide*.3,from=f(left+(head?.arrow?42:0)+(head?7.4*(head.text.length+(head.text.includes('kPa')?5:0))+34:0)),to=f(from+size*scale);
  out+=`<g data-cfd-legend="true">${head?.arrow?`<path d="M${f(left)} ${y-4}L${f(left+34)} ${y-4}M${f(left+26)} ${y-8}L${f(left+34)} ${y-4}L${f(left+26)} ${y}" fill="none" stroke="${ink}" stroke-width="1.6"/>`:''}${head?`<text x="${f(left+(head.arrow?42:0))}" y="${y+1}" font-size="14" fill="${ink}">${head.text}</text>`:''}`
-  +(free?`<text x="${from}" y="${y+1}" font-size="14" fill="${ink}">Not to scale</text>`:`<path d="M${from} ${y-6}L${from} ${y}L${to} ${y}L${to} ${y-6}" fill="none" stroke="${ink}" stroke-width="1.4"/><text x="${f(to+8)}" y="${y+1}" font-size="14" fill="${ink}">${formatFigure(size)} ${length}</text>`)+'</g>';
- return {...view,svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${f(H)}" role="img" aria-label="${title}">${out}</svg>`};
+  +(free?`<text x="${from}" y="${y+1}" font-size="14" fill="${ink}">Not to scale</text>`:`<path d="M${from} ${y-6}L${from} ${y}L${to} ${y}L${to} ${y-6}" fill="none" stroke="${ink}" stroke-width="1.4"/><text x="${f(to+8)}" y="${y+1}" font-size="14" fill="${ink}">${formatFigure(size)} ${length}</text>`)
+  +(ratio>0?`<text data-cfd-ratio="true" x="${f(left)}" y="${y+20}" font-size="14" fill="${ink}">p${below('e')}/p${below('b')} = ${formatFigure(ratio)}, ${Math.abs(ratio-1)<.0005?'matched':ratio>1?'underexpanded':'overexpanded'} jet</text>`:'')+'</g>'; // below the scale: beside the jet there may be no room for it
+ const inside=([x,y])=>[clamp(x,x0,x1),clamp(y,y0,y1)],step=10**(Math.floor(Math.log10(Math.max(x1-x0,y1-y0)))-3); // places are taken in steps of less than a pixel, so that their numbers are short
+ return {...view,spot:V,inside,place:(px,py)=>inside([x0+(px-left)/scale,y1-(py-top)/scale].map(v=>Math.round(v/step)*step)),svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${f(H)}" role="img" aria-label="${title}">${out}</svg>`};
 }
-// the part of a line inside a box
+// the part of a straight line inside a box, and those of a line of points and of an area
 function cropped([p,q],[x0,y0,x1,y1]){
  let a=0,b=1;const d=[q[0]-p[0],q[1]-p[1]];
  for(const [v,s,low,high] of [[p[0],d[0],x0,x1],[p[1],d[1],y0,y1]]){if(!s){if(v<low||v>high)return null;continue;}const [m,n]=[(low-v)/s,(high-v)/s].sort((x,y)=>x-y);a=Math.max(a,m);b=Math.min(b,n);}
  return b-a>1e-9?[[p[0]+a*d[0],p[1]+a*d[1]],[p[0]+b*d[0],p[1]+b*d[1]]]:null;
 }
-const straight=points=>points.filter((p,i)=>{const a=points[i-1],b=points[i+1];return !a||!b||Math.abs((p[0]-a[0])*(b[1]-a[1])-(p[1]-a[1])*(b[0]-a[0]))>1e-9*(Math.hypot(b[0]-a[0],b[1]-a[1])**2+1e-12);});
+const within=(points,box)=>points.slice(1).flatMap((q,i)=>cropped([points[i],q],box)??[]),inBox=(points,[x0,y0,x1,y1])=>[([x])=>x-x0,([x])=>x1-x,([,y])=>y-y0,([,y])=>y1-y].reduce((list,side)=>clipPolygon(list,side),points);
+// A line without the points that say nothing: those at the place of the one before, as many nodes of a fan of cells are, and
+// then those on the straight way between their neighbours.
+export const straight=points=>points.filter((p,i)=>!i||Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1])>1e-12).filter((p,i,list)=>{const a=list[i-1],b=list[i+1];return !a||!b||Math.abs((p[0]-a[0])*(b[1]-a[1])-(p[1]-a[1])*(b[0]-a[0]))>1e-9*(Math.hypot(b[0]-a[0],b[1]-a[1])**2+1e-12);});
 
 // ---- steady problems
 // the walls of a mesh as runs of nodes: [{line,from,to,points}]
@@ -139,7 +159,7 @@ function passageMesh(mesh,show){
 }
 const rectangle=([x0,y0,x1,y1])=>[[x0,y0],[x1,y0],[x1,y1],[x0,y1]],down=points=>points.map(([x,y])=>[x,-y]);
 function steadySheet(problem,mesh,speed){
- const {double,window,around,show,still,length,ref,shockAt}=problem,drawn=show?passageMesh(mesh,show):mesh,{parts}=drawn,runs=wallsOf(drawn),last=2*parts.length-1,solids=[],fills=[],waves=[...problem.waves??[]];
+ const {double,window,around,show,still,length,ref,shockAt}=problem,drawn=show?passageMesh(mesh,show):mesh,{parts}=drawn,runs=wallsOf(drawn),last=2*parts.length-1,solids=[],fills=[],waves=[...problem.waves??[]],cut=window&&!mesh.ring; // `cut`: a part of the mesh fills the picture
  const row=(part,j)=>Array.from({length:part.to-part.from+1},(_,i)=>{const k=(part.from+i)*(part.nj+1)+j;return [part.X[k],part.Y[k]];}),low=row(parts[0],0),high=row(parts.at(-1),parts.at(-1).nj);
  let box=window?[...window]:parts.reduce((b,{X,Y})=>{for(let k=0;k<X.length;k++)if(X[k]===X[k])b=[Math.min(b[0],X[k]),Math.min(b[1],Y[k]),Math.max(b[2],X[k]),Math.max(b[3],Y[k])];return b;},[Infinity,Infinity,-Infinity,-Infinity]),gas;
  if(around){ // a jet: the still gas around it belongs to the picture, whose height does not follow every small change
@@ -148,13 +168,13 @@ function steadySheet(problem,mesh,speed){
   if(!first)box[0]-=.1*(box[2]-box[0]); // the end of the nozzle
   const edge=[...first?high.slice(0,first+1):[[box[0],lip],[0,lip]],[high[first][0],box[3]],[box[2],box[3]]];gas=[...edge,...down(edge).reverse()];
   if(!first){const wall=edge.slice(0,2);solids.push({line:wall,side:'above',thick:'lip'},{line:down(wall),side:'below',thick:'lip'});fills.push({points:[...wall,...down(wall).reverse()],state:problem.patches.inlet.state});}
- }else gas=window?rectangle(window):double?[...high,...down(high).reverse()]:[...low,...[...high].reverse()];
+ }else gas=mesh.ring?rectangle(window):cut?inBox(straight([...low,...[...high].reverse()]),window):double?[...high,...down(high).reverse()]:[...low,...[...high].reverse()];
  if(double)box[1]=-box[3];
  const thick=mesh.sections||mesh.axisymmetric||problem.pipe?'shell':'slab';
  if(mesh.ring)solids.push({body:runs[0].points});
  else for(const {line,from,to,points} of runs){
   if(line===0&&double)solids.push({body:[...points,...down(points).reverse()],...mesh.axisymmetric&&{turned:straight(points)}}); // a body on the axis
-  else if(line===0||line===last){solids.push({line:points,side:line?'above':'below',thick});if(double)solids.push({line:down(points),side:'below',thick});}
+  else if(line===0||line===last){solids.push({line:cut?within(points,window):points,side:line?'above':'below',thick});if(double)solids.push({line:down(points),side:'below',thick});}
   else if(line%2===0){ // a body between two bands; behind `still` there is only resting gas in its shelter
    const under=runs.find(r=>r.line===line-1&&r.from<to&&r.to>from)?.points;if(!under)continue;
    const cut=(a,b)=>[...between(points,a,b),...between(under,a,b).reverse()],[a,b]=[points[0][0],points.at(-1)[0]];
@@ -162,8 +182,9 @@ function steadySheet(problem,mesh,speed){
   }
  }
  if(shockAt!==undefined){const x=show?placeOf(show)(shockAt)[0]:shockAt,top=between(high,x,x)[0][1];waves.push({kind:'shock',from:[x,double?0:-top],to:[x,top]});}
- const head=problem.inflow==='reservoir'?{text:`p₀ = ${formatFigure(ref.p0/1000)} kPa, T₀ = ${formatFigure(ref.T0)} K`}:{arrow:true,text:`${window?'M∞':'M₁'} = ${formatFigure(speed??ref.M)}`};
- return {mesh:drawn,box,gas,solids,fills,double,waves,regions:problem.regions,around,head,length,free:problem.free,whole:!!problem.search};
+ const head=problem.inflow==='reservoir'?{text:`p₀ = ${formatFigure(ref.p0/1000)} kPa, T₀ = ${formatFigure(ref.T0)} K`}:{arrow:true,text:`${mesh.ring?'M∞':'M₁'} = ${formatFigure(speed??ref.M)}`};
+ const regions=cut?problem.regions.map(({drawn,...r})=>({...r,points:inBox(drawn??r.points,window)})).filter(r=>r.points.length):problem.regions;
+ return {mesh:drawn,box,gas,solids,fills,double,waves,regions,around,...problem.joint!==undefined&&{joint:show?placeOf(show)(problem.joint)[0]:problem.joint},head,length,free:problem.free,whole:!!problem.search,part:!!window};
 }
 
 // The drawing of a steady problem: with a field the coloured result, without one the mesh alone. `field` is {mesh,r,u,v,p};
@@ -172,7 +193,7 @@ export function cfdPicture(problem,field,{quantity='mach',waves=true,speed,dots,
  const {mesh,r,u,v,p}=field,[label,,name,by]=quantityOf(quantity),sheet=steadySheet(problem,mesh,speed),value=s=>physical(s,problem)[name]/by;let values=null;
  if(r){values=new Float64Array(mesh.cells);for(let c=0;c<mesh.cells;c++)values[c]=value([r[c],u[c],v[c],p[c]]);}
  for(const fill of sheet.fills)fill.value=value(fill.state);
- const view=paint({...sheet,values,dots,waves:waves?sheet.waves:[]},{quantity:cfdQuantities[quantity]?quantity:'mach',title:r?'CFD solution: '+label:'CFD mesh',...more}),{probe}=view;
+ const view=paint({...sheet,...problem.jet&&{ratio:field.balance?exitRatio(field,problem):problem.jet.exact},values,dots,waves:waves?sheet.waves:[]},{quantity:cfdQuantities[quantity]?quantity:'mach',title:r?'CFD solution: '+label:'CFD mesh',...more}),{probe}=view;
  if(!probe||!problem.show)return view;
  const back=placeOf(problem.show.map(([x,drawn,half])=>[drawn,x,half])); // every cell is a whole section
  return {...view,probe:(px,py)=>{const s=probe(px,py);return s&&{value:s.value,x:back(s.x)[0]};}};

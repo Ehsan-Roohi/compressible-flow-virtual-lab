@@ -113,7 +113,7 @@ export function createUnitView(initial = 'SI') {
       series: c.series.map(s => ({...s, name: text(s.name,4), points: s.points.map(([a,b]) => [x(a),y(b)])})),
       xRange: c.xRange?.map(x), yRange: c.yRange?.map(y),
       markers: c.markers?.map(point),
-      xReference: c.xReference && point(c.xReference),
+      xReference: c.xReference && point(c.xReference), verticals: c.verticals?.map(v => ({...v, x: x(v.x)})),
       heatmap: map && {...map,left:position(map.left),right:position(map.right),end:time(map.end),
        ...(field&&{field:{...field,unit:label(field.unit),min:value(field.min,field.unit),max:value(field.max,field.unit)}})},
     };

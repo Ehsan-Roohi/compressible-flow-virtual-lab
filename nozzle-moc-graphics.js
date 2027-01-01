@@ -2,6 +2,7 @@ import {formatFigure} from './display-precision.js?v=20261212-display-precision'
 import {axialFlowArrow} from './flow-arrows.js';
 import {isentropic,deg} from './physics.js';
 import {contourColor,contourRamp} from './contour-raster.js?v=20261117-closed-piston';
+import {evenly,streamlinesSVG} from './streamlines.js?v=20261231-streams';
 
 const properties={
  mach:{label:'Mach number',unit:'M',value:p=>p.M},
@@ -121,6 +122,20 @@ function contourField({mesh,wall,fan},gamma,quantity,project,W,H,rasterScale){
   note:fan?'Piecewise-constant region states':'Interpolated characteristic field',palette:contourRamp}};
 }
 
+// Streamlines above the axis: the same share of the mass flows below a line on every ray of the corner and on every
+// characteristic from the axis to the wall. Behind the last one the flow is uniform.
+function designStreamlines({mesh,wall},gamma,shares){
+ const corner=wall[0],exit=wall.at(-1),flux=({M,theta},dx,dy)=>M*(1+(gamma-1)/2*M*M)**(-(gamma+1)/(2*(gamma-1)))*(Math.cos(theta)*dy-Math.sin(theta)*dx);
+ const below=line=>{const s=[0];for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],d=[b.x-a.x,b.y-a.y];s.push(s[i-1]+(flux(a,...d)+flux(b,...d))/2);}return s.map(v=>v/s.at(-1));};
+ const between=(p,q,t)=>[p.x+t*(q.x-p.x),p.y+t*(q.y-p.y)],sums=mesh.map(below);
+ return shares.map(f=>{
+  const path=[[0,f*corner.y]];
+  for(const [j,p] of mesh[0].entries()){if(f<=sums[0][j])break;path.push(between(p,corner,(f-sums[0][j])/(1-sums[0][j])));}
+  for(const [k,line] of mesh.entries()){const s=sums[k];let i=1;while(i<s.length-1&&s[i]<f)i++;path.push(between(line[i-1],line[i],(f-s[i-1])/(s[i]-s[i-1]||1)));}
+  return [...path,[exit.x,path.at(-1)[1]]];
+ });
+}
+
 export function nozzleMocDrawing(design,gamma=1.4,quantity='mach',showCharacteristics=true,viewport){
  const {mesh,wall,exitMach}=design;
  if(!Object.hasOwn(properties,quantity))quantity='mach';
@@ -163,6 +178,7 @@ export function nozzleMocDrawing(design,gamma=1.4,quantity='mach',showCharacteri
   if(value===null)return null;
   return {x:x*design.halfHeight,y:y*design.halfHeight,value,method:design.method};
  };
+ const lines=viewport?.streamlines===undefined?null:designStreamlines(design,gamma,evenly(0,1,4)).flatMap(path=>[1,-1].map(side=>path.map(([x,y])=>project({x,y},side))));
  const inletLabel=design.inletMach>1?'Inlet · M = '+formatFigure(design.inletMach):'Sonic throat';
  const frame=(x,h)=>`<line x1="${x}" y1="${cy-h*scale}" x2="${x}" y2="${cy+h*scale}" stroke="#607773" stroke-dasharray="4 3"/>`;
  return {svg:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Computed minimum-length nozzle contour and characteristic net">
@@ -176,7 +192,7 @@ export function nozzleMocDrawing(design,gamma=1.4,quantity='mach',showCharacteri
   </g>`:''}
   ${frame(x0,1)}${frame(x1,last.y)}
   <line x1="${x0-12}" y1="${cy}" x2="${x1+12}" y2="${cy}" stroke="#637a73" stroke-dasharray="5 4"/>
-  <g clip-path="url(#${clipId})">${[0,1,2].map(i=>
+  <g clip-path="url(#${clipId})">${lines&&viewport.streamlines?streamlinesSVG(lines):[0,1,2].map(i=>
    axialFlowArrow(x0+(x1-x0)*i/3,x0+(x1-x0)*(i+1)/3,cy,1)).join('')}</g>
   <g fill="none" stroke="#17383b" stroke-width="2.5" stroke-linejoin="round">
    <polyline points="${outline(1)}"/><polyline points="${outline(-1)}"/>
@@ -191,15 +207,15 @@ export function nozzleMocDrawing(design,gamma=1.4,quantity='mach',showCharacteri
    <path d="M175 273h29" stroke="#ffffff"/><text x="212" y="277">C− characteristics</text>
    <path d="M341 273h29" stroke="#17383b"/><text x="378" y="277">C+ characteristics</text>
   </g>`:''}
- </svg>`,label:field.label,field,probe,meta:'Planar flow · equal axial and transverse scale'};
+ </svg>`,streamlines:lines?.length,label:field.label,field,probe,meta:'Planar flow · equal axial and transverse scale'};
 }
 
-export function compareNozzleMocDrawing({designs},gamma,quantity,showCharacteristics,rasterScale){
+export function compareNozzleMocDrawing({designs},gamma,quantity,showCharacteristics,rasterScale,streamlines){
  const exits=designs.map(design=>design.wall.at(-1));
  const maxX=Math.max(...exits.map(exit=>exit.x)),maxY=Math.max(...exits.map(exit=>exit.y));
  const scale=Math.min(526/maxX,104/maxY),x0=(640-maxX*scale)/2;
  const views=designs.map((design,i)=>nozzleMocDrawing(design,gamma,quantity,showCharacteristics,
-  {scale,x0,rasterScale,clipId:`nozzle-moc-domain-${i}`}));
+  {scale,x0,rasterScale,streamlines,clipId:`nozzle-moc-domain-${i}`}));
  const panels=views.map(({svg},i)=>`<g transform="translate(0 ${300*i})" data-nozzle-moc-method="${designs[i].method}">
   ${svg.replace(/^<svg[^>]*>|<\/svg>$/g,'')}
  </g>`).join('');
@@ -208,7 +224,7 @@ export function compareNozzleMocDrawing({designs},gamma,quantity,showCharacteris
   <title>Nozzle characteristic nets on a common scale</title>
   ${panels}
   <path d="M18 300H622" stroke="#cedcd8"/>
- </svg>`,label:first.label,meta:'Shared geometry and color scale',
+ </svg>`,streamlines:streamlines===undefined?undefined:views.reduce((n,v)=>n+v.streamlines,0),label:first.label,meta:'Shared geometry and color scale',
  probe:(x,y)=>y<300?views[0].probe(x,y):views[1].probe(x,y-300),
  field:{...first.field,note:'Common color scale for both methods'}};
 }

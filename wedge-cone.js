@@ -1,4 +1,4 @@
-import {solveWedgeWall,wedgeWallPlots} from './wedge-wall.js?v=20261212-display-precision';
+import {solveWedgeWall,wedgeWallPlots} from './wedge-wall.js?v=20261231-measures';
 import {normalShock,obliqueShock,expansion,shockLimit,isentropic,rad,deg,state} from './physics.js';
 import {requireValue,finite,PhysicsError} from './numerics.js';
 import {cone} from './cone.js';

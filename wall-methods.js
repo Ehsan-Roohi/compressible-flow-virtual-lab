@@ -1,7 +1,7 @@
 import {rad} from './physics.js';
 import {wallGeometry} from './wave-wall.js';
 import {ramjetMode,ramjetOrientations} from './ramjet-inlet.js';
-import {shockFanMode} from './shock-fan-example.js';
+import {shockFanMode} from './shock-fan-example.js?v=20261231-measures';
 
 export function hasWallMethodChoice(x){
  if(x.customInteraction)return false;

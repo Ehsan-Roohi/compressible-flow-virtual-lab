@@ -1,7 +1,8 @@
 import {areaMach, isentropic, machFromArea, normalShock, obliqueShock, rad, state} from './physics.js';
 import {requireValue} from './numerics.js';
-import {cornerContourColor, cornerPalette} from './corner-graphics.js';
+import {cornerContourColor, cornerPalette} from './corner-graphics.js?v=20261231-measures';
 import {regionNumber} from './region-labels.js?v=20261120-region-numbers';
+import {evenly,throughAreas,streamlinesSVG} from './streamlines.js?v=20261231-streams';
 
 export const spikeInletMode = 'Supercritical · Shock area specified';
 export const spikeInletGeometry = {spikeHalfAngle: 10, spikeCowlArea: 0.1, spikeShockArea: 0.12};
@@ -34,7 +35,7 @@ export function solveSupercriticalSpike({M1, p1, T1, gamma = 1.4, R = 287, spike
  };
 }
 
-export function supercriticalSpikeDrawing(result, quantity) {
+export function supercriticalSpikeDrawing(result, quantity, streamlines) {
  const quantities = {
   pressure: ['Static pressure', 'kPa', s => s.p / 1000], mach: ['Mach number', 'M', s => s.M],
   temperature: ['Static temperature', 'K', s => s.T], density: ['Density', 'kg/m³', s => s.rho], speed: ['Flow speed', 'm/s', s => s.u],
@@ -66,12 +67,21 @@ export function supercriticalSpikeDrawing(result, quantity) {
   polygon([...wall, ...wall.toReversed().map(([x, y]) => [x, y - 11])], '#a8adb3') +
   line(wall[0], wall[1], '#56616a') + line(wall[1], wall[2], '#56616a') + line(apex, incidentEnd) +
   line(...cowl, '#152831', 'stroke-dasharray="5 5" opacity=".55"') + line(...shock, 'black', 'data-terminal-normal-shock="true"');
+ // Streamlines of the drawn upper half: along the axis, along the spike, and at a constant share of the height through the passage.
+ const lines = streamlines === undefined ? null : throughAreas([
+  {poly: [[left, center], [left, top], incidentEnd, apex], theta: 0},
+  {poly: [apex, incidentEnd, [cowl[1][0], top], cowl[1], cowl[0]], theta: -Math.atan(slope)},
+ ], evenly(center, top, 7).map(y => [left, y])).map(path => {
+  const [x, y] = path.at(-1), share = (cowl[0][1] - y) / (cowl[0][1] - cowl[1][1]);
+  if (x < cowl[1][0] - 1e-6 || share < 0 || share > 1) return path;
+  return [...path, ...[shock, exit].map(([a, b]) => [a[0] + share * (b[0] - a[0]), a[1] + share * (b[1] - a[1])])];
+ }).flatMap(path => [path, path.map(([x, y]) => [x, 2 * center - y])]);
  const points = {1: [95, 116], 2: [335, 106], 3: [552, (shock[0][1] + shock[1][1]) / 2 + 5], 4: [692, (exit[0][1] + exit[1][1]) / 2]};
  const labelText = ([x, y], text) => `<text x="${x}" y="${y}" fill="#152831" font-size="15" text-anchor="middle">${text}</text>`;
  const annotations = Object.entries(points).map(([n, p]) => regionNumber(p, n, color(regions[n]))).join('') +
   labelText([cowl[1][0] + 24, cowl[1][1] - 18], 'A₂') + labelText([shock[1][0], shock[1][1] - 18], 'A₃ = A₄');
- const svg = `<svg xmlns="http://www.w3.org/2000/svg" data-custom-wall="inlet" viewBox="0 0 790 380" role="img" aria-label="Supercritical spike inlet with a normal shock in the diverging passage"><rect width="790" height="380" fill="#f5f7f4"/>${half}<g transform="translate(0 ${2 * center}) scale(1 -1)">${half}</g>${annotations}${labelText([102, 27], 'Schematic')}</svg>`;
- return {svg, label: 'Supercritical spike inlet', meta: 'Oblique shock · diverging passage · terminal normal shock',
+ const svg = `<svg xmlns="http://www.w3.org/2000/svg" data-custom-wall="inlet" viewBox="0 0 790 380" role="img" aria-label="Supercritical spike inlet with a normal shock in the diverging passage"><rect width="790" height="380" fill="#f5f7f4"/>${half}<g transform="translate(0 ${2 * center}) scale(1 -1)">${half}</g>${lines && streamlines ? streamlinesSVG(lines) : ''}${annotations}${labelText([102, 27], 'Schematic')}</svg>`;
+ return {svg, streamlines: lines?.length, label: 'Supercritical spike inlet', meta: 'Oblique shock · diverging passage · terminal normal shock',
   field: {quantity: key, label, min, max, units, options: Object.keys(quantities), palette: cornerPalette,
    note: 'Axial spacing is schematic. The bands in the diverging passage show isentropic states between the specified areas.'}};
 }

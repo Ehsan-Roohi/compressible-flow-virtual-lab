@@ -1,4 +1,4 @@
-import {solveShockFan} from './shock-fan-example.js';
+import {solveShockFan} from './shock-fan-example.js?v=20261231-measures';
 import {channelOrdinate} from './wave-channel.js';
 import {deg,rad} from './physics.js';
 // Match fully turned streams only when the incident shock crosses the entire

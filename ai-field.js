@@ -1,8 +1,8 @@
 // Reuse the analytical diagram renderer and typography with neural states only.
 // No reference solution state enters these reconstructed contours.
 import {probeCone} from './cone-probe.js';
-import {sceneSVG} from './graphics.js?v=20261215-expansion-neural';
-import {ductPalette} from './duct-contours.js?v=20261215-ai-shared-graphics';
+import {sceneSVG} from './graphics.js?v=20261231-measures';
+import {ductPalette} from './duct-contours.js?v=20261231-measures';
 import {contourRamp,contourColor} from './contour-raster.js';
 import {uniformDiagramText} from './diagram-typography.js';
 export const neuralProperties={

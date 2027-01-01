@@ -2,7 +2,7 @@
 // Learned quantities are kept distinct from the analytical reference and reconstructed states.
 import * as p from './physics.js';
 import {coneModelNames,coneNeuralExperiment} from './cone-ai.js?v=20261218-compare';
-import {heatedModelNames,heatedNeuralExperiment} from './heated-friction-ai.js?v=20261218-compare';
+import {heatedModelNames,heatedNeuralExperiment} from './heated-friction-ai.js?v=20261231-measures';
 import {ductPrediction,cornerPrediction,nozzlePrediction,tubePrediction} from './ai-prediction.js?v=20261215-ai-shared-graphics';
 import {compressionModes} from './compression-input.js';
 import {fannoInletMachModes} from './duct-input.js';

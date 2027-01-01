@@ -1,15 +1,15 @@
-import {guideHref} from './guide-routing.js?v=20261216-cone-boundary';
+import {guideHref} from './guide-routing.js?v=20261231-measures';
 // Optional AI view; never overwrites analytical solver results, saved cases, or exports.
-import {runFlowBatch,flowBatchCSV,flowBatchKind,flowBatchNotes} from './flow-benchmark.js?v=20261218-compare';
-import {runDuctBatch,batchCSV} from './duct-benchmark.js?v=20261218-compare';
-import {benchmarkComparison} from './ai-benchmark.js?v=20261218-compare';
-import {aiLabs,loadAIModels,compareExperiment,independentExperiment} from './ai-surrogates.js?v=20261218-compare';
+import {runFlowBatch,flowBatchCSV,flowBatchKind,flowBatchNotes} from './flow-benchmark.js?v=20261231-measures';
+import {runDuctBatch,batchCSV} from './duct-benchmark.js?v=20261231-measures';
+import {benchmarkComparison} from './ai-benchmark.js?v=20261231-measures';
+import {aiLabs,loadAIModels,compareExperiment,independentExperiment} from './ai-surrogates.js?v=20261231-measures';
 import {aiGasSummary} from './ai-gas.js?v=20261215-ai-rayleigh-only';
 import {formatResult} from './display-precision.js';
-import {neuralProperties,coneNeuralProperties,renderNeuralField} from './ai-field.js?v=20261216-cone-boundary';
-import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261218-compare';
+import {neuralProperties,coneNeuralProperties,renderNeuralField} from './ai-field.js?v=20261231-measures';
+import {aiPlotFamilies,aiPlotChart} from './ai-plots.js?v=20261231-measures';
 import {comparisonRows} from './ai-comparison.js?v=20261216-heated-ai';
-import {chartSVG} from './graphics.js?v=20261215-expansion-neural';
+import {chartSVG} from './graphics.js?v=20261231-measures';
 const names={cone:'Conical flow','heat-friction':'Heat transfer + wall friction',rayleigh:'Rayleigh flow',fanno:'Fanno flow',wall:'Oblique shock',oblique:'Oblique shock',nozzle:'Nozzle flow',tube:'Shock tube'};
 const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
 const fmt=n=>Number.isFinite(n)?formatResult(n):'—';

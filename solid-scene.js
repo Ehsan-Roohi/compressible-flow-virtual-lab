@@ -1,7 +1,7 @@
 // The switch between the solid model and the plane section of the flow figure, and turning the model with the
 // mouse, a finger or the arrow keys. Both show the same solution; only the picture changes.
-import {solidView,homeCamera} from './scene-3d.js?v=20261231-cfd';
-import {sectionView,sectionKinds} from './section-scene.js?v=20261231-cfd';
+import {solidView,homeCamera} from './scene-3d.js?v=20261231-streams';
+import {sectionView,sectionKinds} from './section-scene.js?v=20261231-measures';
 
 const kinds=new Set(['duct','ductSystem','fannoSystem','nozzle','nozzleJet','normal','cone']),store='gdvl-flow-figure';
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));

@@ -1,4 +1,4 @@
-import {customFinalMatch} from './custom-final-match.js?v=20261114-custom-final';
+import {customFinalMatch} from './custom-final-match.js?v=20261231-measures';
 import {solveWaveTracker} from './wave-tracker.js?v=20261210-reflected-local-state';
 import {regularPattern} from './regular-channel.js';
 import {deg} from './physics.js';

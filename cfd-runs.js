@@ -4,7 +4,7 @@
 // no curve in the charts)}.
 import {fluxes} from './cfd-flux.js?v=20261231-compare';
 import {rebuilds} from './cfd-rebuild.js?v=20261231-compare';
-import {galerkin,kindOf} from './cfd-settings.js?v=20261231-compare';
+import {galerkin,kindOf,stopRules} from './cfd-settings.js?v=20261231-measures';
 
 // Eight curves are the most that can be told apart in one chart. The order keeps neighbours apart for colour-blind eyes too.
 export const curveColours=['#0f5ba8','#d9571c','#0a9b86','#c08400','#d6518c','#1f7a1f','#7a5ae0','#c8323c'];
@@ -31,17 +31,17 @@ const steps={implicit:'LU-SGS',ssprk3:'SSPRK3',heun:'Heun',euler:'Euler'};
 // What a run was calculated with: [what decides about it, how it is said]. Things that play no part are missing.
 function traits({problem,set:{value,usual,cells}}){
  const kind=kindOf(problem),tube=kind==='tube',{central}=fluxes[value.flux],rule=rebuilds[value.rebuild],own=(key,say)=>{const v=number(value[key]);return [v===number(usual[key])?'':v,say(v)];};
- return {flux:[value.flux,plain(fluxes[value.flux].label)],
+ return {...problem.versions&&{version:[value.version,problem.versions.list.find(v=>v.value===value.version).name]},flux:[value.flux,plain(fluxes[value.flux].label)],
   ...!central&&{rebuild:[value.rebuild,plain((rule??galerkin[value.rebuild]).label)]},
   ...!central&&rule&&!rule.waves&&value.rebuild!=='first'&&{values:[value.values,value.values==='conserved'?'ρ, ρu, ρE':'ρ, u, p']},
   ...!tube&&(central||kind!=='duct')&&{[central?'viscosity':'shocks']:[value.shocks,central?`κ₄ = ${value.shocks==='alone'?'1/50':'1/32'}`:value.shocks==='alone'?'not damped at shocks':'damped at shocks']},
-  time:[value.time,steps[value.time]],courant:own('courant',v=>`Courant ${v}`),...!tube&&{steps:own('steps',v=>`up to ${spaced(v)} steps`)},
+  time:[value.time,steps[value.time]],courant:own('courant',v=>`Courant ${v}`),...!tube&&{steps:own('steps',v=>`up to ${spaced(v)} steps`),stop:[value.stop,value.stop==='rest'?'ends at rest':`mass error below ${stopRules[value.stop].words}`]},
   mesh:kind==='tube'||kind==='duct'?[cells,`${spaced(cells)} cells`]:[`${value.along} ${value.across}`,`${value.along} × ${value.across} cells`],
   ...value.grid&&{grid:[value.grid,value.grid==='equal'?'fixed mesh':'moving mesh']}};
 }
-// Short names: only the things in which the runs differ, and those in `always`; without those in `never`. No two are equal.
-export function namesOf(runs,{always=[],never=[]}={}){
- const all=runs.map(traits),keys=['flux','rebuild','values','shocks','viscosity','time','courant','steps','mesh','grid'].filter(k=>!never.includes(k)&&(always.includes(k)||new Set(all.filter(t=>t[k]).map(t=>t[k][0])).size>1));
+// Short names: only the things in which the runs differ, and those in `always`. No two are equal.
+export function namesOf(runs,{always=[]}={}){
+ const all=runs.map(traits),keys=['version','flux','rebuild','values','shocks','viscosity','time','courant','steps','stop','mesh','grid'].filter(k=>always.includes(k)||new Set(all.filter(t=>t[k]).map(t=>t[k][0])).size>1);
  const names=all.map(t=>keys.filter(k=>t[k]).map(k=>t[k][1]).join(' · ')||t.flux[1]);
  return names.map((name,i)=>{const same=names.slice(0,i).filter(n=>n===name).length;return same?`${name} (${same+1})`:name;});
 }

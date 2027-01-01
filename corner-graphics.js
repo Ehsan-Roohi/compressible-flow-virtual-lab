@@ -1,5 +1,6 @@
 import {regionNumber} from './region-labels.js?v=20261120-region-numbers';
 import {linspace,expansion,deg} from './physics.js?v=20261210-wide-expansion';
+import {evenly,framed,streamlinesSVG} from './streamlines.js?v=20261231-streams';
 export const cornerPalette=['#2536c7','#0879f5','#00c8dc','#16bf59','#efe51b','#ff9718','#ee2727'];
 export function cornerContourColor(t){const v=Math.max(0,Math.min(1,t))*(cornerPalette.length-1),i=Math.min(cornerPalette.length-2,Math.floor(v)),f=v-i;const a=cornerPalette[i].match(/[a-f0-9]{2}/gi).map(v=>parseInt(v,16)),b=cornerPalette[i+1].match(/[a-f0-9]{2}/gi).map(v=>parseInt(v,16));return '#'+a.map((v,k)=>Math.round(v+(b[k]-v)*f).toString(16).padStart(2,'0')).join('');}
 const streamlineColor='#376451';
@@ -49,7 +50,10 @@ export function cornerDrawing(s,inputs,{txt,line,poly,shade,fmt}){
  if(colored)inner+=paint(domain,inputs._cornerUp);
  const e=end(s.beta),m=Math.tan(s.beta);
  if(colored)inner+=paint([[x,y],e,[right,e[1]],[right,wallY]],inputs._cornerDown);
- for(const h of [24,49,74,99,124,149]){
+ const past=h=>{const yy=y-h,xs=m>1e-12?x+h/m:Infinity;return xs<right?[[20,yy],[xs,yy],[right,yy-(right-xs)*Math.tan(turn)]]:[[20,yy],[right,yy]];};
+ const lines=inputs.showStreamlines===undefined?null:framed(evenly(0,y-52,8).map(past),[20,52,right,y]);
+ if(lines)inner+=inputs.showStreamlines?streamlinesSVG(lines):'';
+ else for(const h of [24,49,74,99,124,149]){
   const yy=y-h,xs=m>1e-12?x+h/m:Infinity;
   const points=xs<right?[[20,yy],[xs,yy],[right,yy-(right-xs)*Math.tan(turn)]]:[[20,yy],[right,yy]];
   inner+=`<polyline data-streamline="shock" points="${points.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${streamlineColor}" stroke-width="1.15"/>`+arrows(points);
@@ -66,10 +70,10 @@ export function cornerDrawing(s,inputs,{txt,line,poly,shade,fmt}){
  const r2x=x+.78*L,wally=y-(r2x-x)*Math.tan(angle),wavey=Math.max(55,y-(r2x-x)*Math.tan(s.beta));
  inner+=region(r2x,(wally+Math.max(55,wavey))/2,'2');
  // Horizontal incident flow is the chapter 6 angular reference.
- const ix=40,iy=77;
- inner+=`<g data-view-frame="flow-aligned"><g data-flow-angle="0">${line(ix,iy,ix+58,iy,'#344e61',1.8)}${poly([[ix+58,iy],[ix+50,iy-4],[ix+50,iy+4]],'#344e61')}</g>${txt(ix+67,iy+5,`M₁ = ${fmt(s.M,4)}`,'#263c4d',15)}`;
+ const ix=40,iy=77,incident=inputs.showStreamlines?'':`<g data-flow-angle="0">${line(ix,iy,ix+58,iy,'#344e61',1.8)}${poly([[ix+58,iy],[ix+50,iy-4],[ix+50,iy+4]],'#344e61')}</g>`;
+ inner+=`<g data-view-frame="flow-aligned">${incident}${txt(incident?ix+67:ix,iy+5,`M₁ = ${fmt(s.M,4)}`,'#263c4d',15)}`;
  inner+='</g>';
- return {inner,densityCells,label:'Oblique shock · horizontal surface and compression ramp',meta:'Flow-aligned view · angles to scale · analytical streamlines'};
+ return {inner,densityCells,streamlines:lines?.length,label:'Oblique shock · horizontal surface and compression ramp',meta:'Flow-aligned view · angles to scale · analytical streamlines'};
 }
 
 // Clip each angular sector to the same rectangular view. Unlike a tan(θ)
@@ -130,7 +134,15 @@ function expansionDrawing(s,inputs,{txt,line,poly,shade,fmt}){
  // Place the five inlet streamlines at equal intervals across the view.
  // Each subsequently follows its analytical expansion curve.
  const heights=linspace(.1*(y-top),.9*(y-top),5);
- for(const h of heights){
+ // The same lines go on above the picture: behind the fan they come down into it.
+ const beyond=h=>{
+  const r0=h/Math.sin(head),bent=samples.map(z=>at(z.phi,Math.min(1e5,Math.exp(Math.log(r0)-exponent*Math.log(z.tr))))),last=bent.at(-1);
+  return [[left,y-h],...bent,[last[0]+2000*Math.cos(turn),last[1]+2000*Math.sin(turn)]];
+ };
+ let lines=null;
+ if(inputs.showStreamlines!==undefined)for(let i=0,part=lines=[];i<200&&(i<5||part.length);i++)lines.push(...part=framed([beyond((.1+.2*i)*(y-top))],[left,top,right,bottom]));
+ if(lines)inner+=inputs.showStreamlines?streamlinesSVG(lines):'';
+ else for(const h of heights){
   const r0=h/Math.sin(head),first=at(head,r0);
   const points=[[left,y-h]];
   if(first[0]>=right||!inside(first))points.push([right,y-h]);
@@ -170,13 +182,22 @@ function expansionDrawing(s,inputs,{txt,line,poly,shade,fmt}){
  inner+=line(x,y,x+95,y,'#8895a0',.8,'3 4');
  const arc=(a,b,r)=>{
   if(Math.abs(b-a)<1e-8)return '';
-  return `<polyline points="${pointsAttr(linspace(a,b,28).map(t=>at(t,r)))}" fill="none" stroke="#263c4d" stroke-width="1.1"/>`;
+  const points=pointsAttr(linspace(a,b,28).map(t=>at(t,r)));
+  return (colored?`<polyline data-angle-rim="true" points="${points}" fill="none" stroke="#ffffff" stroke-width="2.8" stroke-opacity=".6"/>`:'')+`<polyline points="${points}" fill="none" stroke="#263c4d" stroke-width="1.1"/>`;
  };
  inner+=arc(-turn,0,28)+arc(0,head,56)+arc(-turn,tail,72);
- const thetaLabel=at(-turn/2,44);
- if(turn>1e-8)inner+=txt(thetaLabel[0],thetaLabel[1]+4,'θ','#263c4d',14,'middle');
- inner+=regionNumber([108,y-34],'1',colored?shade(inputs._cornerUp):'#f8fbf6');
  const mid=-turn+mu2/2,r=.82*distance(mid),p2=at(mid,r);
+ // Every arc has its name, the Mach angles where there is room for them. The names stand on the colours of the gas, dark ones
+ // too, so they get a light rim.
+ const taken=[p2],name=(a,b,r,text,always)=>{
+  const p=[.5,.3,.7].map(part=>at(a+part*(b-a),r)).find(p=>always||2*r*Math.sin((b-a)/2)>17&&taken.every(q=>Math.hypot(q[0]-p[0],q[1]-p[1])>20));
+  if(!p)return '';
+  taken.push(p);
+  return txt(p[0],p[1]+4,text,'#263c4d',14,'middle').replace('<text ',colored?'<text style="stroke:#ffffff;stroke-width:3.4px;stroke-opacity:.85;stroke-linejoin:round;paint-order:stroke" ':'<text ');
+ };
+ if(turn>1e-8)inner+=name(-turn,0,44,'θ',true);
+ inner+=name(0,head,70,'μ₁')+name(-turn,tail,87,'μ₂');
+ inner+=regionNumber([108,y-34],'1',colored?shade(inputs._cornerUp):'#f8fbf6');
  if(r*Math.sin(mu2/2)>11)inner+=regionNumber(p2,'2',colored?shade(inputs._cornerDown):'#f8fbf6');
  else{
   // A high-Mach downstream sector can be thinner than a readable region number.
@@ -185,5 +206,5 @@ function expansionDrawing(s,inputs,{txt,line,poly,shade,fmt}){
   inner+=line(p2[0],p2[1],lx,ly,'#263c4d',1.1)+regionNumber([lx,ly-5],'2','#f8fbf6');
  }
  inner+=`<g data-view-frame="flow-aligned">${txt(left,26,`M₁ = ${fmt(s.M,4)} · μ₁ = ${fmt(deg(mu1),4)}°`,'#263c4d',15)}${txt(right,26,`M₂ = ${fmt(s.M2,5)} · μ₂ = ${fmt(deg(mu2),4)}°`,'#263c4d',15,'end')}</g>`;
- return {inner,densityCells,label,meta};
+ return {inner,densityCells,streamlines:lines?.length,label,meta};
 }

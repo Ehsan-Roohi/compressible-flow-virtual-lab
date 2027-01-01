@@ -182,7 +182,7 @@ export function ductLongitudinalPlots(id,r){const points=r.longitudinal;if(!poin
  const stations=combined||r.heatedFriction?r.stations:[{name:'Inlet',state:r.s1,x:0},{name:'Outlet',state:r.s2,x:1}];
  return properties.map(([key,p])=>({key:id+'-axial-'+key,label:p.label+(combined?' by section':' vs x/L'),
   note:r.heatedFriction?r.profileNote:combined?`The first half represents the ${r.stageNames[0]} section and the second half represents the ${r.stageNames[1]} section.`:id==='rayleigh'?rayleighDistributionNote:fannoDistributionNote,
-  chart:{title:p.label+' along the duct',xlabel:combined?'Schematic duct coordinate':'Relative position x/L',ylabel:p.symbol+(p.units?' ('+p.units+')':''),zeroBaseline:false,
+  chart:{title:p.label+' along the duct',xlabel:combined?'Schematic duct coordinate':'Relative position x/L',ylabel:p.symbol+(p.units?' ('+p.units+')':''),zeroBaseline:false,...(combined?{verticals:[{x:.5,label:'Junction'}]}:{}),
    markers:stations.map(({name,state,x})=>({name:combined?name.split(' · ')[0]:name,x,y:p.get(state),...(x===1?{anchor:'end'}:{})})),
    series:[{name:p.label,points:points.map(z=>[z.x,p.get(z.state)])}]}}));
 }

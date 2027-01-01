@@ -20,8 +20,8 @@ export function eulerSolver(mesh,{gamma:g=1.4,patches={},source=null,centred=fal
  const R0=real(),R1=real(),R2=real(),R3=real(),d0=real(),d1=real(),d2=real(),d3=real(),speed=real(),jump=real(),wave=new Float64Array(faces);
  const list=mesh.names.map(name=>name==='wall'?{type:WALL}:{...patches[name],type:names.indexOf(patches[name].type)}),wallPressure=new Float64Array(edges),through0=new Float64Array(edges);
  const sides=new Float64Array(5*mesh.names.length); // sums over the faces of every patch: area, r, u, v, p
- const sources=source&&{friction:real(),heat:real(),wall:real().fill(NaN)},drag=source&&real(),loss=source&&real(); // the last two: how friction and the heat of the wall grow with the flow, for the implicit step
- if(source)for(let i=0;i<mesh.ni;i++)for(const part of mesh.parts)for(let j=0;j<part.nj;j++){const c=part.start[i]+j,k=mesh.group[i];sources.friction[c]=source.friction?.[k]??0;sources.heat[c]=source.heat?.[k]??0;sources.wall[c]=source.wall?.[k]??NaN;}
+ const sources=source&&{friction:real(),heat:real(),wall:real().fill(NaN),film:real()},drag=source&&real(),loss=source&&real(); // the last two: how friction and the heat of the wall grow with the flow, for the implicit step
+ if(source)for(let i=0;i<mesh.ni;i++)for(const part of mesh.parts)for(let j=0;j<part.nj;j++){const c=part.start[i]+j,k=mesh.group[i];sources.friction[c]=source.friction?.[k]??0;sources.heat[c]=source.heat?.[k]??0;sources.wall[c]=source.wall?.[k]??NaN;sources.film[c]=source.film?.[k]??sources.friction[c];} // `film`: how a warm wall heats the gas, if not as its friction tells
  let strong=false; // is there a shock that asks for the HLL flux beside it?
  let part=1; // of the friction and the heat, see `ease`
 
@@ -113,8 +113,8 @@ export function eulerSolver(mesh,{gamma:g=1.4,patches={},source=null,centred=fal
    for(let c=0;c<n;c++){
     const m=D[c]*u[c]*volume[c],T0=p[c]*g/r[c]+.5*g1*u[c]*u[c]; // total temperature over the reference temperature
     const rub=part*Math.abs(u[c])*sources.friction[c],warm=sources.wall[c]===sources.wall[c];
-    R1[c]+=m*rub;drag[c]=2*rub*volume[c];loss[c]=warm?g*part*mean/r[c]*sources.friction[c]*volume[c]:0;
-    R3[c]-=part*mean*volume[c]*(sources.heat[c]+(warm?sources.friction[c]*(sources.wall[c]-T0)/g1:0));
+    R1[c]+=m*rub;drag[c]=2*rub*volume[c];loss[c]=warm?g*part*mean/r[c]*sources.film[c]*volume[c]:0;
+    R3[c]-=part*mean*volume[c]*(sources.heat[c]+(warm?sources.film[c]*(sources.wall[c]-T0)/g1:0));
    }
   }
  }
@@ -239,7 +239,8 @@ export function eulerSolver(mesh,{gamma:g=1.4,patches={},source=null,centred=fal
 // `mesh.free` {band, from, patch} names a jet whose upper edge lies free: the mesh follows it, see `followEdge`.
 // `tries` are other states for the first of the zones: a strong normal shock may be carried out of the duct by its start.
 // `method.courant` and `method.steps` are the Courant number and the largest number of steps on the last mesh, if they are
-// chosen by the user. With small time steps everything takes longer: `pace` tells how many times.
+// chosen by the user. With small time steps everything takes longer: `pace` tells how many times. With `method.aim` the run
+// also goes on until the mass error is below this value.
 export const chokedText='The passage is choked: this inlet stream cannot get through it, and the shock runs out of the inlet. There is no steady solution with this inlet.';
 // the largest pressure and momentum flux of all cells: when it has grown a hundred million times, a run is lost
 const strongest=({n,r,u,v,p})=>{let most=0;for(let c=0;c<n;c++){const x=p[c]+r[c]*(u[c]**2+v[c]**2);if(x>most)most=x;}return most;};
@@ -251,7 +252,7 @@ export function* cfdRun(problem,level=2,options={}){
  }
 }
 function* runMeshes(problem,level,{every=10,first=0,field=null}){
- let solver=null,total=0;const history=[],{tight}=problem,{time,courant,steps}=problem.method??{},plan=time!=='implicit'&&stagesOf[time],pace=courant?Math.max(1,Math.min(20,Math.round(10/courant))):1,usual=problem.limit??1500,cut=steps<usual*(plan?10:pace),own=!isUsual(problem.method)||!!courant;
+ let solver=null,total=0;const history=[],{tight}=problem,{time,courant,steps,aim}=problem.method??{},plan=time!=='implicit'&&stagesOf[time],pace=courant?Math.max(1,Math.min(20,Math.round(10/courant))):1,usual=problem.limit??1500,cut=steps<usual*(plan?10:pace),own=!isUsual(problem.method)||!!courant;
  if(problem.prior){let last;for(last of cfdRun(problem.prior,1));const {mesh:{cx},r,u,p}=last.solver;problem={...problem,start:Array.from(cx,(x,c)=>[x,r[c],u[c],p[c]])};}
  for(let l=first;l<=level;l++){
   const {free}=problem.mesh,mesh=buildMesh(problem.mesh,l,free&&solver&&refineEdge(solver.mesh,free,countsOf(problem.mesh,l).along)),next=eulerSolver(mesh,problem);
@@ -275,7 +276,7 @@ function* runMeshes(problem,level,{every=10,first=0,field=null}){
    const calm=free?error<1e-2&&drift<4e-4:!mesh.ring&&error<1e-3&&drift<2e-4&&change<2e-4; // hardly any change in 200 steps
    const stalled=own&&!tight&&i>400*pace&&since>300*pace&&error>1e-3&&drift<1e-3; // some schemes swing around their result for ever
    if(low&&own&&i>40&&error<1e-2){low=false;best=Infinity;} // with small steps this can be before the 40th of them
-   const done=!(low&&own)&&(stalled||i>30+ramp)&&(stalled||error<(tight&&l<level?1e-5:1e-7)||!tight&&(i>60*pace&&quiet>20*pace&&error<(l<level?1e-1:1e-2)||since>(l<level?100:250)*pace&&error<3e-3&&change<2e-3&&(l<level||drift<1e-3)||calm)||calm&&problem.centred&&i>1000*pace||tight&&since>1000*pace&&error<1e-5||i>=limit);
+   const done=!(low&&own)&&(stalled||i>30+ramp)&&((!aim||l<level||error<aim)&&(stalled||error<(tight&&l<level?1e-5:1e-7)||!tight&&(i>60*pace&&quiet>20*pace&&error<(l<level?1e-1:1e-2)||since>(l<level?100:250)*pace&&error<3e-3&&change<2e-3&&(l<level||drift<1e-3)||calm)||calm&&problem.centred&&i>1000*pace||tight&&since>1000*pace&&error<1e-5)||i>=limit);
    if(!Number.isFinite(error)||i%(10*pace)===0&&strongest(solver)>1e8*usualForce)throw new Error('The calculation did not stay stable.');
    blocked=(i%(10*pace)===0||done&&problem.centred)&&pushedOut(solver,problem)?blocked+(done?9:1):i%(10*pace)===0?0:blocked;
    if(blocked>4||done&&own&&l===level&&pushedOut(solver,problem,2)||i>=limit&&!cut&&(l===level&&drift>.02&&problem.again||drift>.005&&problem.centred))throw new Error(chokedText); // or is it still on its way at the end?

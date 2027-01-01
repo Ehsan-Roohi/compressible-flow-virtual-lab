@@ -2,7 +2,7 @@
 // ramps, walls and bodies in it are blocks of steel that reach out of it towards the reader. Nothing is calculated here:
 // the outline of every block is read from the drawing, so both views always show the same solution.
 import {createCamera,metal,lit,between,path,stroke,xy,n2,edge,RAD,TAU,round,paintDevice} from './solid-view.js?v=20261231-cfd';
-import {homeCamera,textWidth,triad,flange} from './scene-3d.js?v=20261231-cfd';
+import {homeCamera,textWidth,triad,flange} from './scene-3d.js?v=20261231-streams';
 
 const back=64,front={below:44,body:30,above:0}; // how far a solid reaches behind the section and in front of it
 const thickness=30,ink='#1e2a35',soft='#45535f';
@@ -21,7 +21,7 @@ class Part{
  get points(){return shapes(this).flat().map(p=>this.at(p));}
 }
 // the outlines of a line, polygon, rectangle or path without curves, in its own coordinates
-function shapes(part){
+export function shapes(part){
  const a=part.own,n=key=>Number(a[key]??0);
  if(part.tag==='line')return [[[n('x1'),n('y1')],[n('x2'),n('y2')]]];
  if(part.tag==='rect')return [frame(n('x'),n('y'),n('x')+n('width'),n('y')+n('height'))];
@@ -125,7 +125,7 @@ const readers={
   return walls.length===2&&{window:enclosed(...walls),solids:walls.map((w,i)=>slab(w,!i,{region:metal[1-i]?.points})),shocks:d.leaves.filter(p=>p.under('data-wave-kind','Oblique shock')),skip:metal};
  },
  ramjetInlet(d){
-  const window=clipsOf(d,d.leaves.find(p=>'data-inlet-streamline' in p.own))[0]?.[0],metal=d.leaves.filter(p=>p.under('data-inlet-solid'));if(!window)return null;
+  const window=d.clips.get('inletGas')?.parts.flatMap(shapes)[0],metal=d.leaves.filter(p=>p.under('data-inlet-solid'));if(!window)return null;
   const walls=chains(d.leaves.filter(p=>p.tag==='line'&&p.own.stroke==='#4c5964'&&p.own['stroke-width']==='3')).filter(w=>w.at(-1)[0]-w[0][0]>1),y=middle(window)[1];
   const solids=walls.map(w=>slab(w,middle(w)[1]>y,{region:metal.find(p=>p.own.fill&&(middle(p.points)[1]>y)===(middle(w)[1]>y))?.points}));
   return {window,solids,shocks:d.leaves.filter(line('2.5')),skip:metal,marks:anglesOn(d,solids)};
@@ -183,7 +183,7 @@ function anglesOn(d,solids){
 }
 function corner(d,kind){
  const wall=d.leaves.find(p=>'data-corner-wall' in p.own),fluid=d.leaves.find(p=>p.under('data-corner-fluid'));if(!wall||!fluid)return null;
- const window=clipsOf(d,fluid)[0][0],below=middle(wall.points)[1]>middle(window)[1],after=d.leaves.slice(d.leaves.indexOf(wall)+1),hatch=after.filter(p=>p.tag==='line'&&p.own.stroke==='#8895a0'&&!('stroke-dasharray' in p.own));
+ const window=clipsOf(d,fluid)[0][0],below=middle(wall.points)[1]>middle(window)[1],after=d.leaves.slice(d.leaves.indexOf(wall)+1),hatch=after.filter(p=>p.tag==='line'&&p.own.stroke==='#8895a0'&&!('stroke-dasharray' in p.own)||'data-angle-rim' in p.own);
  // a ramp angle is measured from the extended floor, which lies in the metal: the angles stand on the front of the block;
  // the angles of an expansion lie in the gas and get a light rim there
  const angles=after.filter(p=>!hatch.includes(p)&&!p.under('data-flow-region-number')&&!p.under('data-view-frame')),block=slab(wall.points,below),model={window,solids:[block],shocks:d.leaves.filter(p=>p.under('data-corner-fluid')&&line('2.2')(p)),skip:[wall,...hatch]};
@@ -270,7 +270,7 @@ function turnedBody(cam,line){
 }
 
 // ---- the model
-function modelOf(view,options){
+export function modelOf(view,options){
  const reader=readers[options.kind];if(!reader)return null;
  const d=readTree(view.svg),found=d.sheets===1&&reader(d,options.kind);if(!found||!found.solids.length&&!found.device&&!found.turned?.length||found.solids.some(s=>s.points.length<3))return null; // two drawings side by side stay plane
  if(d.leaves.filter(p=>p.tag==='text').length>60)return null; // so many reflections that their names cover one another
@@ -379,7 +379,9 @@ export function sectionView(view,camera=homeCamera,options={}){
  const say=(t,x,y,anchor=t.anchor,fill=t.fill,extra='')=>`<text x="${n2(x)}" y="${n2(y)}" text-anchor="${anchor}" font-size="${t.size}" fill="${fill}"${t.look}${extra}>${t.rows?t.rows.map((row,i)=>`<tspan x="${n2(x)}" y="${n2(y+19*i)}">${row}</tspan>`).join(' '):t.content}</text>`;
  // The drawing gives black or white to words that stand on a known colour; the others and the words on steel get a rim.
  const rim=(colour,width,opacity)=>` style="stroke:${colour};stroke-width:${width}px;stroke-opacity:${opacity};stroke-linejoin:round;paint-order:stroke"`;
- const steelRim=rim('#dfe6ec',3,.8),lightRim=rim('#ffffff',3,.75),darkRim=rim('#14202b',2.2,.45),rimOn=t=>t.fill==='white'?darkRim:/^(#0{3,6}|#f{3,6}|black)$/i.test(t.fill)?'':lightRim;
+ const steelRim=rim('#dfe6ec',3,.8),lightRim=rim('#ffffff',3,.75),darkRim=rim('#14202b',2.2,.45);
+ // Where streamlines run through the gas, every word needs its rim.
+ const streams=d.leaves.some(p=>p.under('data-streamlines')),rimOn=t=>t.fill==='white'?darkRim:!/^(#0{3,6}|#f{3,6}|black)$/i.test(t.fill)?lightRim:!streams?'':/^#f/i.test(t.fill)?rim('#14202b',3,.7):lightRim;
  const only=(...parts)=>again(d,d.top,p=>!p.parts&&!parts.includes(p)),key=legend.size&&{markup:only(...legend),box:boxOf([...legend].flatMap(p=>p.tag==='text'?[[Number(p.own.x),Number(p.own.y)-10],[Number(p.own.x)+textWidth(p.content,Number(p.look('font-size')??16),options.words),Number(p.own.y)+3]]:p.points))};
 
  const hang=t=>{const [x,y]=P(cam,[t.x,t.y],0),low=window.map(p=>P(cam,p,0));return [x,Math.max(y,...column([...low,low[0]],x-t.w/2-4,x+t.w/2+4).map(v=>v+.76*t.size+3))];};
@@ -389,7 +391,7 @@ export function sectionView(view,camera=homeCamera,options={}){
   const first=createCamera(camera,centre,1,[0,0]),shape=hull(corners.map(([p,z])=>P(first,p,z))),[x0,y0,x1,y1]=boxOf(shape),right=first.near>0,notes=[];let top=8,bottom=H-8;
   heads.forEach((t,i)=>notes.push({t,top:true,box:right?[W-12-t.w,8+19*i,W-12,27+19*i]:[12,8+19*i,12+t.w,27+19*i]}));
   let low=H-8;
-  for(const r of [...feet.map(t=>({t,w:t.w,h:19*(t.rows?.length??1)})),...key?[{key,w:key.box[2]-key.box[0],h:19}]:[]].reverse()){notes.push({...r,box:right?[76,low-r.h,76+r.w,low]:[W-76-r.w,low-r.h,W-76,low]});low-=r.h;}
+  for(const r of [...feet.map(t=>({t,w:t.w,h:19*(t.rows?.length??1)})),...key?[{key,w:key.box[2]-key.box[0],h:key.box[3]-key.box[1]>19?key.box[3]-key.box[1]+4:19}]:[]].reverse()){notes.push({...r,box:right?[76,low-r.h,76+r.w,low]:[W-76-r.w,low-r.h,W-76,low]});low-=r.h;}
   notes.push({box:right?[4,H-62,64,H-4]:[W-64,H-62,W-4,H-4]}); // the axes
   for(let pass=0;pass<40;pass++){
    const scale=Math.min((W-24)/(x1-x0),(bottom-top)/(y1-y0),1.7),at=[W/2-scale*(x0+x1)/2,(top+bottom)/2-scale*(y0+y1)/2],now=shape.map(p=>[p[0]*scale+at[0],p[1]*scale+at[1]]);let up=0,down=0;

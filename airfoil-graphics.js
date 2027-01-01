@@ -3,6 +3,7 @@ import {airfoilDomain,limitedAirfoil} from './airfoil-domain.js?v=20261121-airfo
 import {readableInk} from './scene-labels.js';
 import {airfoilContour,airfoilFieldSampler,airfoilFieldProperties} from './airfoil-field.js?v=20261121-airfoil-local-field';
 import {airfoilRegionLabel,airfoilShockLabel,isFlatPlate} from './airfoil-region-labels.js?v=20261115-plate-regions';
+import {besides,throughField,framed,streamlinesSVG} from './streamlines.js?v=20261231-streams';
 const airfoilPalette=['#2536c7','#0879f5','#00c8dc','#16bf59','#efe51b','#ff9718','#ee2727'];
 function surfaceColor(t){
  const v=Math.max(0,Math.min(1,t))*(airfoilPalette.length-1),i=Math.min(airfoilPalette.length-2,Math.floor(v)),f=v-i;
@@ -10,14 +11,24 @@ function surfaceColor(t){
  return '#'+a.map((v,k)=>Math.round(v+(b[k]-v)*f).toString(16).padStart(2,'0')).join('');
 }
 
+// Streamlines on both sides of the one that ends at the nose. They begin ahead of the picture and also above and below it, so
+// that lines which enter through its edges are there too; where only the schematic goes on, they end.
+const flowWindow=[20,46,620,234];
+function airfoilStreamlines(s,sampler){
+ const {scale:L,leadingX,originY}=airfoilView(s),[x0,y0,x1,y1]=flowWindow,left=(x0-leadingX)/L,long=(x1-x0)/L,rise=Math.tan(s.alpha),low=(originY-y1)/L,high=(originY-y0)/L,wide=.12;
+ const angle=(x,y)=>{if(x>left+long||y<low-long*Math.abs(rise)-2*wide||y>high+long*Math.abs(rise)+2*wide)return null;const z=sampler.sample(x,y);return !z||z.approximate?null:z.theta??s.alpha;};
+ const starts=besides(rise*left,low-long*Math.max(0,rise)-wide,high+long*Math.max(0,-rise)+wide,21/L).map(y=>[left,y]);
+ return framed(throughField(angle,starts,1.5/L).map(path=>path.map(([x,y])=>[leadingX+x*L,originY-y*L])),flowWindow);
+}
 // Local analytical shock/expansion states; unresolved wave interactions remain unfilled.
-export function airfoilDrawing(s,{txt,line,poly,fmt,incidenceGlyph,quantity='pressure',showInletRegion=false}){
+export function airfoilDrawing(s,{txt,line,poly,fmt,incidenceGlyph,quantity='pressure',showInletRegion=false,streamlines}){
  const available=s.models.includes('nonlinear')&&s.nonlinear.status==='ok';
  const model=available?'nonlinear':s.models.includes('linear')?'linear':null,z=model?s[model]:null;
  const trailing=available&&s.trailingEdge?.status==='ok'?s.trailingEdge:null;
  const {scale:L,leadingX,originY}=airfoilView(s),trailingX=leadingX+L,V=p=>[leadingX+p.x*L,originY-p.y*L];
  const schematic=s.airfoilFieldMode==='Schematic · independent waves';
  const contour=available?airfoilContour(s,quantity):null,sampler=airfoilFieldSampler(s);
+ const flows=!!(contour&&sampler),lines=streamlines&&flows?airfoilStreamlines(s,sampler):[],flowing=!!lines.length;
  const domain=available&&limitedAirfoil(s)?airfoilDomain(s):null,localCut=domain?.sideLimits;
  const sideRight=side=>domain?leadingX+(localCut?.[side]??domain.limit)*L:620;
  const flowRight=Math.max(sideRight('Upper'),sideRight('Lower'));
@@ -81,7 +92,7 @@ export function airfoilDrawing(s,{txt,line,poly,fmt,incidenceGlyph,quantity='pre
    inner+='</g>';
   }
  }
- inner+='</g>';
+ inner+='</g>'+(flowing?streamlinesSVG(lines):'');
  const body=[...s.geometry.upper,...s.geometry.lower.slice().reverse()].map(V);
  inner+=poly(body,'#f2f4f5');
  // Each actual surface edge is black until its accepted Cp is available.
@@ -92,8 +103,8 @@ export function airfoilDrawing(s,{txt,line,poly,fmt,incidenceGlyph,quantity='pre
  for(const p of s.geometry.panels){
   const sign=p.side==='Upper'?1:-1,nx=-Math.sin(p.theta)*sign,ny=-Math.cos(p.theta)*sign;
   const [ax,ay]=V(p.a),[bx,by]=V(p.b),mx=(ax+bx)/2,my=(ay+by)/2;
-  // Direction arrows sit outside the surface; short panels omit the arrow.
-  if(p.length*L>48){
+  // Direction arrows sit outside the surface; short panels omit the arrow, and streamlines have arrows of their own.
+  if(p.length*L>48&&!flowing){
    let placement=null;const region=airfoilRegionLabel(s,p.id),same=(px,py)=>sampler?.sample((px-leadingX)/L,(originY-py)/L)?.region===region;
    for(const fraction of [.72,.62,.82,.5]){for(const offset of [16,12,20,8,24,28]){
     const cx=ax+(bx-ax)*fraction+nx*offset,cy=ay+(by-ay)*fraction+ny*offset,local=sampler?.sample((cx-leadingX)/L,(originY-cy)/L),theta=local?.theta??p.theta,dx=Math.cos(theta),dy=-Math.sin(theta);
@@ -132,5 +143,5 @@ export function airfoilDrawing(s,{txt,line,poly,fmt,incidenceGlyph,quantity='pre
  inner+=line(100,289,122,289,'#000000',1.35)+txt(129,293,'Shock','#53616b',12)+line(217,289,239,289,'#477caa',.95)+txt(246,293,'Expansion fan','#53616b',12);
  if(trailing&&!localCut)inner+=line(415,289,437,289,'#344652',1,'5 4')+txt(444,293,trailing.interfaceKind,'#53616b',12);
  if(contour)inner=inner.replace(/<text\b([^>]*)>/g,(tag,a)=>{const px=Number(a.match(/\bx="([^"]+)"/)?.[1]),py=Number(a.match(/\by="([^"]+)"/)?.[1]);if(px<20||px>620||py<46||py>234)return tag;const z=sampler.sample((px-leadingX)/L,(originY-py+6)/L);if(!z)return tag;const value=contour.property.read(z,s),ink=readableInk(surfaceColor((value-contour.min)/(contour.max-contour.min||1)));return tag.replace(/fill="[^"]*"/,`fill="${ink}"`);});
- return {inner,label:schematic?'Airfoil contours · schematic overlaps':'Analytical airfoil wave field',meta:schematic?'Physical contours in resolved regions; schematic continuation in wave overlaps.':'Local analytical states; unresolved wave interactions are unfilled',field:contour?{quantity:contour.key,options:Object.keys(airfoilFieldProperties),label:contour.property.label,min:contour.min,max:contour.max,units:contour.property.units,note:domain?(localCut?'Grey areas mark unresolved flow. The opposite side is shown up to the trailing edge or its own first interaction.':domain.clipped?`Physical contours stop at x/c = ${fmt(domain.limit,5)}, before the first wave interaction or surface encounter. Grey area: geometry only.`:'Physical contours; no wave interaction in the displayed domain.'):schematic?'Schematic continuation in wave overlaps: waves do not interact; uniform-region colors continue unchanged. All colors use the selected-variable scale; read values with cursor. · β relative to local upstream flow':'Analytical local wave states · unfilled areas: unresolved interactions · β relative to local upstream flow',palette:airfoilPalette}:model?{quantity:'cp',options:['cp'],label:'Surface pressure coefficient Cp',min,max,units:'Cp',note:'Linearized surface values only; select Shock–Expansion for dimensional exterior contours',palette:airfoilPalette}:null};
+ return {inner,streamlines:streamlines===undefined?undefined:streamlines?lines.length:flows,label:schematic?'Airfoil contours · schematic overlaps':'Analytical airfoil wave field',meta:schematic?'Physical contours in resolved regions; schematic continuation in wave overlaps.':'Local analytical states; unresolved wave interactions are unfilled',field:contour?{quantity:contour.key,options:Object.keys(airfoilFieldProperties),label:contour.property.label,min:contour.min,max:contour.max,units:contour.property.units,note:domain?(localCut?'Grey areas mark unresolved flow. The opposite side is shown up to the trailing edge or its own first interaction.':domain.clipped?`Physical contours stop at x/c = ${fmt(domain.limit,5)}, before the first wave interaction or surface encounter. Grey area: geometry only.`:'Physical contours; no wave interaction in the displayed domain.'):schematic?'Schematic continuation in wave overlaps: waves do not interact; uniform-region colors continue unchanged. All colors use the selected-variable scale; read values with cursor. · β relative to local upstream flow':'Analytical local wave states · unfilled areas: unresolved interactions · β relative to local upstream flow',palette:airfoilPalette}:model?{quantity:'cp',options:['cp'],label:'Surface pressure coefficient Cp',min,max,units:'Cp',note:'Linearized surface values only; select Shock–Expansion for dimensional exterior contours',palette:airfoilPalette}:null};
 }

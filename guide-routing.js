@@ -2,13 +2,13 @@
 // Route by the actual experiment and currently selected data/geometry, not by
 // an example name that may be cleared after the user edits an input.
 import {calculatorModes} from './appendix-calculator.js';
-import {fannoRayleighMode} from './fanno-rayleigh.js';
+import {fannoRayleighMode} from './fanno-rayleigh.js?v=20261231-measures';
 import {fannoSystemMode} from './fanno-system.js';
 import {nozzleSolveModes} from './nozzle-book.js';
-import {multiRampMode} from './multi-ramp-inlet.js';
-import {spikeInletMode} from './spike-inlet.js';
+import {multiRampMode} from './multi-ramp-inlet.js?v=20261231-measures';
+import {spikeInletMode} from './spike-inlet.js?v=20261231-measures';
 import {ramjetMode} from './ramjet-inlet.js';
-import {shockFanMode} from './shock-fan-example.js';
+import {shockFanMode} from './shock-fan-example.js?v=20261231-measures';
 import {wallCornerReflectionMode} from './wall-corner-reflection.js';
 
 export const neuralGuideAnchors={

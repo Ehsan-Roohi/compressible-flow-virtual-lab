@@ -15,7 +15,8 @@ import {tubeCounts,tubeRun,tubeStart} from './cfd-tube.js';
 import {cfdPicture,cfdQuantities,tubePicture} from './cfd-view.js';
 import {sectionView} from './section-scene.js';
 import {homeCamera,readDrawing} from './scene-3d.js';
-import {differenceOf,factsOf,searchDots,steadyCharts,steadyTable,tubeCharts,tubeDistance,tubeRange,tubeTable,tubeWaves} from './cfd-charts.js';
+import {solutionAlong} from './cfd-line.js';
+import {cutChart,differenceOf,factsOf,searchDots,steadyCharts,steadyTable,tubeCharts,tubeDistance,tubeRange,tubeTable,tubeWaves} from './cfd-charts.js';
 import {chartSVG} from './graphics.js';
 
 const book=lab=>chapter6BookExamples.filter(e=>e.lab===lab),ramps=(more={})=>({...multiRampProblemPreset,inletLowerSegments:[{angle:7,length:.5},{angle:15,length:.5}],...more});
@@ -36,6 +37,7 @@ const setups=cases.map(([lab,x])=>{
  const inputs={...defaults(lab),...x};let data=null;try{data=calculate(lab,inputs);}catch{}const before=JSON.stringify([inputs,data]),problem=cfdCase(lab,inputs,data);
  return {lab,x,inputs,data,before,problem,name:`${lab} ${problem?.title}`};
 });
+const boxOf=({parts},double)=>{let box=[Infinity,Infinity,-Infinity,-Infinity];for(const {X,Y} of parts)for(let k=0;k<X.length;k++)if(X[k]===X[k])box=[Math.min(box[0],X[k]),Math.min(box[1],Y[k]),Math.max(box[2],X[k]),Math.max(box[3],Y[k])];return double?[box[0],-box[3],box[2],box[3]]:box;};
 const clean=(svg,name)=>{assert.match(svg,/^<svg/,name);assert.doesNotMatch(svg,/NaN|undefined|Infinity/,name);};
 const quantities=Object.keys(cfdQuantities);
 // the solid picture turns the wall of a pipe around the middle of the gas, so its radius has to end at that wall
@@ -73,7 +75,7 @@ test('the picture before a run shows the mesh, for every case',()=>{
 });
 
 test('after a short run pictures, charts and tables of every case hold numbers only',()=>{
- let i=0;const parts=new Set();for(const {problem,name,lab} of setups){
+ let i=0;const parts=new Set(),crossed=new Set();for(const {problem,name,lab} of setups){
   const key=quantities[i++%quantities.length];
   if(problem.unsteady){
    const frames=[];let last;for(last of tubeRun(problem,0))frames.push(last.frame);const {counts}=last,range=tubeRange(problem,frames,counts,key);
@@ -87,18 +89,47 @@ test('after a short run pictures, charts and tables of every case hold numbers o
   const {mesh,r,u,v,p,wallPressure}=last.solver,field={mesh,r,u,v,p,wallPressure,balance:last.balance},view=cfdPicture(problem,field,{quantity:key,lines:true,speed:last.search?.mach,dots:last.search&&searchDots(problem,{field,search:last.search})}),{svg,probe,field:colours}=view;
   clean(svg,name);solidToo(view,name);assert.ok(colours.max>colours.min&&Number.isFinite(colours.max),name);assert.equal(typeof probe,'function',name);
   const line={field,history:last.history,search:last.search,done:true},charts=steadyCharts(problem,[line],key),two=steadyCharts(problem,[{...line,name:'Roe',color:'#d9571c'},{...line,name:'HLLC',color:'#0a9b86',current:true}],key,{wall:(problem.walls?.length??1)-1});
-  assert.deepEqual(two.map(c=>c.place),charts.map(c=>c.place),name);for(const {data,picks} of two){clean(chartSVG(data).svg,name);assert.deepEqual(data.series.filter(s=>!s.hideLegend).slice(0,2).map(s=>s.name),['Roe','HLLC'],name);for(const {id,options} of picks??[])if(id==='wall')assert.equal(options.length,problem.walls.length,name);}
+  assert.deepEqual(two.map(c=>c.place),charts.map(c=>c.place),name);assert.doesNotMatch([...charts,...two].map(c=>c.note??'').join(),/undefined|NaN|null/,name);for(const {data,picks} of two){clean(chartSVG(data).svg,name);assert.deepEqual(data.series.filter(s=>!s.hideLegend).slice(0,2).map(s=>s.name),['Roe','HLLC'],name);for(const {id,options} of picks??[])if(id==='wall')assert.equal(options.length,problem.walls.length+(problem.coefficient?1:0),name);}
   for(const lines of [[line],[{...line,name:'Roe',color:'#d9571c'},{...line,name:'HLLC',color:'#0a9b86'}]])for(const [near] of steadyCharts(problem,lines,key)[0].picks?.find(p=>p.id==='near')?.options.slice(1)??[]){
    const [{data,note,picks}]=steadyCharts(problem,lines,key,{near});parts.add(lab);clean(chartSVG(data).svg,`${name} near ${near}`);assert.equal(picks.at(-1).value,near,name);assert.match(note,/cell/,name);assert.ok(Number(near)>=data.xRange[0]&&Number(near)<=data.xRange[1]&&data.series.every(s=>s.points.every(([x,y])=>x>=data.xRange[0]-1e-9&&x<=data.xRange[1]+1e-9&&y>=data.yRange[0]&&y<=data.yRange[1])),`${name}: a curve ends at the edge of the enlarged part`);
   }
   assert.ok(charts.length>1&&charts[0].data.series.every(s=>s.points.length>1),`${name}: a curve beside the convergence`);
+  if(!mesh.sections){const [x0,y0,x1,y1]=boxOf(mesh,problem.double),on=(f,g)=>[x0+f*(x1-x0),y0+g*(y1-y0)];for(const ends of [[on(.02,.9),on(.98,.62)],[on(.7,0),on(.7,1)],[on(.02,.5),on(.98,.5)]])for(const near of ['','0']){
+   const {data,note}=cutChart(problem,[{...line,name:'Roe',color:'#d9571c'},{...line,name:'HLLC',color:'#0a9b86'}],key,ends,near);assert.doesNotMatch(note,/undefined|NaN/,name);if(!data){assert.match(note,/^There is no gas/,name);continue;}
+   clean(chartSVG(data).svg,`${name} along a line`);assert.deepEqual(data.series.filter(s=>!s.hideLegend).map(s=>s.name).slice(0,2),['Roe','HLLC'],name);assert.ok(data.series.every(s=>s.points.every(([x,y])=>x>=data.xRange[0]-1e-9&&x<=data.xRange[1]+1e-9&&Number.isFinite(y))),name);crossed.add(lab);
+  }}
   const text=JSON.stringify([steadyTable(problem,field,last.search),charts,factsOf(problem,{cells:mesh.cells,level:0},{balance:last.balance,search:last.search})]);assert.doesNotMatch(text,/NaN|Infinity/,name);
  }
- assert.ok(['wall','airfoil','nozzle','normal'].every(lab=>parts.has(lab)),[...parts].join());
+ assert.ok(['wall','airfoil','nozzle','normal'].every(lab=>parts.has(lab)),[...parts].join());assert.deepEqual([...crossed].sort(),['airfoil','collision','cone','critical-mach','nozzle','nozzle-design','wall']);
+});
+
+test('the analytical solution of a plane field gives the values of the table, and its mass does not change on closed ways',()=>{
+ let seed=11,centres=0,loops=0;const rnd=()=>(seed=seed*16807%2147483647)/2147483647,solved=new Set(),near=(a,b,most,text)=>assert.ok(Math.abs(a-b)<=most*Math.max(Math.abs(a),Math.abs(b)),`${text}: ${a} is not ${b}`);
+ for(const {problem,name,lab} of setups){
+  const {solution,regions=[],double,mesh:{axisymmetric,sections}={}}=problem;if(sections||problem.unsteady){assert.equal(solution,undefined,name);continue;}if(!solution)continue;
+  solved.add(lab);assert.doesNotMatch(JSON.stringify(solution),/null/,name);const spec=buildMesh(problem.mesh,0),[x0,y0,x1,y1]=boxOf(spec,double),w=x1-x0,h=y1-y0;
+  for(const {points,exact,title=''} of regions){
+   if(!exact||/Outlet, /.test(title))continue;const c=[0,1].map(k=>points.reduce((s,p)=>s+p[k],0)/points.length),e=2e-4*w;
+   for(const [key,most] of [['p',2e-3],['M',2e-3],['T',2e-3]]){const {pieces}=solutionAlong(problem,key,[c[0]-e,c[1]-.3*e],[c[0]+e,c[1]+.3*e]);if(!pieces.length){assert.match(title,/^Behind the airfoil/,name);continue;} // waves that cross there change it
+    near(pieces[0][pieces[0].length>>1][1],exact[key],most,`${name}: ${title}, ${key}`);}centres++;
+  }
+  if(problem.section)continue; // mean values of a section have no direction
+  for(let tried=0,done=0;tried<90&&done<10;tried++){
+   const size=.06+.4*rnd()**2,c=[x0+w*rnd(),y0+h*rnd()],corners=[0,1,2].map(()=>[c[0]+size*w*(rnd()-.5),Math.max(double?1e-9:-Infinity,c[1]+size*h*(rnd()-.5))]);let sum=0,all=0;
+   const [a,b,d]=corners;if(Math.abs((b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0]))<2e-3*size*size*w*h)continue;
+   const whole=corners.every((p,k)=>{
+    const q=corners[(k+1)%3],L=Math.hypot(q[0]-p[0],q[1]-p[1]),[rho,u,angle]=['rho','u','angle'].map(key=>solutionAlong(problem,key,p,q).pieces),dir=Math.atan2(q[1]-p[1],q[0]-p[0]);
+    if(rho.length!==1||rho[0][0][0]>1e-4*L||rho[0].at(-1)[0]<(1-1e-4)*L||[u,angle].some(l=>l[0].length!==rho[0].length))return false;
+    const flow=rho[0].map(([s,v],i)=>v*u[0][i][1]*Math.sin(angle[0][i][1]*Math.PI/180-dir)*(axisymmetric?p[1]+(q[1]-p[1])*s/L:1));for(let i=1;i<flow.length;i++){const ds=rho[0][i][0]-rho[0][i-1][0];sum+=ds*(flow[i]+flow[i-1])/2;all+=ds*rho[0][i][1]*u[0][i][1]*(axisymmetric?y1:1);}return true;
+   });
+   if(whole){done++;loops++;assert.ok(Math.abs(sum)<(/haracteristic|Minimum/.test(name+problem.title+JSON.stringify(problem.setup))?.01:2e-3)*all,`${name}: ${sum/all} of the mass is lost on ${JSON.stringify(corners)}`);}
+  }
+ }
+ assert.ok(centres>70&&loops>200,`${centres} regions, ${loops} triangles`);assert.deepEqual([...solved].sort(),['airfoil','collision','cone','nozzle','nozzle-design','wall']);
 });
 
 test('differences are given in percent, for angles in degrees',()=>{
- for(const [row,text] of [[{cfd:2.02,exact:2,unit:''},'+1.00 %'],[{cfd:29.9,exact:30,unit:'°'},'−0.10°'],[{cfd:.004,exact:0,unit:'°'},'0.00°'],[{cfd:3,exact:2,unit:'K'},'+50.0 %'],[{cfd:NaN,exact:2,unit:''},'—'],[{cfd:1,exact:0,unit:''},'—']])assert.equal(differenceOf(row),text);
+ for(const [row,text] of [[{cfd:2.02,exact:2,unit:''},'+1.00 %'],[{cfd:29.9,exact:30,unit:'°'},'−0.10°'],[{cfd:.004,exact:0,unit:'°'},'0.00°'],[{cfd:3,exact:2,unit:'K'},'+50.0 %'],[{cfd:NaN,exact:2,unit:''},'—'],[{cfd:1,exact:0,unit:''},'—'],[{cfd:3,exact:.01,unit:'kPa'},'> 1000 %'],[{cfd:-20,exact:2,unit:''},'> 1000 %'],[{cfd:0,exact:2,unit:''},'−100.0 %']])assert.equal(differenceOf(row),text);
 });
 
 test('inputs without a flow that can be calculated get a plain sentence',()=>{

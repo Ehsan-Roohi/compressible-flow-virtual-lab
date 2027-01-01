@@ -1,8 +1,8 @@
-import {mocDrawing} from './channel-moc-graphics.js?v=20261120-wall-methods';
+import {mocDrawing} from './channel-moc-graphics.js?v=20261231-measures';
 import {channelOrdinate} from './wave-channel.js';
-import {cornerContourColor,cornerPalette} from './corner-graphics.js?v=20261118-wave-density';
-export function channelDrawing(s,{txt,line,poly,fmt,quantity,range,showCharacteristics}){
- if(s.moc?.rows.length)return mocDrawing(s,{txt,line,poly,fmt,quantity,range,showCharacteristics});
+import {cornerContourColor,cornerPalette} from './corner-graphics.js?v=20261231-measures';
+export function channelDrawing(s,{txt,line,poly,fmt,quantity,range,showCharacteristics,streamlines}){
+ if(s.moc?.rows.length)return mocDrawing(s,{txt,line,poly,fmt,quantity,range,showCharacteristics,streamlines});
  const g=s.geometry,L=g.end,start=-.18*L,heights=[0,L,...g.lower.points.map(p=>p.x),...g.upper.points.map(p=>p.x)].filter(x=>x<=L+1e-10).flatMap(x=>[channelOrdinate(g.lower,x),channelOrdinate(g.upper,x)]),lo=Math.min(...heights),hi=Math.max(...heights),scale=Math.min(560/(L-start),160/Math.max(hi-lo,.12*L));
  const X=x=>320+(x-(L+start)/2)*scale,Y=y=>145+((lo+hi)/2-y)*scale,V=p=>[X(p.x),Y(p.y)];
  const vals=Object.values(s.regions).map(z=>z.p/1000),min=Math.min(...vals),max=Math.max(...vals),color=p=>cornerContourColor(max-min<1e-10?.5:(p/1000-min)/(max-min));

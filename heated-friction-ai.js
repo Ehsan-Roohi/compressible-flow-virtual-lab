@@ -2,7 +2,7 @@
 // Inputs are dimensionless cumulative friction and heating; only Mach is
 // learned. All dimensional states come from the prescribed inlet and local T0.
 import * as p from './physics.js';
-import {ductHeatingModes,ductHeatInputs,ductFrictionInputs} from './heated-friction-duct.js';
+import {ductHeatingModes,ductHeatInputs,ductFrictionInputs} from './heated-friction-duct.js?v=20261231-measures';
 const G=1.4,R=287,CP=G*R/(G-1),LIMIT=.55;
 export const heatedModelNames=['heated-sub-flux','heated-sub-wall','heated-sup-flux','heated-sup-wall'];
 const fail=message=>{throw Error(message);};

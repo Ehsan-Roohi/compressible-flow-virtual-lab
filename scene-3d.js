@@ -94,6 +94,9 @@ const flowArrows=(line,left,right,throatX,shockX)=>[{x:left,gap:8},...throatX===
   const from=all[i-1].x+all[i-1].gap+15,to=b.x-b.gap-15,n=to<from?0:to-from>120?2:1;
   return Array.from({length:n},(_,k)=>flowArrow(from+(to-from)*(2*k+1)/(2*n)));
  });
+// The streamlines of the drawing: they lie on the cut face, which stands in the plane of the drawing.
+const streamsOf=d=>d.leaves.filter(l=>l.tag==='path'&&within(l,'data-streamlines')).map(l=>`<path ${['d','fill','stroke','stroke-width','stroke-opacity','stroke-linecap','stroke-linejoin'].map(k=>`${k}="${l[k]}"`).join(' ')}/>`.replace(/ [\w-]+="undefined"/g,'')).join('');
+const planeOf=cam=>`matrix(${cam.plane().map(v=>Math.round(v*1e5)/1e5).join(' ')})`;
 const inflow=(x,length=44)=>cam=>arrow(cam,x,0,length,12,accent,'#ffffff',1.2);
 const shockSheet=s=>sheet(s,'#0b1b2b',.30,'#111111',2.2,'data-solid="shock"');
 
@@ -238,8 +241,9 @@ function nozzleScene(d,options){
  const shockX=shock?Number(shock.x1):null,throatX=throat?Number(throat.x1):null;
  if(throat)inside.push(mark({x:throatX,r:radiusAt(line,throatX)},'#ffffff',2,'stroke-dasharray="6 4"'));
  if(shock)inside.push(shockSheet({x:shockX,r:radiusAt(line,shockX)}));
- const flows=lines.filter(l=>l.stroke==='#6f9a88');
- if(flows.length)inside.push(...flowArrows(line,left,right,throatX,shockX));
+ const streams=streamsOf(d),flows=streams?[streams]:lines.filter(l=>l.stroke==='#6f9a88');
+ if(streams)inside.push({x:shockX??(left+right)/2,draw:cam=>`<g data-streamlines="true" transform="${planeOf(cam)}" pointer-events="none">${streams}</g>`}); // in front of the shock in every view
+ else if(flows.length)inside.push(...flowArrows(line,left,right,throatX,shockX));
  const notes=[],used=new Set(),take=list=>{list.forEach(t=>used.add(t));return list;},pair=x=>take(d.texts.filter(t=>t.y<40&&t.x===x)).sort((a,b)=>a.y-b.y);
  const [supply,back]=[pair(40),pair(600)],R=x=>radiusAt(line,x)+w;
  notes.push(card(supply[0],supply.slice(1),{x:left,R:R(left)+18},{role:'inlet',colour:colourAt(line,left)}),card(back[0],back.slice(1),{x:right,R:R(right)+10},{role:'outlet',colour:colourAt(line,right)}));
@@ -266,8 +270,9 @@ function jetScene(d,options){
  const lines=d.leaves.filter(l=>l.tag==='line'),shock=lines.find(l=>l['stroke-width']==='2.5'),throat=lines.find(l=>l.stroke==='#438a80'&&l['stroke-dasharray']),shockX=shock?Number(shock.x1):null,throatX=throat?Number(throat.x1):null,inside=[];
  if(throat)inside.push(mark({x:throatX,r:radiusAt(line,throatX)},'#ffffff',2,'stroke-dasharray="6 4"'));
  if(shock)inside.push(shockSheet({x:shockX,r:radiusAt(line,shockX)}));
- const flowing=lines.some(l=>l.stroke==='#6f9a88');
- if(flowing)inside.push(...flowArrows(line,left,right,throatX,shockX));
+ const streams=streamsOf(d),flowing=!!streams||lines.some(l=>l.stroke==='#6f9a88'),id=options.id??'solid';
+ if(streams)inside.push({x:shockX??(left+right)/2,draw:cam=>`<g data-streamlines="true" transform="${planeOf(cam)}" pointer-events="none"><defs><clipPath id="${id}-nozzle"><rect x="${left}" y="${axis-limit}" width="${right-left}" height="${2*limit}"/></clipPath></defs><g clip-path="url(#${id}-nozzle)">${streams}</g></g>`});
+ else if(flowing)inside.push(...flowArrows(line,left,right,throatX,shockX));
  // the jet as the drawing gives it: the gas between its two edges, the lines on it, and the part without a solution
  const copy=l=>`<${l.tag} ${Object.entries(l).filter(([k])=>k!=='tag'&&k!=='groups').map(([k,v])=>`${k}="${v}"`).join(' ')}/>`;
  const gas=d.leaves.filter(l=>within(l,'clip-path','url(#fullJetGas)')),frame=d.leaves.find(l=>l.tag==='polygon'&&within(l,'id','fullJetGas')),open=d.leaves.find(l=>l.tag==='rect'&&l.fill==='url(#unsolvedHatch)'),drawn=lines.filter(l=>l.stroke==='#57858a'||l.stroke==='#438a80'&&l['stroke-width']==='0.8');
@@ -279,7 +284,7 @@ function jetScene(d,options){
   if(!frame)return rest+`<g transform="matrix(${plane})">${drawn.map(copy).join('')}</g>`;
   const roof=[[right,kink,-rise,outer],[kink,stop,0,plain]].filter(([a,b,n])=>b-a>1e-6&&cam.facing(n,1,0)>0).map(([a,b,n,colour])=>path(at([[a,top(a),0],[b,top(b),0],[b,top(b),-span],[a,top(a),-span]]),lit(cam,[n,1,0],colour),thinLine)).join('');
   const side=(x,colour)=>path(at([[x,top(x),0],[x,top(x),-span],[x,-top(x),-span],[x,-top(x),0]]),colour,thinLine),back=cam.near>0?side(stop,open?'#dfe5ea':lit(cam,[1,0,0],outer)):side(right,lit(cam,[-1,0,0],flat[0]));
-  const front=`<g transform="matrix(${plane})"><defs><clipPath id="${id}-window"><rect x="${right}" y="${axis-limit}" width="${end-right}" height="${2*limit}"/></clipPath><clipPath id="${id}-gas" clip-path="url(#${id}-window)"><polygon points="${frame.points}"/></clipPath></defs><g clip-path="url(#${id}-gas)">${gas.map(copy).join('')}</g><g clip-path="url(#${id}-window)">${drawn.map(copy).join('')}</g></g>`;
+  const front=`<g transform="matrix(${plane})"><defs><clipPath id="${id}-window"><rect x="${right}" y="${axis-limit}" width="${end-right}" height="${2*limit}"/></clipPath><clipPath id="${id}-gas" clip-path="url(#${id}-window)"><polygon points="${frame.points}"/></clipPath></defs><g clip-path="url(#${id}-gas)">${gas.map(copy).join('')}</g><g clip-path="url(#${id}-window)">${drawn.map(copy).join('')}${streams&&`<g data-streamlines="true">${streams}</g>`}</g></g>`;
   const meeting=d.leaves.find(l=>l.tag==='circle'&&l.fill==='#a2977d');
   return cam.near>0?back+roof+front+rest+(meeting?`<circle cx="${n2(cam.point(stop,0,0)[0])}" cy="${n2(cam.point(stop,0,0)[1])}" r="3" fill="#6d7a86"/>`:''):rest+back+roof+front;
  };
